@@ -14,6 +14,25 @@ on:
   workflow_dispatch:
 
 jobs:
+  offline:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Turret_firmware
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r tools/turret_app/requirements.txt
+      - run: python -m unittest discover -s tools/tests -v
+      - name: Log privacy and MP3 storage
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -Isrc tools/tests/check_files.cpp -o /tmp/check-files
+          /tmp/check-files data/*/*.mp3
+
   build:
     runs-on: ubuntu-latest
     defaults:

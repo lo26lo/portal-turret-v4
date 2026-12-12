@@ -6,8 +6,7 @@ AudioLoop::AudioLoop(const uint8_t *samplesIn, int sampleCountIn, int loopStartS
 
 void AudioLoop::Begin() {
   isPlaying = true;
-  isLooping = false;
-  loopCounter = 0;
+  isLooping = true;
   sampleReadIndex = 0;
 }
 
@@ -27,13 +26,8 @@ void AudioLoop::Read(uint8_t *buffer, int len) {
     buffer[i + 1] = samples[byteReadIndex + 1];
     sampleReadIndex++;
 
-    // The loop starts the first time the read reaches loopStart.
-    if (!isLooping && loopCounter == 0 && sampleReadIndex >= loopStartSample) {
-      isLooping = true;
-    }
     if (isLooping && sampleReadIndex >= loopEndSample) {
       sampleReadIndex -= loopEndSample - loopStartSample;
-      loopCounter++;
     }
     if (sampleReadIndex >= totalSampleCount) {
       isPlaying = false;

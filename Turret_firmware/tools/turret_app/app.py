@@ -28,6 +28,12 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBo
                                QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QStatusBar,
                                QTabWidget, QTextEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
+if __package__ and "." in __package__:
+    from .. import turret as backup
+else:
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    import turret as backup
+
 if __package__:
     from .client import ApiError, SerialTurretApi, TurretApi, find_turret_port, is_serial_port, list_serial_ports
 else:  # python tools/turret_app/app.py
@@ -63,6 +69,7 @@ class Poller(QObject):
     screen = Signal(dict)
     error = Signal(str)
     connected = Signal(bool)
+    snapshot = Signal(int, str, object, object)  # session, operation, path or imported values, fresh rows
     answer = Signal(str, str)  # (what, text) for one-off requests
 
     def __init__(self, api):
@@ -77,9 +84,10 @@ class Poller(QObject):
         try:
             status = self.api.status()
             if not self.online:
+                metadata = self.api.meta()
                 self.online = True
                 self.connected.emit(True)
-                self.meta.emit(self.api.meta() or {})
+                self.meta.emit(metadata)
             self.status.emit(status)
             if self.want_log:
                 self.log.emit(self.api.log())
@@ -105,12 +113,20 @@ class Poller(QObject):
     def call(self, what, argument):
         """One-off requests named by `what`; the result comes back through `answer`."""
         try:
-            if what == "settings":
+            if what in ("export", "import"):
+                session, payload = argument
+                self.snapshot.emit(session, what, payload, self.api.settings())
+            elif what == "settings":
                 self.answer.emit(what, json.dumps(self.api.settings()))
             elif what == "set":
                 self.api.set_settings(argument)
                 time.sleep(0.6)
-                self.answer.emit(what, json.dumps(self.api.settings()))
+                rows = self.api.settings()
+                visible = {r["key"]: backup.setting_text(r["value"]) for r in rows
+                           if not r.get("secret") and r["key"] not in backup.SECRETS}
+                unconfirmed = [key for key, value in argument.items()
+                               if visible.get(key) != backup.setting_text(value)]
+                self.answer.emit(what, json.dumps({"rows": rows, "unconfirmed": unconfirmed}))
             elif what == "reset":
                 self.api.reset_settings(argument)
                 time.sleep(0.6)
@@ -275,6 +291,26 @@ class RadarView(pg.PlotWidget):
             self.aim.setData([0, self.zone_mm * 1.2 * math.sin(a)], [0, self.zone_mm * 1.2 * math.cos(a)])
 
 
+def read_recording(path):
+    """Parse the entire recording before replacing any graph."""
+    fields = ("time", "hallLeft", "hallRight", "heapKb", "imuX", "imuY", "imuZ", "targets", "framesPerS")
+    rows = []
+    with open(path, newline="", encoding="utf-8-sig") as file:
+        reader = csv.DictReader(file, strict=True)
+        for row in reader:
+            for key in fields:
+                try:
+                    row[key] = float(row[key])
+                    if not math.isfinite(row[key]):
+                        raise ValueError
+                except (KeyError, ValueError, TypeError):
+                    raise ValueError(f"line {reader.line_num}, missing or invalid {key}") from None
+            rows.append((row["time"], row))
+    if not rows:
+        raise ValueError("no data rows")
+    return rows
+
+
 class TimeSeries(pg.PlotWidget):
     """Rolling plot of a few named series over the last HISTORY_SECONDS."""
 
@@ -289,14 +325,18 @@ class TimeSeries(pg.PlotWidget):
         self.setXRange(-HISTORY_SECONDS, 0)
         self.curves = {}
         self.data = {}
+        self.replaying = False
         for name, color in zip(names, colors):
             self.curves[name] = self.plot([], [], pen=pg.mkPen(color, width=2), name=name)
             self.data[name] = collections.deque(maxlen=HISTORY_SECONDS + 5)
 
     def push(self, now, values, window=None):
         window = window or HISTORY_SECONDS
+        if self.replaying:
+            self.setXRange(-window, 0)
+            self.replaying = False
         for name, value in values.items():
-            self.data[name].append((now, value))
+            self.data[name].append((now, math.nan if value is None else value))
             points = [(t - now, v) for t, v in self.data[name] if now - t <= window]
             self.curves[name].setData([p[0] for p in points], [p[1] for p in points])
 
@@ -305,16 +345,11 @@ class TimeSeries(pg.PlotWidget):
         if not rows:
             return
         span = max(1.0, rows[-1][0] - rows[0][0])
-        for name in names:
-            self.data[name] = collections.deque(maxlen=len(rows) + 5)
+        self.replaying = True
         self.setXRange(-span, 0)
         end = rows[-1][0]
-        for t, values in rows:
-            for name in names:
-                if name in values:
-                    self.data[name].append((t, values[name]))
         for name in names:
-            points = [(t - end, v) for t, v in self.data[name]]
+            points = [(t - end, values[name]) for t, values in rows if name in values]
             self.curves[name].setData([p[0] for p in points], [p[1] for p in points])
 
 
@@ -722,6 +757,8 @@ class MainWindow(QMainWindow):
                      "categories": [], "text": {}}
         self.status_data = None
         self.settings_rows = []
+        self.session_id = 0
+        self._closing = False
         self.setting_inputs = {}
         self.captures = {}
 
@@ -740,6 +777,8 @@ class MainWindow(QMainWindow):
         self.poller.error.connect(self.on_error)
         self.poller.connected.connect(self.on_connected)
         self.poller.answer.connect(self.on_answer)
+        self.poller.snapshot.connect(self.on_snapshot)
+        self.thread.finished.connect(self.worker_finished)
         self.send_command.connect(self.poller.command)
         self.call.connect(self.poller.call)
         self.thread.start()
@@ -749,11 +788,26 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(0, self.poller.tick)
 
     def closeEvent(self, event):
-        self.timer.stop()
-        self.thread.quit()
-        self.thread.wait(2000)
-        self.api.close()  # frees the COM port
+        if not self._closing:
+            self._closing = True
+            self.timer.stop()
+            self.setEnabled(False)
+            self.thread.quit()
+        if self.thread.isRunning():
+            event.ignore()
+            self.statusBar().showMessage("Waiting for the current request to finish…")
+            return
+        if self.recording:
+            self.recording[0].close()
+            self.recording = None
+        self.api.close()
         event.accept()
+
+    @Slot()
+    def worker_finished(self):
+        if self._closing:
+            self.thread.wait()  # finished has already been emitted
+            self.close()
 
     def run(self, line):
         """A console command; the answer goes to the log tab and the status bar."""
@@ -1092,22 +1146,17 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getOpenFileName(self, "Recording to replay", "", "CSV (*.csv)")
         if not path:
             return
-        rows = []
-        with open(path, newline="", encoding="utf-8") as file:
-            for row in csv.DictReader(file):
-                try:
-                    rows.append((float(row["time"]), row))
-                except (KeyError, ValueError):
-                    continue
-        if not rows:
-            self.statusBar().showMessage("no usable row in " + path)
+        try:
+            rows = read_recording(path)
+        except (OSError, ValueError, csv.Error) as error:
+            self.statusBar().showMessage(f"Cannot replay: {error}")
             return
-        self.hall_plot.replay([(t, {"left": float(r["hallLeft"]), "right": float(r["hallRight"])}) for t, r in rows],
+        self.hall_plot.replay([(t, {"left": r["hallLeft"], "right": r["hallRight"]}) for t, r in rows],
                               ["left", "right"])
-        self.heap_plot.replay([(t, {"heap": float(r["heapKb"])}) for t, r in rows], ["heap"])
-        self.imu_plot.replay([(t, {"x": float(r["imuX"]), "y": float(r["imuY"]), "z": float(r["imuZ"])}) for t, r in rows],
+        self.heap_plot.replay([(t, {"heap": r["heapKb"]}) for t, r in rows], ["heap"])
+        self.imu_plot.replay([(t, {"x": r["imuX"], "y": r["imuY"], "z": r["imuZ"]}) for t, r in rows],
                              ["x", "y", "z"])
-        self.targets_plot.replay([(t, {"targets": float(r["targets"]), "frames/s": float(r["framesPerS"])}) for t, r in rows],
+        self.targets_plot.replay([(t, {"targets": r["targets"], "frames/s": r["framesPerS"]}) for t, r in rows],
                                  ["targets", "frames/s"])
         self.replaying_until = time.time() + 60  # the live data takes over again after a minute
         self.statusBar().showMessage(f"replaying {len(rows)} rows of {os.path.basename(path)} (live data resumes in 60 s)")
@@ -1467,10 +1516,8 @@ class MainWindow(QMainWindow):
         fw.addStretch()
         layout.addWidget(self.group("Firmware update (file)", fw))
         update = QVBoxLayout()
-        self.update_label = QLabel("not checked yet")
-        update.addWidget(self.update_label)
-        update.addLayout(self.buttons_row([("Check GitHub", "update check"), ("Install", self.install_update)]))
-        layout.addWidget(self.group("Update from GitHub (home network needed)", update))
+        update.addWidget(QLabel("Disabled until release signatures can be verified."))
+        layout.addWidget(self.group("Update from GitHub", update))
         history = QVBoxLayout()
         self.history_label = QLabel("")
         history.addWidget(self.history_label)
@@ -1508,6 +1555,9 @@ class MainWindow(QMainWindow):
 
     # ---------------------------------------------------------- actions
     def reconnect(self):
+        self.session_id += 1
+        self.settings_rows = []
+        self.clear_settings()
         host = self.host_edit.text()
         if is_serial_port(host) != isinstance(self.api, SerialTurretApi):
             # WiFi <-> COM port: another transport, handed to the worker thread.
@@ -1549,10 +1599,6 @@ class MainWindow(QMainWindow):
         if self.confirm("Full self-test: the servos and the wings will move. Go?"):
             self.run("selftest")
 
-    def install_update(self):
-        if self.confirm("Install the update? The turret stops and reboots when done."):
-            self.run("update now")
-
     def reboot(self):
         if self.confirm("Reboot the turret?"):
             self.call.emit("reboot", None)
@@ -1592,26 +1638,37 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, "Export settings", "turret-settings.json", "JSON (*.json)")
         if not path:
             return
-        values = {r["key"]: r["value"] for r in self.settings_rows if not r.get("secret")}
-        with open(path, "w", encoding="utf-8") as file:
-            json.dump(values, file, indent=2)
-        self.statusBar().showMessage(f"{len(values)} settings exported (passwords excluded)")
+        self.call.emit("export", (self.session_id, path))
 
     def import_settings(self):
         path, _ = QFileDialog.getOpenFileName(self, "Import settings", "", "JSON (*.json)")
         if not path:
             return
-        with open(path, encoding="utf-8") as file:
-            values = json.load(file)
-        known = {r["key"] for r in self.settings_rows}
-        data = {k: ("true" if v is True else "false" if v is False else str(v))
-                for k, v in values.items() if k in known and k not in TurretApi.SECRETS}
-        self.set_values(data)
+        try:
+            values = backup.read_backup(path)
+        except (OSError, ValueError) as error:
+            self.statusBar().showMessage(f"Import failed: {error}")
+            return
+        self.call.emit("import", (self.session_id, values))
+
+    @Slot(int, str, object, object)
+    def on_snapshot(self, session, operation, payload, rows):
+        if self._closing or session != self.session_id:
+            self.statusBar().showMessage("Backup operation cancelled: session changed")
+            return
+        try:
+            if operation == "export":
+                count = backup.write_backup(payload, rows)
+                self.statusBar().showMessage(f"{count} settings exported (passwords excluded)")
+            elif operation == "import":
+                self.set_values(backup.import_values(payload, rows))
+        except (OSError, ValueError) as error:
+            self.statusBar().showMessage(f"{operation} failed: {error}")
 
     def set_values(self, values):
         if values:
             self.call.emit("set", values)
-            self.statusBar().showMessage("saving " + ", ".join(values))
+            self.statusBar().showMessage("Sending changes, awaiting confirmation: " + ", ".join(values))
 
     def capture(self, side, position):
         if not self.status_data:
@@ -1684,10 +1741,14 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(text.splitlines()[0] if text else "")
             self.on_fire_answer(text)
         elif what in ("settings", "set"):
-            self.settings_rows = json.loads(text) if text else []
+            result = json.loads(text)
+            self.settings_rows = result["rows"] if what == "set" else result
             self.render_settings()
             if what == "set":
-                self.statusBar().showMessage("saved")
+                pending = result["unconfirmed"]
+                self.statusBar().showMessage("Sent, unconfirmed: " + ", ".join(pending) if pending
+                                             else "Values confirmed by readback")
+
         elif what == "scripts":
             names = json.loads(text) if text else []
             self.scripts_combo.clear()
@@ -1801,8 +1862,6 @@ class MainWindow(QMainWindow):
         self.wifi_label.setText("Not connected to a home network yet." if not sta["enabled"]
                                 else f"Connected to {sta['ssid']}: http://{sta['ip']}/ or http://portal-turret.local/"
                                 if sta["connected"] else f"Connecting to {sta['ssid']}…")
-        update = st.get("update", {})
-        self.update_label.setText(update.get("result") or "not checked yet")
         crash = st.get("crash", {})
         self.crash_label.setText(f"Core dump: {crash['coredump']} bytes, {crash['summary']}" if crash.get("coredump")
                                  else "No core dump." + (" A log of the previous run is available." if crash.get("previousLog") else ""))
@@ -1847,12 +1906,15 @@ class MainWindow(QMainWindow):
         return f"{h} h {m} min" if h else f"{m} min {s % 60} s" if m else f"{s} s"
 
     # ---------------------------------------------------------- settings tab
-    def render_settings(self):
+    def clear_settings(self):
         while self.settings_layout.count():
             item = self.settings_layout.takeAt(0)
             if item.widget():
                 item.widget().deleteLater()
         self.setting_inputs = {}
+
+    def render_settings(self):
+        self.clear_settings()
         groups = {}
         for row in self.settings_rows:
             groups.setdefault(row["group"], []).append(row)
@@ -1973,16 +2035,19 @@ def main():
     window.user_edit.setText(options.user)
     window.password_edit.setText(options.password)
     window.show()
+    exit_code = 0
     if options.smoke:
         def finish():
+            nonlocal exit_code
             ok = window.status_data is not None
             for i in range(window.tabs.count()):
                 window.tabs.setCurrentIndex(i)
             print("smoke:", "status received" if ok else "NO STATUS", "| meta voices:", len(window.meta.get("voices", [])))
-            window.close() # stops the worker thread before the objects go away
-            app.exit(0 if ok else 1)
+            exit_code = 0 if ok else 1
+            window.close()
         QTimer.singleShot(3500, finish)
-    sys.exit(app.exec())
+    result = app.exec()
+    sys.exit(result or exit_code)
 
 
 if __name__ == "__main__":

@@ -20,6 +20,8 @@ The debug menu (Tests > Debug screen) walks through the real tree of
 src/ui/MenuTree.h (tools/mock_menu.py).
 """
 import base64
+from email import policy
+from email.parser import BytesParser
 import json
 import math
 import os
@@ -56,7 +58,8 @@ def log(text):
 
 def parse_settings():
     """Rows of the Settings constructor: {"Key", "Label", "Group", SettingType::X, ...}."""
-    source = open(SETTINGS_CPP, encoding="utf-8").read()
+    with open(SETTINGS_CPP, encoding="utf-8") as file:
+        source = file.read()
     rows = []
     pattern = re.compile(r'\{"(\w+)",\s*"([^"]*)",\s*"([^"]+)",\s*SettingType::(\w+),\s*([^{}]*?)\}')
     for key, label, group, kind, rest in pattern.findall(source):
@@ -91,7 +94,7 @@ state = {
     "wifiOn": True, "joinAt": None, "timeSet": False, "scanUntil": 0, "crash": False,
     "debug": True, "fullPower": False, "oled": True, "selftest": "", "cycles": 0,
     "sleep": "awake",
-    "simTarget": None, "script": None, "scriptLine": 0, "updateResult": "", "updateAvailable": False,
+    "simTarget": None, "script": None, "scriptLine": 0, "updateResult": "GitHub updates disabled: release signatures cannot be verified", "updateAvailable": False,
     "history": [], "faults": [], "voices": {}, "profiles": {}, "friendUntil": 0, "scripts": {}, "servoMoves": [120, 95, 300, 298, 1500, 1480],
     "servoSeconds": [3600, 2900, 400, 410, 7200, 7300],
     # Dart cannon: leftTop, leftBottom, rightTop, rightBottom loaded; shot in progress until (left, right).
@@ -235,7 +238,8 @@ def simulate():
 
 
 def page_texts():
-    text = open(os.path.join(ROOT, "src", "web", "PageText.h"), encoding="utf-8").read()
+    with open(os.path.join(ROOT, "src", "web", "PageText.h"), encoding="utf-8") as file:
+        text = file.read()
     french = int(setting("Language")["value"]) == 1
     # A text may be several adjacent literals ("..." "..."), as clang-format breaks long lines.
     literal = r'(?:"(?:[^"\\]|\\.)*"\s*)+'
@@ -384,6 +388,31 @@ VOICE_FOLDERS = {"activate": "/01_activate", "collision": "/02_collision", "shut
                  "alarm": "/09"}
 
 
+def voice_part(content_type, body):
+    """Extract a single MP3 from multipart data and check its first frame."""
+    headers = f"Content-Type: {content_type}\r\n\r\n".encode()
+    message = BytesParser(policy=policy.default).parsebytes(headers + body)
+    parts = list(message.iter_parts())
+    if message.defects or len(parts) != 1 or not parts[0].get_filename():
+        raise ValueError("expected a single file")
+    name = parts[0].get_filename()
+    if not name.lower().endswith(".mp3") or len(name) <= 4 or any(s in name for s in ("..", "/", "\\")):
+        raise ValueError("invalid MP3 name")
+    data = parts[0].get_payload(decode=True) or b""
+    frame = data
+    if frame.startswith(b"ID3") and len(frame) >= 10:
+        size = 0
+        for byte in frame[6:10]:
+            if byte > 127:
+                raise ValueError("invalid ID3 size")
+            size = (size << 7) | byte
+        frame = frame[10 + size + (10 if frame[5] & 16 else 0):]
+    if (len(frame) < 10 or frame[0] != 255 or frame[1] & 0xe6 != 0xe2
+            or frame[1] & 0x18 == 8 or frame[2] >> 4 in (0, 15) or frame[2] & 12):
+        raise ValueError("expected an MP3 at 11025, 22050 or 44100 Hz")
+    return name, data
+
+
 def voices():
     """GET /api/voices: the MP3 files of data/<folder> (what LittleFS would hold), plus the uploaded ones."""
     folders = []
@@ -393,11 +422,12 @@ def voices():
         files = []
         if os.path.isdir(path):
             for name in sorted(os.listdir(path)):
-                if name.lower().endswith(".mp3"):
+                if name.lower().endswith(".mp3") and name not in state["voices"].get(folder, {}):
                     size = os.path.getsize(os.path.join(path, name))
                     files.append({"name": name, "size": size})
                     used += size
-        for name, size in state["voices"].get(folder, {}).items():
+        for name, audio in state["voices"].get(folder, {}).items():
+            size = len(audio)
             files.append({"name": name, "size": size})
             used += size
         folders.append({"voice": voice, "folder": folder, "files": files})
@@ -510,14 +540,8 @@ def execute(line):
             return f"script {name}: running (script stop to end it)"
         return "scripts on LittleFS: " + json.dumps(scripts())
     if cmd == "update":
-        if args[:1] == ["now"]:
-            if not state["updateAvailable"]:
-                return 'refused: run "update check" first'
-            return "Update: installing v9.9 (simulated), restarting"
-        if sta_connected():
-            state["updateAvailable"], state["updateResult"] = True, "update available: v9.9 (this firmware: mock; update now)"
-        else:
-            state["updateAvailable"], state["updateResult"] = False, "cannot check: home network not connected (StaSsid, wifi join)"
+        state["updateAvailable"] = False
+        state["updateResult"] = "GitHub updates disabled: release signatures cannot be verified"
         return state["updateResult"]
     if cmd == "aim" and args[:1] == ["test"]:
         return "aim test: measuring, then turning 20 deg (result in the log)"
@@ -795,7 +819,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def queue(self, line):
         # The firmware executes queued lines in loop() and logs the answer.
-        log(f"web> {line}")
+        words = line.split()
+        echo = " ".join(words[:2]) if words and words[0].lower() == "set" else line
+        log(f"web> {echo}")
         with lock:
             answer = execute(line)
         log(answer)
@@ -829,13 +855,22 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 self.reply(200, json.dumps(voices()))
         elif self.path.startswith("/api/voices/file?"):
-            from urllib.parse import unquote
-            rel = unquote(self.path.split("path=", 1)[1]).strip("/")
-            real = os.path.join(ROOT, "data", *rel.split("/"))
-            if os.path.isfile(real):
-                self.reply(200, open(real, "rb").read(), "audio/mpeg")
-            else:
+            path = parse_qs(self.path.partition("?")[2]).get("path", [""])[0]
+            folder, _, name = path.rpartition("/")
+            if (folder not in VOICE_FOLDERS.values() or not name.lower().endswith(".mp3")
+                    or ".." in name or "\\" in name):
                 self.reply(404, "no such voice file", "text/plain")
+                return
+            with lock:
+                audio = state["voices"].get(folder, {}).get(name)
+            if audio is None:
+                try:
+                    with open(os.path.join(ROOT, "data", folder.strip("/"), name), "rb") as source:
+                        audio = source.read()
+                except (OSError, ValueError):
+                    self.reply(404, "no such voice file", "text/plain")
+                    return
+            self.reply(200, audio, "audio/mpeg")
         elif self.path == "/api/faults":
             with lock:
                 rows = state["faults"]
@@ -910,14 +945,16 @@ class Handler(BaseHTTPRequestHandler):
             if not self.authorized() or not self.origin_allowed():
                 return
             folder = "/" + self.path.split("folder=", 1)[1].split("&")[0] if "folder=" in self.path else ""
-            match = re.search(rb'filename="([^"]+)"', body)
-            name = match.group(1).decode("utf-8", "replace") if match else ""
-            if folder not in VOICE_FOLDERS.values() or not name.lower().endswith(".mp3"):
-                self.reply(400, "bad folder or file name (an .mp3 in a voice folder)", "text/plain")
+            try:
+                name, audio = voice_part(self.headers.get("Content-Type"), body)
+                if folder not in VOICE_FOLDERS.values() or len(f"{folder}/{name}".encode()) > 64:
+                    raise ValueError("invalid folder or path length")
+            except ValueError as error:
+                self.reply(400, str(error), "text/plain")
                 return
             with lock:
-                state["voices"].setdefault(folder, {})[name] = length
-            log(f"voice upload: {folder}/{name} ({length} bytes, simulated)")
+                state["voices"].setdefault(folder, {})[name] = audio
+            log(f"voice upload: {folder}/{name} ({len(audio)} bytes, simulated)")
             self.reply(200, "uploaded", "text/plain")
             return
         if self.path.startswith("/api/scripts/upload"):
@@ -981,5 +1018,5 @@ if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
     log(f"This is a triumph (mock). {len(settings)} settings read from Settings.cpp")
     threading.Thread(target=simulate, daemon=True).start()
-    print(f"Mock turret on http://localhost:{port}  (user {login[0]}, password {login[1]})")
+    print(f"Mock turret on http://localhost:{port}")
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

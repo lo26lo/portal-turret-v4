@@ -307,6 +307,11 @@ bool Audio::NextVoiceFrame() {
     voiceFileDone = true;
     return false;
   }
+  if (!logic::VoiceRateSupported(rate)) {
+    Log.printf("Voice: unsupported sample rate %d Hz\n", rate);
+    voiceFileDone = true;
+    return false;
+  }
   upsampler.Load(samples, count, logic::UpsampleFactor(rate, SAMPLE_RATE));
   return true;
 }

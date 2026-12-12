@@ -21,7 +21,6 @@ public:
 private:
   const uint8_t *samples;
   int sampleReadIndex = 0;
-  int loopCounter = 0;
   int loopStartSample = 0;
   int loopEndSample = 0;
   int totalSampleCount = 0;

@@ -2,7 +2,7 @@
 
 Firmware of the Portal Sentry Turret on the **Turret2** board (ESP32-S3-MINI-1-N8). It started as a copy of the upstream firmware (`../Fork/`, unchanged) and was adapted to the new board: safe power-up, power fault handling, amplifier control, new IMU, staggered servos, settings, web page, serial console, home WiFi and NTP.
 
-> **Status**: it compiles (`turret2` and `turret2_bringup`), but it has **not run on a board yet**. Expect calibration and fixes at bring-up. The web page has been tried against the simulator (`tools/mock_server.py`), not against real hardware.
+> **Test history.** The [project log](../docs/firmware-improvements.md) records v0.1 board and desktop serial checks on 19 November 2026. The [12 December software review](../docs/JOURNAL_REVUE_LOGICIELLE.md) covers offline components only.
 
 Design and reasons: [../docs/firmware-plan.md](../docs/firmware-plan.md). Hardware: [../README.md](../README.md), [../docs/design-plan.md](../docs/design-plan.md).
 
@@ -523,7 +523,7 @@ USB, 115200 baud. Type `help`.
 | `tone <Hz> [ms]`, `gain 9\|12\|15`, `mute [on\|off]` | audio tests (gain not saved) |
 | `voice [activate\|collision\|shutdown\|pickup\|retire\|search\|tipped\|alarm\|stop\|rescan]` | a random line of that folder; without a name, the folders and their file counts; `rescan` counts the files again (after an upload or a deletion through `/api/voices`) |
 | `wifi [on\|off\|scan\|join\|forget]`, `time` | WiFi state and control (`forget` drops the home network), local time. `join` is refused while `WebPassword` is still `1234`: on the home network anyone could reach the page and flash a firmware (the page and the PC client show a warning too) |
-| `update [check\|now]` | firmware from GitHub (section 12): `check` reads the manifest of the latest release and compares its version with this firmware; `now` installs the binary of this board found by the last check, then reboots |
+| `update [check\|now]` | GitHub downloads are disabled pending release verification. Both commands report the reason. |
 | `friend [minutes\|off]` | friend mode for `FriendMin` minutes (or the given number): a target in the zone gets the `FriendVoice` line instead of a cycle, the ring breathes green; the v2 remote button toggles it with a short press |
 | `profile [save <name>\|load <name>\|delete <name>]` | settings profiles on LittleFS (`/profiles/<name>.txt`, every setting but the passwords): without argument the list; `load` applies and saves every value like `set` |
 | `script [run <name>\|stop]` | scenarios: without argument the files of `/scripts` on LittleFS; `run` executes `/scripts/<name>.txt` line by line from `loop()` (one console command per line, `wait <ms>` pauses, `#` comments; 500 lines at most); `stop`, a power fault or `resume` ends it. `data/scripts/demo.txt` is an example (`pio run -t uploadfs`) |
@@ -563,7 +563,7 @@ If `portal-turret.local` does not resolve on the computer, use the IP address sh
 
 The credentials are checked on the first block of the upload. The turret then stops (servos detached, amplifier off, I2S stopped, LEDs off) **before** accepting the data, and reboots afterwards whether the update succeeded or not.
 
-**Update from GitHub.** `.github/workflows/release.yml` builds both boards on every tag `v*` and publishes a release with `turret2.bin`, `turret2_v2.bin` and `manifest.json` (`{"version":"v1.2","turret2":"<url>","turret2_v2":"<url>"}`). On the turret, `update check` (console, page *Maintenance*, PC client) fetches the manifest of the latest release (`UPDATE_MANIFEST_URL` in `platformio.ini`) through the home network and compares its version with `FIRMWARE_VERSION` (`git describe`, so a build at the tag matches); `update now` shuts the turret down (plan §3.3), downloads the binary of its board with `HTTPUpdate` and reboots, whether the install succeeded or not. TLS runs without certificate check (the turret cannot keep a root bundle up to date for years; the binary comes from this project's own releases). To publish: `git tag v1.0 && git push origin v1.0`.
+**GitHub downloads are disabled.** The release manifest is unsigned. The firmware no longer fetches it or installs remotely referenced binaries. Authenticating release files and strictly checking versions remain prerequisites for restoring this feature.
 
 ## 13. Hardware safety rules
 
@@ -590,6 +590,15 @@ Plan §8 gives the full bring-up order (one peripheral at a time). Use `turret2_
 
 ## 15. Testing without the board
 
+Run the isolated desktop checks with `python -m unittest discover -s tools/tests -v` after installing the dependencies from `tools/turret_app/requirements.txt`. The checks use offscreen Qt and synthetic data. The log and storage tests use a host C++ compiler and the bundled voice files.
+
+```sh
+g++ -std=c++17 -Wall -Wextra -Werror -Isrc tools/tests/check_files.cpp -o /tmp/check-files
+/tmp/check-files data/*/*.mp3
+```
+
+Voice uploads are staged per request. The file size and first MP3 frame header after ID3 are checked before replacement. Supported rates are 11,025, 22,050 and 44,100 Hz. This check does not decode the entire file.
+
 `tools/mock_server.py` (Python 3, standard library only) serves the real page and simulates the API: moving Hall values, wings, servos, log, settings read from `Settings.cpp`, network scan and home WiFi (password `password123`), captive portal checks.
 
 ```
@@ -606,7 +615,7 @@ The **debug menu can be tried in the browser**: Tests → *Debug screen*, button
 
 ## 16. Known limits
 
-- Nothing has run on a board: every timing, threshold and default is a starting point.
+- Board results from November apply only to the software tested then. See the project log for the scope of each session.
 - Aiming (`AimZ`) is off by default: the direction of rotation Z against the radar axis has not been checked on a turret (section 5).
 - The voice lines have not been heard on a board yet: decoding is checked on the computer, the I2S timing and the loudness are not.
 - The web page uses HTTP Basic over plain HTTP: fine on a home network, not on an open one.
@@ -614,7 +623,7 @@ The **debug menu can be tried in the browser**: Tests → *Debug screen*, button
 - The reboot-loop counter also counts three presses of RESET within a minute (the EN pin reports a power-on reset and the RTC memory is lost, so the two cannot be told apart); the counter clears itself after one minute of uptime.
 - `Power::On()` (v2 rails) waits up to 25 ms with `delay()`; it is called from `loop()` only when a rail comes back (wake-up, Hall sensors): to measure on a v2 board.
 - `aim test` assumes the radar turns with the head (as on the V4, where the eye and the radar sit on the rotating body); `cal hall auto` runs a wing against its mechanical end for up to 3 s per direction.
-- `update now` blocks `loop()` during the download (the loop watchdog is disabled for it) and trusts the server without a certificate.
+- Signed GitHub releases and authenticated downloads are unavailable.
 - `AimLeadMs` extrapolates the sideways move between two radar frames, which are noisy: keep it small (100 to 300 ms) and smoothed by `AimZ`. The radar gives no height: `TiltNearDeg` is a guess from the distance only.
 
 ## 17. PC client
@@ -633,4 +642,4 @@ python tools/turret.py log [--follow] | screen | history history.csv | upload fi
 
 `--host`, `--user` and `--password` default to `192.168.4.1`, `Admin`, `1234` (or the environment variables `TURRET_HOST`, `TURRET_USER`, `TURRET_PASSWORD`).
 
-**`tools/turret_app/`** (PySide6 + pyqtgraph + pyserial, `pip install -r tools/turret_app/requirements.txt`; `--host COM3` for the USB cable, then `python -m tools.turret_app` or `python tools/turret_app/app.py`): a desktop application with everything the web page does, plus live graphs: status, faults and sleep; Hall values, free heap and radar targets over time; a top view of the radar with the detection zone and the targets; the IMU gravity; the settings by group (save, defaults); calibration (Hall capture and automatic, IMU, trims); every test button, the radar simulation, the scenarios and a command line with the help; the debug screen with its keys; the log with auto refresh; maintenance (firmware upload, update from GitHub, crash report, core dump, history CSV, reboot, factory reset). A **Voices** tab lists the MP3 files of the turret (listen, delete, upload); the Tests tab has a scenario editor (load, edit, save to the turret, delete); the Settings tab loads and saves settings profiles; the Graphs tab has a presence clock (cycles per hour of the day, from the history), a session recorder (the status at 1 Hz into a CSV) and the replay of such a file; the Screen tab saves the debug screen as a PNG. A **Fire** tab drives the dart cannon (`GunType` darts): the open turret seen from the front (Fusion render) with its four darts in colour while loaded, fire buttons (top, bottom or both darts × right, both or left wing; a click on a tube fires that dart), reload, wings, and a radar view framed on the detection zone. Light and dark themes follow the system. Both tools work against `tools/mock_server.py` (`--host 127.0.0.1:8080`). `tools/turret_app/turret_app.spec` builds a `TurretApp` folder with PyInstaller (no Python needed on the PC); the release workflow attaches `TurretApp-windows.zip` to every release.
+**`tools/turret_app/`** (PySide6 + pyqtgraph + pyserial, `pip install -r tools/turret_app/requirements.txt`; `--host COM3` for the USB cable, then `python -m tools.turret_app` or `python tools/turret_app/app.py`): a desktop application with everything the web page does, plus live graphs: status, faults and sleep; Hall values, free heap and radar targets over time; a top view of the radar with the detection zone and the targets; the IMU gravity; the settings by group (save, defaults); calibration (Hall capture and automatic, IMU, trims); every test button, the radar simulation, the scenarios and a command line with the help; the debug screen with its keys; the log with auto refresh; maintenance (firmware upload, crash report, core dump, history CSV, reboot, factory reset). A **Voices** tab lists the MP3 files of the turret (listen, delete, upload); the Tests tab has a scenario editor (load, edit, save to the turret, delete); the Settings tab loads and saves settings profiles; the Graphs tab has a presence clock (cycles per hour of the day, from the history), a session recorder (the status at 1 Hz into a CSV) and the replay of such a file; the Screen tab saves the debug screen as a PNG. A **Fire** tab drives the dart cannon (`GunType` darts): the open turret seen from the front (Fusion render) with its four darts in colour while loaded, fire buttons (top, bottom or both darts × right, both or left wing; a click on a tube fires that dart), reload, wings, and a radar view framed on the detection zone. Light and dark themes follow the system. Both tools work against `tools/mock_server.py` (`--host 127.0.0.1:8080`). `tools/turret_app/turret_app.spec` builds a `TurretApp` folder with PyInstaller (no Python needed on the PC); the release workflow attaches `TurretApp-windows.zip` to every release.

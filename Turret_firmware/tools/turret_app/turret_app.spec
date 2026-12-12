@@ -12,7 +12,7 @@ here = os.path.dirname(os.path.abspath(SPEC))
 
 a = Analysis(
     [os.path.join(here, "app.py")],
-    pathex=[here],
+    pathex=[here, os.path.dirname(here)],
     binaries=[],
     datas=[(os.path.join(here, "assets"), "assets")],  # the turret pictures of the Status tab
     hiddenimports=["pyqtgraph", "PySide6.QtWidgets", "PySide6.QtGui", "PySide6.QtCore"],

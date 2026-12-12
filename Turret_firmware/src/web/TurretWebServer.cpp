@@ -10,6 +10,7 @@
 #include <LittleFS.h>
 #include "settings/Settings.h"
 #include "web/Station.h"
+#include "web/VoiceUpload.h"
 #include "web/page_gz.h" // generated from web/page/index.html by scripts/embed_page.py
 
 namespace {
@@ -123,6 +124,16 @@ bool IsVoicePath(const String &path) {
   String name = path.substring(slash + 1);
   name.toLowerCase();
   return IsVoiceFolder(path.substring(1, slash)) && name.endsWith(".mp3") && name.length() > 4;
+}
+
+// The request owns its handle and metadata. On disconnect the request
+// object still exists, but a response handler may never have been called.
+static void DiscardVoiceUpload(AsyncWebServerRequest *request) {
+  request->_tempFile.close();
+  const String &temp = request->getAttribute("voiceTemp");
+  if (temp.length() && LittleFS.exists(temp)) {
+    LittleFS.remove(temp);
+  }
 }
 
 // {"folders":[{"voice":"activate","folder":"/01_activate","files":[{"name":..,"size":..}]}],"used":..,"total":..}
@@ -422,51 +433,63 @@ void TurretWebServer::Initialize(Settings &settingsIn, Actions &actionsIn, Stati
   webServer.on(
       "/api/voices/upload", HTTP_POST,
       [this](AsyncWebServerRequest *request) {
-        bool ok = uploadFile && uploadOk;
-        if (uploadFile) {
-          uploadFile.close();
+        String error = request->getAttribute("voiceError");
+        if (!error.length() && request->hasAttribute("voiceBytes")) {
+          const char *reason =
+              VoiceUpload::Commit(LittleFS, request->getAttribute("voiceTemp"), request->getAttribute("voicePath"),
+                                  request->getAttribute("voiceBytes", 0L));
+          if (!reason) {
+            if (!actions->Enqueue("voice rescan")) {
+              request->send(503, "text/plain", "file saved but the voice catalogue could not be refreshed");
+              return;
+            }
+            request->send(200, "text/plain", "uploaded");
+            return;
+          }
+          error = reason;
         }
-        if (ok) {
-          actions->Enqueue("voice rescan");
-        }
-        request->send(ok ? 200 : 400, "text/plain", ok ? "uploaded" : uploadError);
-        uploadOk = false;
+        DiscardVoiceUpload(request);
+        request->send(400, "text/plain", error.length() ? error : String("incomplete voice upload"));
       },
       [this](AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final) {
+        if (request->hasAttribute("voiceError")) {
+          return;
+        }
+        File &file = request->_tempFile;
         if (index == 0) {
-          uploadOk = false;
-          uploadError = "refused";
+          if (request->hasAttribute("voiceTemp")) {
+            request->setAttribute("voiceError", "only one file per upload");
+            return;
+          }
           if (!request->authenticate(username, password) || !OriginAllowed(request)) {
+            request->setAttribute("voiceError", "refused");
             return;
           }
           String folder = request->hasParam("folder") ? request->getParam("folder")->value() : String("");
           String path = "/" + folder + "/" + filename.substring(filename.lastIndexOf('/') + 1);
           if (!IsVoicePath(path) || !IsVoiceFolder(folder)) {
-            uploadError = "bad folder or file name (an .mp3 in a voice folder)";
+            request->setAttribute("voiceError", "bad folder or file name (an .mp3 in a voice folder)");
             return;
           }
-          if (LittleFS.totalBytes() - LittleFS.usedBytes() < request->contentLength() + 4096) {
-            uploadError = "not enough space on LittleFS";
+          size_t space = LittleFS.totalBytes() - LittleFS.usedBytes();
+          if (space < 4096 || request->contentLength() > space - 4096) {
+            request->setAttribute("voiceError", "not enough space on LittleFS");
             return;
           }
-          uploadFile = LittleFS.open(path, FILE_WRITE);
-          if (!uploadFile) {
-            uploadError = "cannot create the file";
-            return;
-          }
-          uploadOk = true;
+          String temp = "/.voice-" + String((unsigned long)request, HEX) + ".tmp";
+          request->setAttribute("voiceTemp", temp.c_str());
+          request->setAttribute("voicePath", path.c_str());
+          request->onDisconnect([request]() { DiscardVoiceUpload(request); });
+          file = LittleFS.open(temp, FILE_WRITE);
         }
-        if (!uploadOk) {
-          return;
-        }
-        if (uploadFile.write(data, len) != len) {
-          uploadOk = false;
-          uploadError = "write failed (LittleFS full?)";
-          uploadFile.close();
+        if (!file || file.position() != index || (len && file.write(data, len) != len)) {
+          request->setAttribute("voiceError", "voice file write failed");
+          DiscardVoiceUpload(request);
           return;
         }
         if (final) {
-          uploadFile.close();
+          file.close();
+          request->setAttribute("voiceBytes", (long)(index + len));
         }
       });
 

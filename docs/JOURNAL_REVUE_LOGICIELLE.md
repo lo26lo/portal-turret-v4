@@ -1,0 +1,222 @@
+# Journal de revue du firmware et du client PC
+
+**12 décembre 2026 · Première revue · `main` à `cb4970e44b36629ad83c15d209489b829cc0ff23`**
+
+## Bilan après corrections du 12 décembre
+
+Les corrections partent du commit `cb4970e`. Cette revue n’a donné lieu à aucun déploiement sur une carte. Les paragraphes de la **revue initiale** et leurs numéros de ligne décrivent le code avant correction. Le tableau ci-dessous donne le dernier état de chaque point.
+
+| Point | Changement et preuve | État |
+|---|---|---|
+| F01 | Les échos de réglages s’arrêtent après la clé. Même règle dans le simulateur. Le test C++ vérifie la longueur du préfixe. Le test Python vérifie l’absence de valeurs acceptées et refusées dans les sorties. | Vérifié hors ligne. RAM, console et mémoire RTC réelles à confirmer |
+| F02 | Le téléchargement direct depuis GitHub est désactivé. Aucun appel réseau dans `Updater.cpp`. Les interfaces signalent l’indisponibilité. L’envoi de fichier existant reste distinct et hors périmètre. | Risque de téléchargement non authentifié écarté sur ce parcours. Signature des versions, validation TLS et politique de version restent à établir avant réactivation |
+| F03 | Un fichier temporaire par requête, contrôle de longueur après fermeture et remplacement par renommage. Tests de stockage simulé et aller-retour HTTP local avec comparaison des octets, y compris après un remplacement refusé. | Vérifié sur ordinateur. Interruptions, concurrence des callbacks et remplacement sur LittleFS réel à confirmer |
+| F04 | La demande d’arrêt ne peut plus être oubliée avant le premier tour. Le test Unity vérifie les cinq positions d’arrêt précoce, la fin du son et le silence. | Vérifié sur données synthétiques |
+| F05 | Le premier en-tête MP3 est vérifié après ID3. Les 55 voix passent. Les fréquences non prises en charge sont rejetées. | Vérifié hors ligne. Ni décodage intégral ni essai d’écoute |
+| F06 | Les flottants non finis donnent `null` et un trou dans les courbes Qt. Tests sur NaN, ±∞ et retour à une valeur numérique. | Vérifié hors ligne |
+| P01, P02 | Relecture avant sauvegarde, contrôle de la session et écriture temporaire avant remplacement. Les deux clients filtrent les secrets du schéma et les clés historiques. Test de panne disque, de liste vide et de clé secrète supplémentaire. | Vérifié sur fichiers temporaires |
+| P03, P04 | Les fichiers JSON et CSV sont validés avant traitement. Les réponses JSON tronquées produisent un diagnostic, puis le client récupère sur une réponse valide. | Vérifié avec données fictives |
+| P05 | La fenêtre attend le signal de fin du fil et ferme le fichier de session. Essai avec un vrai fil Qt et une fenêtre minimale hors écran. | Vérifié sous Linux, Windows non testé |
+| P06 | Relecture séparée du tampon du direct. La capacité de 125 points et la fenêtre de 120 secondes sont conservées. | 20 points sur 20 visibles après un fichier de deux lignes |
+| P07 | Comparaison de la fin et du début des deux lectures. Une rupture est signalée en l’absence de recouvrement. | Vérifié sur rotation simple. Les séquences identiques restent ambiguës sans curseur serveur |
+| P08 | Qt compare les valeurs relues et signale les champs non confirmés, notamment les secrets. La CLI indique un envoi non confirmé. | Vérifié sur réponses simulées. La relecture ne prouve pas la persistance au redémarrage |
+| D01, D02, D03 | Origine HTTP testée pour les deux clients, historique daté et ajout d’un travail de tests hors ligne à la CI. | Tests locaux réussis. Workflow distant non exécuté |
+
+### Vérifications reproductibles
+
+Dans `Turret_firmware/`, avec les dépendances Python du client installées, les commandes suivantes n’utilisent aucun matériel.
+
+```sh
+python -m unittest discover -s tools/tests -v
+g++ -std=c++17 -Wall -Wextra -Werror -Isrc tools/tests/check_files.cpp -o /tmp/check-files
+/tmp/check-files data/*/*.mp3
+```
+
+**Résultats locaux** — 15 tests Python réussis, 7 tests Unity sélectionnés réussis, 3 contrôles de base Qt et CLI réussis. Le test C++ de confidentialité et stockage accepte les 55 enregistrements. Le formatage des 106 fichiers C++ contrôlés est conforme. Le JavaScript de la page source et compactée passe la vérification de syntaxe. Les 223 clés de traduction concordent.
+
+**Limites** — Le test HTTP a utilisé le simulateur de voix sur la boucle locale. Il ne teste pas ESPAsyncWebServer ni LittleFS. Les essais ne couvrent pas la construction du firmware complet, le matériel, le client Windows emballé ou l’intégralité des suites du dépôt. Les scripts de l’archive initiale décrivent la révision d’origine. Pour évaluer les corrections, utiliser les tests ci-dessus.
+
+---
+
+## Revue initiale du commit `cb4970e`
+
+### Mon avis
+
+La meilleure décision d’architecture du firmware est d’avoir isolé des fonctions C++ sans dépendance à Arduino. On peut vérifier l’audio et le JSON en quelques secondes et reproduire une erreur sur huit échantillons. Je garderais cette organisation. Côté PC, le découpage entre le client HTTP et l’interface Qt est utile. La fenêtre principale concentre toutefois le stockage des données, les fichiers et la présentation. C’est là que plusieurs erreurs se rejoignent.
+
+**Je commencerais par protéger les données.** Un mot de passe peut finir dans les journaux, une sauvegarde valide peut être remplacée par un objet vide et l’interface peut annoncer un succès sans avoir vérifié le résultat. La notation cinq étoiles du 16 novembre décrit une revue passée. Elle ne suffit pas pour conclure à la fiabilité de ces parcours au 12 décembre.
+
+| Ordre | Décision proposée | Pourquoi |
+|---|---|---|
+| 1 | Corriger F01 et P01 avant de partager des diagnostics ou de se fier aux sauvegardes | Confidentialité et perte de données |
+| 2 | Traiter F02 et F03 avant une distribution | Authenticité des mises à jour et intégrité des MP3 |
+| 3 | Corriger P03 à P05 et P08 ensemble | Les erreurs de lecture et de fermeture sont mal signalées |
+| 4 | Ajouter les cas limites F04 à F06, P02, P06 et P07 aux tests | Faible coût de reproduction sur PC |
+
+**Périmètre.** Revue des fonctions logicielles indépendantes du tir et du ciblage dans `Turret_firmware/`. Les chemins ci-dessous sont relatifs à ce dossier, sauf mention contraire. Aucun appareil connecté. Pas de validation de l’application complète, du port série, du paquet Windows, de la compilation ESP32 ou du matériel. Les constatations ne constituent pas une validation de la tourelle. Cette première étape a précédé les corrections consignées en tête du journal.
+
+**Lecture des preuves.** « Reproduit » désigne une observation locale sur le code du dépôt avec des entrées fictives. « Code » désigne un chemin vérifié en lecture. « Risque » indique que les conditions réelles ou la conséquence finale restent à confirmer. Tous les points étaient ouverts lors de cette première revue. P et F identifient les composants, pas la gravité.
+
+## Firmware
+
+### F01 · Prioritaire · Valeurs confidentielles dans les journaux
+
+**Code firmware et reproduction dans le simulateur.** Le serveur construit une ligne avec le nom et la valeur du réglage. La ligne entière est copiée dans le journal avant que la réponse ne masque les champs secrets. L’écho peut ainsi rester dans le journal courant et celui de la session précédente. Dans le simulateur, un marqueur fictif affecté à un mot de passe apparaît en clair dans le journal. Aucune donnée personnelle utilisée.
+
+**Proposition.** Ne journaliser que le nom du réglage et le résultat. Appliquer la même règle aux valeurs refusées et au simulateur. Considérer les anciens journaux comme confidentiels. Si un journal contenant un vrai mot de passe a été partagé, changer ce mot de passe.
+
+**Critère de clôture.** Une valeur fictive unique, acceptée puis refusée, est absente des sorties de diagnostic, des journaux courant et précédent et de la console. Le test actuel vérifie seulement le masquage de la table des réglages.
+
+Références — `src/web/TurretWebServer.cpp:232–244`, `src/control/Actions.cpp:185–189,228–234,394–397`, `src/board/Log.cpp:52–66,107–110`, `tools/mock_server.py:796–801,957–960`, `tools/check_web.py:86–88`.
+
+### F02 · Prioritaire · Origine des mises à jour non vérifiée
+
+**Code.** Le téléchargement du manifeste puis celui du binaire désactivent la vérification du certificat. Le manifeste publié contient une version et des liens. Je n’ai trouvé aucune vérification de signature du paquet dans ce parcours. De plus, deux versions différentes sont considérées comme une mise à jour disponible, même si la version proposée est antérieure. Ce risque de confiance est distinct du chiffrement de la connexion.
+
+**Proposition.** Éviter les mises à jour à distance tant que l’authenticité des fichiers n’est pas établie. Valider le certificat et la signature des artefacts. Distinguer version plus récente, identique, antérieure et non comparable.
+
+**Critère de clôture.** Sur des fichiers factices, rejeter un certificat non fiable, une signature absente ou invalide et un paquet altéré. Une version antérieure ne doit jamais être présentée comme plus récente.
+
+Références — `src/web/Updater.cpp:55–93,116–128`, `src/web/Updater.h:10–16`, `.github/workflows/release.yml:46–61` à la racine. La limite TLS est déjà reconnue dans le README du firmware, §16.
+
+### F03 · Élevé · Un MP3 écrit peut être annoncé en échec
+
+**Code et bibliothèques vérifiées.** Le dernier bloc ferme le fichier. Le gestionnaire de réponse exige ensuite que ce fichier soit encore ouvert pour conclure au succès. Dans Arduino-ESP32 2.0.17, la fermeture remet le pointeur interne à zéro. Le test booléen échoue donc dans le parcours normal. Le serveur peut renvoyer 400 et omettre l’actualisation du catalogue alors que les octets ont été écrits. Le simulateur mémorise une taille et répond directement, sans reproduire cette séquence.
+
+**Risques associés.** L’état du transfert est partagé entre requêtes et l’écriture se fait directement à destination. Une interruption pourrait laisser un fichier incomplet. Aucun transfert réel exécuté.
+
+**Proposition.** Distinguer transfert terminé, écriture réussie et fichier ouvert. Isoler l’état de chaque envoi. Valider le fichier temporaire avant de remplacer l’ancien.
+
+**Critère de clôture.** Un essai isolé du stockage doit couvrir un fichier envoyé en un bloc, plusieurs blocs, une interruption, un échec d’écriture et deux envois concurrents. La réponse, le catalogue et les octets conservés doivent s’accorder.
+
+Références — `src/web/TurretWebServer.cpp:423–470`, `src/web/TurretWebServer.h:49–52`, `tools/mock_server.py:907–922`, `tools/check_web.py:217–225`. Sources externes consultées — [Arduino FS 2.0.17](https://github.com/espressif/arduino-esp32/blob/2.0.17/libraries/FS/src/FS.cpp#L142-L153) et [ESPAsyncWebServer 3.12.1](https://github.com/ESP32Async/ESPAsyncWebServer/blob/v3.12.1/src/WebRequest.cpp#L928-L938).
+
+### F04 · Moyen · L’arrêt précoce d’une boucle audio est oublié
+
+**Reproduit.** Sur un son synthétique de huit échantillons, un arrêt après le premier ou le troisième laisse la lecture active après 32 échantillons supplémentaires. Après le sixième, l’arrêt fonctionne. Le test existant couvre un arrêt après plusieurs répétitions. Avant la première répétition, la lecture peut réactiver la boucle.
+
+**Proposition et validation.** Mémoriser la demande d’arrêt jusqu’à la fin du son. Vérifier l’arrêt dès le début, avant et pendant le premier tour, puis après plusieurs tours. Dans chaque cas, la fin du son doit être jouée au plus une fois, suivie de silence.
+
+Références — `src/audio/AudioLoop.cpp:7–40`, `test/test_logic/test_main.cpp:1165–1199`.
+
+### F05 · Moyen · La durée de certains MP3 importés change
+
+**Calcul vérifié, aucune anomalie sur les fichiers fournis.** Les 55 voix des huit dossiers sont mono à 22 050 Hz. Leur conversion vers 44 100 Hz est exacte. Le facteur entier utilisé pour les autres fréquences donne une durée théorique de 0,726 s pour une seconde à 32 kHz et de 1,088 s à 48 kHz. Aucun essai d’écoute effectué.
+
+**Proposition et validation.** Afficher les fréquences prises en charge et refuser clairement les autres à l’import, ou adopter un rééchantillonnage fractionnaire. Vérifier la durée d’un son étalon par fréquence.
+
+Références — `src/audio/Audio.cpp:8,301–310`, `src/logic/AudioLogic.h:62–70`, `tools/turret_app/app.py:1370–1377`.
+
+### F06 · Moyen · Valeurs non finies en JSON
+
+**Reproduit sur la fonction seule.** Le sérialiseur produit `[nan,inf]`, invalide en JSON strict. Je n’ai pas établi que ces valeurs surviennent dans les données réelles.
+
+**Proposition et validation.** Définir une représentation des valeurs absentes, par exemple `null`. Vérifier les valeurs finies, NaN et les deux infinis avec un parseur strict, puis contrôler le rendu « indisponible » côté PC.
+
+Référence — `src/logic/Json.h:96–101`.
+
+## Client PC
+
+### P01 · Prioritaire · Une sauvegarde peut être écrasée par un export vide
+
+**Reproduit.** La liste locale commence vide et le chargement dépend des onglets visités. L’export écrit immédiatement ce qui se trouve en mémoire. Avec une liste vide et une sauvegarde fictive existante, j’ai obtenu `{}` et le message « 0 settings exported ». Le changement de connexion ne vide pas explicitement cette liste. Une sauvegarde obsolète est donc aussi possible.
+
+**Proposition.** Demander une lecture fraîche avant export, vérifier que les données correspondent à la session, écrire dans un fichier temporaire puis remplacer l’ancien uniquement en cas de succès. Bloquer l’import si le schéma est inconnu.
+
+**Critère de clôture.** Un export avant chargement, après déconnexion ou après une erreur laisse intacte la sauvegarde précédente. Un export valide se relit et ne contient aucun secret.
+
+Références — `tools/turret_app/app.py:724,1504–1531,1591–1609,1686–1690`. La CLI relit les réglages à l’export dans `tools/turret.py:122–128`.
+
+### P02 · Moyen · Filtrage des secrets différent à l’import et à l’export
+
+**Reproduit avec un nouveau champ fictif.** L’export respecte l’attribut `secret`. L’import s’appuie sur trois noms codés en dur. Dans Qt, une clé fictive déclarée secrète mais absente de cette liste arrive jusqu’à la fonction d’enregistrement. Aucun envoi effectué. Même logique dans le code CLI. Il s’agit d’un défaut d’évolution du schéma, sans preuve que les trois clés actuelles passent ce filtre.
+
+**Proposition et validation.** Partager la règle de filtrage entre les deux clients et les deux directions. Ajouter une quatrième clé secrète fictive au test. Elle doit être exclue à l’import et à l’export.
+
+Références — `tools/turret.py:38,122–137`, `tools/turret_app/client.py:16`, `tools/turret_app/app.py:1595–1609`.
+
+### P03 · Élevé · Un fichier invalide laisse un affichage partiellement modifié
+
+**Reproduit.** Un JSON contenant une liste au lieu d’un objet provoque `AttributeError`. Un CSV avec une heure valide et une valeur mémoire non numérique produit `ValueError` après modification du premier graphique. Les autres graphiques peuvent encore afficher l’ancienne session.
+
+**Proposition et validation.** Valider la structure, les colonnes et toutes les conversions avant d’actualiser l’écran. Signaler la ligne et le champ fautifs. Un fichier vide, incomplet ou mal formé doit laisser l’affichage précédent intact et ne rien envoyer.
+
+Références — `tools/turret_app/app.py:1091–1113,1600–1609`, `tools/turret.py:129–137`.
+
+### P04 · Élevé · Une réponse JSON invalide échappe au traitement des erreurs
+
+**Reproduit.** Avec un corps tronqué à `{`, l’appel direct à `Poller.tick()` laisse remonter `JSONDecodeError` et n’émet aucun signal d’erreur. Cela ne démontre pas que toute l’application s’arrête. Le problème démontré est l’absence de diagnostic normal pour l’utilisateur.
+
+**Proposition et validation.** Valider la réponse dans la couche cliente et traduire l’échec en erreur applicative sans recopier de contenu sensible. Tester un JSON tronqué suivi d’un document correct. L’écran doit indiquer l’échec puis récupérer.
+
+Références — `tools/turret_app/client.py:41–56`, `tools/turret_app/app.py:75–95,186–189`.
+
+### P05 · Élevé · Fermeture acceptée avec un fil encore actif
+
+**Reproduit avec un QThread de test.** Une tâche de 2,5 secondes suffit. Au bout de deux secondes, la fenêtre accepte la fermeture alors que le fil travaille encore. Le résultat de `wait(2000)` est ignoré. Une destruction prématurée de l’objet Qt reste un risque, sans plantage constaté dans cet essai.
+
+**Proposition et validation.** Arrêter les nouvelles demandes, signaler la fermeture en cours, puis terminer celle-ci sur confirmation de fin du fil. Tester une tâche lente et une fermeture répétée. Vérifier aussi que le fichier d’enregistrement est fermé explicitement.
+
+Références — `tools/turret_app/app.py:732–756,1059–1089`, `tools/turret_app/client.py:28–40`.
+
+### P06 · Moyen · Une relecture courte réduit durablement l’historique du graphique
+
+**Reproduit.** Après lecture de deux lignes, le tampon du graphique mémoire passe de 125 à 7 points. Après 20 nouvelles mesures, 7 restent affichées. La reprise du direct ne restaure ni la capacité d’origine ni l’échelle temporelle prévue.
+
+**Proposition et validation.** Séparer les données du direct de la relecture. Après un fichier de deux lignes, vérifier que 20 nouvelles mesures espacées d’une seconde restent visibles et que la fenêtre de 120 secondes est restaurée.
+
+Références — `tools/turret_app/app.py:278–318,1112–1113,1813–1823`.
+
+### P07 · Moyen · La CLI duplique des lignes lors de la rotation du journal
+
+**Reproduit.** Deux lectures successives `A B` puis `B C` donnent `A B B C`. Le client réimprime toute la seconde lecture dès qu’elle ne commence plus par la première. Le tampon du firmware est limité à 4 096 octets.
+
+**Proposition et validation.** Préférer un curseur de lecture ou un numéro de séquence. En attendant, signaler explicitement les ruptures de continuité. Tester une rotation, une perte d’historique et deux messages identiques réellement émis à la suite.
+
+Références — `tools/turret.py:141–151`, `src/board/Log.cpp:8–11,156–181`.
+
+### P08 · Élevé · « Saved » ne confirme pas la persistance
+
+**Code.** Le serveur répond avec le nombre de demandes mises en attente. Qt relit les valeurs après un délai fixe de 0,6 seconde puis affiche « saved » sans comparer la réponse aux modifications demandées. Une valeur refusée ou encore en attente peut être présentée comme enregistrée.
+
+**Proposition et validation.** Distinguer « envoyé », « confirmé » et « résultat inconnu ». Pour les champs non secrets, vérifier la valeur relue. Pour les secrets, utiliser uniquement un résultat explicite sans renvoyer leur contenu. Simuler une valeur refusée et une réponse tardive. Le message de réussite doit disparaître dans ces deux cas tant que le résultat reste incertain.
+
+Références — `src/web/TurretWebServer.cpp:232–244`, `tools/turret_app/app.py:108–113,1686–1690`.
+
+## Documentation et organisation
+
+- **D01 · Reproduit.** Le guide `docs/client-pc.md:20` indique que les deux clients envoient l’en-tête HTTP `Origin`. Une interception en mémoire, sans réseau, donne « absent » pour la CLI et « présent » pour Qt. Corriger la description et vérifier les deux implémentations dans un même test de contrat. Voir `tools/turret.py:46–55` et `tools/turret_app/client.py:28–39`.
+- **D02 · Écart de dates.** `docs/client-pc.md:3` et `Turret_firmware/README.md:609` disent qu’il n’y a pas eu d’essai sur carte. `docs/firmware-improvements.md:1346–1359` consigne un essai sur v0.1 le 19 novembre, y compris Qt sur COM3. Cet essai historique ne valide pas tous les changements du 3 décembre. Dater les résultats par version, plateforme et mode de test.
+- **D03 · Couverture.** Le workflow `.github/workflows/firmware.yml` vérifie notamment les fonctions natives et le simulateur web. Le workflow de publication crée un paquet Windows. Je n’y ai pas trouvé de contrôles des sauvegardes Qt, de la relecture CSV ou de la CLI. Ajouter ces tests hors écran en premier. Un simulateur qui renvoie directement un succès ne peut pas valider le cycle de vie d’un fichier dans le firmware.
+- **Organisation proposée.** Conserver la CLI sans dépendance graphique. Extraire d’abord deux modules Python standard pour les fichiers de sauvegarde et la lecture des journaux. Dans Qt, séparer ensuite les graphiques et le cycle de vie de la fenêtre. Éviter une réécriture globale des 1 989 lignes de `app.py`.
+
+## Trace de lecture et des vérifications
+
+Les 14 Markdown d’origine, soit 6 432 lignes, ont été parcourus intégralement par script pour inventorier les sections, les liens et les mentions pertinentes. La lecture détaillée a porté sur les passages logiciels. Les documents matériels servent de contexte historique.
+
+| Documents du dépôt | Rôle dans la revue |
+|---|---|
+| `README.md`, `Turret_firmware/README.md` | Organisation du dépôt, formats, limites connues et comportement annoncé |
+| `docs/client-pc.md` | Sauvegardes, journaux, graphiques, erreurs et tests attendus |
+| `docs/firmware-plan.md`, `docs/firmware-code-review.md`, `docs/firmware-improvements.md` | Conception initiale, évaluations antérieures et chronologie des essais |
+| `docs/design-plan.md`, `docs/status-and-history.md`, `docs/experiments.md` | Contexte historique et distinction entre mesures proposées et réalisées |
+| `docs/AMELIORATIONS_V2.md`, `docs/carte-v2-plan.md`, `docs/carte-v2-kicad.md`, `docs/carte-v2-etat.md` | Différence entre propositions, guide et état documenté de la seconde révision |
+| `Turret2_portable/tools/gpio_study/README.md` | Outil de conception séparé du logiciel revu |
+
+**Environnement Linux testé.** Python 3.12.14, PySide6 Essentials 6.12.1, pyqtgraph 0.14.0, pyserial 3.5, GCC 14.2 et Unity 2.6.1. Aucun secret nécessaire. Installation répétée sans modification des sources.
+
+- **7 tests existants réussis, aucun échec ou test ignoré dans la sélection.** Deux tests JSON et cinq tests audio extraits sans changer leurs assertions de `test/test_logic/test_main.cpp`. Exécution native avec Unity dans un fichier temporaire. Le reste de la suite n’a pas été lancé.
+- **3 contrôles complémentaires réussis.** Rendu du texte Qt, tracé d’un graphique mémoire et export CLI filtré avec données fictives. Ce sont des vérifications de composants isolés.
+- **Sondes d’erreurs.** Deux exécutions ont produit les mêmes observations. Les sondes décrivent le comportement actuel. Leur code de sortie ne signifie pas que les défauts sont corrigés.
+
+Dans l’environnement cloud préparé, depuis `/workspace/portal-turret-v4/Turret_firmware`, relancer les contrôles de base avec `sh /workspace/.review-offline/check.sh`. Les sondes et leur relevé sont livrés séparément dans le dossier `revue-2026-12-12`. Exécuter `sh verifier.sh` depuis ce dossier sur la même machine. Le brouillon cloud recrée les contrôles de base. Les sondes font partie de l’archive de revue.
+
+## Suivi
+
+| Date | Référence | Décision ou changement | Preuve attendue | État |
+|---|---|---|---|---|
+| 12/12/2026 | F01–F06, P01–P08, D01–D03 | Revue initiale et propositions | Critères décrits ci-dessus | Ouvert |
+| 12/12/2026 | F01–F06, P01–P08, D01–D03 | Corrections et mesures de protection locales | Tableau de suivi en tête de document | Contrôles hors ligne terminés, limites indiquées par point |
+| À compléter | Identifiant et commit | Correction retenue ou justification du report | Résultat daté et plateforme | À vérifier |
+
+Pour clôturer un point, ajouter une ligne avec la révision corrigée et le résultat obtenu. Garder l’entrée initiale afin de conserver l’historique des décisions.

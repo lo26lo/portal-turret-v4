@@ -46,7 +46,7 @@ private:
   // Copies taken at boot: a new login applies at the next boot.
   char username[SETTING_STRING_MAX];
   char password[SETTING_STRING_MAX];
-  // Voice file upload in progress (/api/voices/upload).
+  // Scenario upload only. Voice files use request-local storage.
   File uploadFile;
   bool uploadOk = false;
   String uploadError;

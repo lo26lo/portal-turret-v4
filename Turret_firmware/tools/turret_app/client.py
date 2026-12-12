@@ -13,8 +13,6 @@ class ApiError(Exception):
 
 
 class TurretApi:
-    SECRETS = ("ApPassword", "StaPassword", "WebPassword")
-
     def __init__(self, host="192.168.4.1", user="Admin", password="1234"):
         self.set_login(host, user, password)
 
@@ -48,18 +46,33 @@ class TurretApi:
             raise ApiError(f"cannot reach {self.host}: {getattr(error, 'reason', error)}")
         return content if raw else content.decode("utf-8", "replace")
 
-    def get_json(self, path):
+    def get_json(self, path, expected=dict):
         text = self.request(path)
-        return None if text is None else json.loads(text)
+        if text is None:
+            raise ApiError(f"missing JSON response from {path}")
+        try:
+            result = json.loads(text)
+        except ValueError as error:
+            raise ApiError(f"invalid JSON from {path}") from error
+        if not isinstance(result, expected):
+            raise ApiError(f"unexpected JSON type from {path}")
+        return result
 
     def status(self):
-        return self.get_json("/api/status")
+        status = self.get_json("/api/status")
+        if not isinstance(status, dict) or not isinstance(status.get("state"), str):
+            raise ApiError("invalid status document")
+        return status
 
     def meta(self):
         return self.get_json("/api/meta")
 
     def settings(self):
-        return self.get_json("/api/settings")
+        rows = self.get_json("/api/settings", list)
+        if not rows or any(not isinstance(row, dict) or not isinstance(row.get("key"), str)
+                           or "value" not in row for row in rows):
+            raise ApiError("invalid settings document")
+        return rows
 
     def log(self):
         return self.request("/api/log") or ""
@@ -68,7 +81,7 @@ class TurretApi:
         return self.get_json("/api/screen")
 
     def scripts(self):
-        return self.get_json("/api/scripts") or []
+        return self.get_json("/api/scripts", list) or []
 
     def selftest(self):
         return self.request("/api/selftest") or ""
@@ -97,8 +110,10 @@ class TurretApi:
         after = self.log()
         new = after[len(before):] if after.startswith(before) else after
         lines = new.splitlines()
+        words = line.split()
+        echo = " ".join(words[:2]) if words and words[0].lower() == "set" else line
         for i, text in enumerate(lines):
-            if text.endswith("web> " + line):
+            if text.endswith(("web> " + echo, "web> " + line)):
                 return "\n".join(lines[i + 1:])
         return "\n".join(lines)
 
@@ -116,7 +131,7 @@ class TurretApi:
         self.request("/api/coredump/erase", {})
 
     def profiles(self):
-        return self.get_json("/api/profiles") or []
+        return self.get_json("/api/profiles", list) or []
 
     def script_text(self, name):
         return self.request("/api/scripts/file?" + urllib.parse.urlencode({"name": name}))

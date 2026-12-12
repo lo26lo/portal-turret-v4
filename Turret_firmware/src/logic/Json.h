@@ -11,6 +11,7 @@
 //   json.Key("faults").BeginArray(); json.Int(1); json.EndArray();
 //   json.EndObject();
 
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -96,8 +97,11 @@ public:
   // `decimals` digits after the point.
   JsonWriter &Float(float value, int decimals) {
     char buffer[24];
-    snprintf(buffer, sizeof(buffer), "%.*f", decimals, (double)value);
-    return Raw(buffer);
+    if (!isfinite(value)) {
+      return Null();
+    }
+    int n = snprintf(buffer, sizeof(buffer), "%.*f", decimals, (double)value);
+    return n > 0 && (size_t)n < sizeof(buffer) ? Raw(buffer) : Null();
   }
   // Already valid JSON (a nested document built elsewhere).
   JsonWriter &Raw(const char *json) {

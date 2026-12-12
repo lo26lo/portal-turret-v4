@@ -35,7 +35,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def request(base, path, data=None, auth=True, origin=None):
+def request(base, path, data=None, auth=True, origin=None, raw=False):
     """auth: True for the factory login, a "user:password" string for another one, False for none.
     origin: an Origin header, as a browser sends with a POST."""
     req = urllib.request.Request(base + path, data=urllib.parse.urlencode(data).encode() if data is not None else None)
@@ -47,7 +47,7 @@ def request(base, path, data=None, auth=True, origin=None):
     opener = urllib.request.build_opener(NoRedirect)
     try:
         with opener.open(req, timeout=5) as r:
-            return r.status, r.read().decode("utf-8", "replace"), dict(r.headers)
+            return r.status, r.read() if raw else r.read().decode("utf-8", "replace"), dict(r.headers)
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode("utf-8", "replace"), dict(e.headers)
 
@@ -211,16 +211,19 @@ def main():
         check("voices listed with files from data/", code == 200 and len(voices_json["folders"]) == 8
               and any(f["files"] for f in voices_json["folders"]))
         first = next(f for f in voices_json["folders"] if f["files"])
-        code, _, _ = request(base, "/api/voices/file?path=" + urllib.parse.quote(first["folder"] + "/" + first["files"][0]["name"]))
+        voice_path = first["folder"] + "/" + first["files"][0]["name"]
+        code, voice_data, _ = request(base, "/api/voices/file?path=" + urllib.parse.quote(voice_path), raw=True)
         check("voice file served", code == 200, code)
         boundary = "----TurretTest"
         upload = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"test.mp3\"\r\n"
-                  f"Content-Type: audio/mpeg\r\n\r\n").encode() + b"ID3" + bytes(64) + f"\r\n--{boundary}--\r\n".encode()
+                  f"Content-Type: audio/mpeg\r\n\r\n").encode() + voice_data + f"\r\n--{boundary}--\r\n".encode()
         req = urllib.request.Request(base + "/api/voices/upload?folder=09", data=upload)
         req.add_header("Authorization", "Basic " + base64.b64encode(LOGIN.encode()).decode())
         req.add_header("Content-Type", f"multipart/form-data; boundary={boundary}")
         with urllib.request.urlopen(req, timeout=5) as r:
             check("voice upload accepted", r.status == 200, r.status)
+        code, returned, _ = request(base, "/api/voices/file?path=/09/test.mp3", raw=True)
+        check("uploaded voice round trip", code == 200 and returned == voice_data)
         code, _, _ = request(base, "/api/voices/delete", {"path": "/09/test.mp3"})
         check("voice file deleted", code == 200, code)
         _, body, _ = request(base, "/api/status")

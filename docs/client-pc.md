@@ -1,6 +1,6 @@
 # Client PC de la tourelle — ligne de commande et application de bureau
 
-> Créé le 16.11.2026. Deux outils dans `Turret_firmware/tools/` parlent à l'API web de la tourelle depuis un ordinateur : **`turret.py`** (ligne de commande, sans dépendance) et **`turret_app/`** (application de bureau Qt avec graphiques en direct). Ils font tout ce que la page web fait, et plus. Ni l'un ni l'autre n'a encore été essayé contre une vraie carte : ils ont été mis au point contre le simulateur `tools/mock_server.py`, qui reproduit l'API du firmware.
+> Document créé le 16.11.2026, révisé le 12.12.2026. Le client en ligne de commande `turret.py` utilise la bibliothèque standard de Python. L’application `turret_app/` utilise Qt. Le [journal du projet](firmware-improvements.md) rapporte un essai Qt sur port série sur carte v0.1 le 19 novembre. Les changements du 12 décembre ont été vérifiés hors ligne dans le [journal de revue logicielle](JOURNAL_REVUE_LOGICIELLE.md).
 
 ## 1. Avant de commencer
 
@@ -17,7 +17,7 @@ pip install -r tools/turret_app/requirements.txt      # PySide6-Essentials, pyqt
 - **Variables d'environnement** facultatives, pour ne pas répéter les options : `TURRET_HOST`, `TURRET_USER`, `TURRET_PASSWORD`.
 - **Sans carte** : lancez `python tools/mock_server.py` dans un autre terminal et utilisez `--host 127.0.0.1:8080`. Le simulateur a de fausses valeurs qui bougent, le vrai arbre de menus de l'écran, les scénarios de `data/scripts/`.
 
-Les deux outils envoient l'en-tête `Origin` de la tourelle avec chaque écriture : c'est ce que le firmware exige depuis la garde anti-CSRF du 16.11.2026 (un `POST` venu d'une autre origine est refusé avec 403).
+Les deux clients HTTP ajoutent l’en-tête `Origin` aux écritures. La valeur correspond à l’origine du serveur contacté. Le firmware refuse une origine différente avec le code 403.
 
 ## 2. `turret.py` — ligne de commande
 
@@ -80,7 +80,7 @@ Thème : l'application suit le thème clair ou sombre du système, avec l'orange
 | **Voices** | les répliques vocales stockées sur la tourelle, un dossier par situation : arbre des fichiers avec leur taille, **Listen** (le MP3 est téléchargé et ouvert dans le lecteur du PC), **Delete**, **Upload MP3 into…** (choix du dossier puis du fichier), espace libre de LittleFS ; `voice rescan` pour que le firmware recompte les fichiers |
 | **Screen** | *Save screenshot (PNG)…* enregistre l'écran ; les six lignes de l'écran de debug comme sur l'OLED (titre et ligne sélectionnée inversés), rafraîchies chaque seconde, et les touches : tourner, appui, appui long, A, A long, B, B long. Fonctionne sans OLED (écran virtuel du firmware) |
 | **Log** | le journal avec rafraîchissement automatique (case à cocher), bouton Refresh, effacement de l'affichage ; les réponses des commandes lancées depuis l'application s'y ajoutent aussi |
-| **Maintenance** | envoi d'un `firmware.bin` (choix du fichier, confirmation), **mise à jour depuis GitHub** (Check, Install, état de la dernière vérification), **historique des cycles** (affichage, enregistrement en CSV, résumé console), **journal des défauts** (chaque défaut apparu avec l'heure), rapport de plantage (journal précédent, téléchargement et effacement du core dump), système (reboot, remise à zéro des réglages, **export** et **import** des réglages en JSON) |
+| **Maintenance** | envoi d'un `firmware.bin` (choix du fichier, confirmation), **téléchargement depuis GitHub désactivé** en attendant des versions signées et vérifiables, **historique des cycles** (affichage, enregistrement en CSV, résumé console), **journal des défauts** (chaque défaut apparu avec l'heure), rapport de plantage (journal précédent, téléchargement et effacement du core dump), système (reboot, remise à zéro des réglages, **export** et **import** des réglages en JSON) |
 
 Toute action dangereuse (auto-test complet, veille profonde, mise à jour, reboot, remise à zéro, effacement du core dump, défauts d'un groupe) demande confirmation.
 
@@ -108,8 +108,21 @@ python -m tools.turret_app --host COM3        # ou choisir COM3 dans la liste du
 
 ## 5. Mise au point et tests
 
+Depuis `Turret_firmware/`, lancer `python -m unittest discover -s tools/tests -v` pour tester les fichiers, les journaux, les erreurs et la fermeture de Qt avec des données fictives.
+
+### Sauvegardes et diagnostic
+
+- Avant l’export, le client relit les réglages. La copie précédente est remplacée uniquement après écriture complète du fichier temporaire. L’import accepte un objet JSON non vide et ignore les champs inconnus ou confidentiels.
+- Qt distingue les valeurs confirmées par relecture des valeurs encore incertaines. Les mots de passe ne sont jamais confirmés par relecture. Une valeur lue en mémoire ne garantit pas sa persistance au redémarrage.
+- La relecture CSV valide toutes les colonnes numériques nécessaires avant de modifier les graphiques. La fenêtre temporelle du direct est rétablie au retour des mesures.
+- Les voix MP3 acceptées ont une fréquence de 11 025, 22 050 ou 44 100 Hz. Le contrôle porte sur le premier en-tête audio après les métadonnées ID3.
+- Les nouvelles versions masquent les valeurs dans les échos de réglage. Les anciens journaux peuvent contenir des mots de passe. Vérifier leur contenu avant partage.
+- Au changement de fenêtre du journal, la CLI recherche les lignes communes et signale une perte de continuité si elle n’en trouve aucune. Deux fenêtres strictement identiques restent impossibles à distinguer sans numérotation côté serveur.
+
+### Autres essais
+
 - `python -m tools.turret_app --host 127.0.0.1:8080 --smoke` ouvre la fenêtre, attend un statut, passe sur chaque onglet et quitte avec le code 0 (1 si aucun statut n'est arrivé). C'est le test utilisé le 16.11.2026, hors écran (`QT_QPA_PLATFORM=offscreen`), contre le simulateur.
-- Le code est en deux fichiers : `client.py` (l'API : requêtes, authentification, en-tête `Origin`, lecture d'une réponse de commande dans le journal) et `app.py` (la fenêtre : un `Poller` dans un `QThread`, les onglets, les graphiques `pyqtgraph`). Le client en ligne de commande `turret.py` a sa propre petite classe `Turret`, sans dépendance, pour rester un fichier unique.
+- `turret_app/client.py` gère les échanges, `turret_app/app.py` l’affichage et le travail en arrière-plan. La CLI et Qt partagent les fonctions de sauvegarde de `turret.py`, qui reste utilisable seul.
 - Sous Windows, `turret.py` force la sortie en UTF-8 (textes français de l'écran).
 
 ## 6. Pièges connus

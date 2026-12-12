@@ -4,6 +4,7 @@
 
 #include "board/Board.h"
 #include "board/Log.h"
+#include "logic/LogPrivacy.h"
 #include "logic/Json.h"
 #include "states/StateMachine.h"
 #include "web/Updater.h"
@@ -204,7 +205,7 @@ void Actions::UpdateScript(ulong now) {
       scriptWaitUntil = now + (ulong)constrain(ms, 0L, (long)SCRIPT_WAIT_MAX_MS);
       return;
     }
-    Log.printf("script> %s\n", line.c_str());
+    Log.printf("script> %.*s\n", logic::LogPrefixLength(line.c_str()), line.c_str());
     Log.println(Execute(line)); // may itself stop or replace the script
     return;
   }
@@ -339,17 +340,8 @@ String Actions::CmdProfile(const String &args) {
 // ------------------------------------------------------------------ update from GitHub
 
 String Actions::CmdUpdate(const String &args) {
-  if (args == "now") {
-    String refused;
-    if (!Updater::CanInstall(refused)) {
-      return refused;
-    }
-    // Never returns on success (the turret restarts into the new firmware);
-    // on failure it restarts too (everything was shut down first).
-    return Updater::Install(*this);
-  }
-  if (args.length() == 0 || args == "check") {
-    return Updater::Check();
+  if (args.length() == 0 || args == "check" || args == "now") {
+    return Updater::LastResult();
   }
   return "usage: update [check|now]";
 }

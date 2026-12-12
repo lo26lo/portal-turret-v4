@@ -101,6 +101,20 @@ inline uint32_t Id3v2Size(const uint8_t *header, size_t length) {
   return 10 + size + ((header[5] & 0x10) ? 10 : 0);
 }
 
+// Only MPEG Layer III rates with an exact integer ratio to 44.1 kHz.
+// Check the first frame after ID3 before replacing an existing voice file.
+inline bool VoiceRateSupported(int rate) {
+  return rate == 11025 || rate == 22050 || rate == 44100;
+}
+
+inline bool VoiceFrameSupported(const uint8_t *frame) {
+  uint8_t version = (frame[1] >> 3) & 3;
+  uint8_t bitrate = frame[2] >> 4;
+  uint8_t frequency = (frame[2] >> 2) & 3;
+  // For MPEG-1, -2 and -2.5 the first frequency is 44100, 22050 and 11025 respectively.
+  return frame[0] == 0xff && (frame[1] & 0xe6) == 0xe2 && version != 1 && bitrate > 0 && bitrate < 15 && frequency == 0;
+}
+
 // "Tipped over" voice line: true once when the turret stops being upright for
 // TIP_CONFIRM_MS after having been upright for at least UPRIGHT_ARM_MS. Never
 // fires while the check is impossible (IMU missing, ImuUpAxis 0, no reading).

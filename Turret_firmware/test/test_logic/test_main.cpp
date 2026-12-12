@@ -279,6 +279,13 @@ void test_id3v2_size() {
 }
 
 void test_upsample_factor() {
+  TEST_ASSERT_TRUE(logic::VoiceRateSupported(22050));
+  TEST_ASSERT_FALSE(logic::VoiceRateSupported(32000));
+  TEST_ASSERT_FALSE(logic::VoiceRateSupported(48000));
+  uint8_t frame[] = {0xff, 0xf3, 0x64, 0xc4};
+  TEST_ASSERT_FALSE(logic::VoiceFrameSupported(frame));
+  frame[2] = 0x60;
+  TEST_ASSERT_TRUE(logic::VoiceFrameSupported(frame));
   TEST_ASSERT_EQUAL_UINT8(2, logic::UpsampleFactor(22050, 44100)); // voice files
   TEST_ASSERT_EQUAL_UINT8(1, logic::UpsampleFactor(44100, 44100)); // fire.mp3
   TEST_ASSERT_EQUAL_UINT8(4, logic::UpsampleFactor(11025, 44100));
@@ -1131,6 +1138,9 @@ void test_plausible_speed() {
 void test_json_writer() {
   std::string out;
   logic::JsonWriter<std::string> json(out);
+  json.BeginArray().Float(NAN, 1).Float(INFINITY, 2).Float(-INFINITY, 0).EndArray();
+  TEST_ASSERT_EQUAL_STRING("[null,null,null]", out.c_str());
+  out.clear();
   json.BeginObject();
   json.Key("state").String("Idle");
   json.Key("faults").BeginArray().Int(1).Int(4).EndArray();
@@ -1190,6 +1200,17 @@ void test_audio_loop() {
   TEST_ASSERT_FALSE(loop.IsPlaying());
   loop.Read(buffer, sizeof(buffer));
   TEST_ASSERT_EQUAL(0, buffer[2]);
+  for (int played = 0; played < 5; ++played) {
+    loop.Begin();
+    loop.Read(buffer, 2 * played);
+    loop.Stop();
+    uint8_t rest[18];
+    loop.Read(rest, sizeof(rest));
+    TEST_ASSERT_FALSE(loop.IsPlaying());
+    for (int i = 0; i < 9; ++i) {
+      TEST_ASSERT_EQUAL(played + i < 8 ? played + i : 0, rest[i * 2]);
+    }
+  }
   // Begin() again restarts from the first sample.
   loop.Begin();
   loop.Read(buffer, 2);

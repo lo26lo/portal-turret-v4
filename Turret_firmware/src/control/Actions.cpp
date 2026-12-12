@@ -5,6 +5,7 @@
 #include "board/CoreDump.h"
 #include "board/I2cBus.h"
 #include "board/Log.h"
+#include "logic/LogPrivacy.h"
 #include "board/Power.h"
 #include "control/SelfTest.h"
 #include "control/Sleep.h"
@@ -184,7 +185,7 @@ void Actions::Update() {
 
   QueuedLine item;
   while (queue != nullptr && xQueueReceive(queue, &item, 0) == pdTRUE) {
-    Log.printf("web> %s\n", item.text);
+    Log.printf("web> %.*s\n", logic::LogPrefixLength(item.text), item.text);
     Log.println(Execute(String(item.text)));
   }
 
@@ -215,7 +216,7 @@ void Actions::ReadConsole() {
         // PC client over the COM port: framed answer, no echo (control/ActionsApi.cpp).
         SerialApi(String(consoleLine + 4));
       } else if (consoleLength > 0) {
-        Log.printf("> %s\n", consoleLine);
+        Log.printf("> %.*s\n", logic::LogPrefixLength(consoleLine), consoleLine);
         Log.println(Execute(String(consoleLine)));
       }
       consoleLength = 0;

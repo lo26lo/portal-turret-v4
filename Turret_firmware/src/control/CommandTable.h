@@ -158,9 +158,8 @@ static const Spec TABLE[] = {
 
     {"wifi", "wifi [on|off|scan|join|forget]", "WiFi state and control", "Network", Id::Wifi, None},
     {"time", "time", "local time (NTP)", "Network", Id::Time, None},
-    {"update", "update [check|now]",
-     "firmware from GitHub: compare with the latest release, or install it (home network needed)", "Network",
-     Id::Update, None},
+    {"update", "update [check|now]", "GitHub updates disabled until releases can be verified", "Network", Id::Update,
+     None},
 
     {"key", "key a|al|b|bl|cw|ccw|push|hold", "debug menu: a button or the knob", "Debug", Id::Key, None},
     {"screen", "screen", "the six lines of the debug screen", "Debug", Id::Screen, None},

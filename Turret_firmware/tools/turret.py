@@ -30,12 +30,91 @@ import base64
 import json
 import os
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 SECRETS = ("ApPassword", "StaPassword", "WebPassword")
+
+
+def public_settings(rows):
+    """Validate a snapshot before opening any local backup for writing."""
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("no settings received")
+    values = {}
+    seen = set()
+    for row in rows:
+        key = row.get("key") if isinstance(row, dict) else None
+        if not isinstance(key, str) or not key or key in seen or "value" not in row:
+            raise ValueError("invalid or duplicate setting")
+        seen.add(key)
+        if not row.get("secret") and key not in SECRETS:
+            if type(row["value"]) not in (str, int, bool):
+                raise ValueError(f"invalid value for {key}")
+            values[key] = row["value"]
+    if not values:
+        raise ValueError("no public settings received")
+    return values
+
+
+def write_backup(path, rows):
+    values = public_settings(rows)
+    # Keep the original intact on a short write, disk error or interrupted save.
+    tmp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=os.path.dirname(os.path.abspath(path)),
+                                      delete=False)
+    try:
+        with tmp:
+            json.dump(values, tmp, indent=2, ensure_ascii=False)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        os.replace(tmp.name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp.name)
+        except FileNotFoundError:
+            pass
+        raise
+    return len(values)
+
+
+def read_backup(path):
+    with open(path, encoding="utf-8-sig") as file:
+        values = json.load(file)
+    if not isinstance(values, dict) or not values:
+        raise ValueError("expected a non-empty JSON object of settings")
+    return values
+
+
+def setting_text(value):
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+def import_values(values, rows):
+    known = public_settings(rows)
+    data = {}
+    for key, value in values.items():
+        if key not in known:
+            continue
+        if type(value) is not type(known[key]) or (isinstance(value, str) and any(c in value for c in "\r\n\0")):
+            raise ValueError(f"invalid value for {key}")
+        data[key] = setting_text(value)
+    if not data:
+        raise ValueError("no known public settings to import")
+    return data
+
+
+def log_delta(before, after):
+    """A rolling log may drop one or more complete lines on each read."""
+    if after.startswith(before):
+        return after[len(before):]
+    old = before.splitlines(keepends=True)
+    new = after.splitlines(keepends=True)
+    for n in range(min(len(old), len(new)), 0, -1):
+        if old[-n:] == new[:n]:
+            return "".join(new[n:])
+    return "\n[log continuity lost]\n" + after
 
 
 class Turret:
@@ -49,6 +128,8 @@ class Turret:
             body = data if isinstance(data, bytes) else urllib.parse.urlencode(data).encode()
         request = urllib.request.Request(self.base + path, data=body, method=method)
         request.add_header("Authorization", self.auth)
+        if data is not None:
+            request.add_header("Origin", self.base)
         if content_type:
             request.add_header("Content-Type", content_type)
         try:
@@ -65,7 +146,10 @@ class Turret:
         return content if raw else content.decode("utf-8", "replace")
 
     def json(self, path):
-        return json.loads(self.request(path))
+        try:
+            return json.loads(self.request(path))
+        except (TypeError, ValueError):
+            sys.exit(f"invalid or missing JSON response from {path}")
 
     def command(self, line, wait=0.5):
         """Queues a console command and returns the log lines that followed it."""
@@ -76,8 +160,10 @@ class Turret:
         new = after[len(before):] if after.startswith(before) else after
         lines = new.splitlines()
         # The firmware echoes "web> <line>" first, then the answer.
+        words = line.split()
+        echo = " ".join(words[:2]) if words and words[0].lower() == "set" else line
         for i, text in enumerate(lines):
-            if text.endswith("web> " + line):
+            if text.endswith(("web> " + echo, "web> " + line)):
                 return "\n".join(lines[i + 1:])
         return "\n".join(lines)
 
@@ -120,34 +206,29 @@ def main():
     elif command == "settings":
         print(json.dumps(turret.json("/api/settings"), indent=2))
     elif command == "export":
-        rows = turret.json("/api/settings")
-        values = {r["key"]: r["value"] for r in rows if not r.get("secret")}
         path = args[0] if args else "turret-settings.json"
-        with open(path, "w", encoding="utf-8") as file:
-            json.dump(values, file, indent=2)
-        print(f"{len(values)} settings saved to {path} (passwords excluded)")
+        try:
+            count = write_backup(path, turret.json("/api/settings"))
+        except (ValueError, OSError) as error:
+            sys.exit(f"export failed: {error}")
+        print(f"{count} settings saved to {path} (passwords excluded)")
     elif command == "import":
         if not args:
             sys.exit("usage: import file.json")
-        with open(args[0], encoding="utf-8") as file:
-            values = json.load(file)
-        known = {r["key"] for r in turret.json("/api/settings")}
-        data = {k: ("true" if v is True else "false" if v is False else str(v))
-                for k, v in values.items() if k in known and k not in SECRETS}
+        try:
+            values = read_backup(args[0])
+            data = import_values(values, turret.json("/api/settings"))
+        except (ValueError, OSError) as error:
+            sys.exit(f"import failed: {error}")
         turret.request("/api/settings", data)
-        time.sleep(1)
-        print(f"{len(data)} settings sent (answers in the log); unknown keys ignored: "
-              f"{sorted(set(values) - known) or 'none'}")
+        print(f"{len(data)} settings sent, unconfirmed; ignored keys: {sorted(set(values) - data.keys()) or 'none'}")
     elif command == "log":
         text = turret.request("/api/log")
         print(text, end="" if text.endswith("\n") else "\n")
         while options.follow:
             time.sleep(1)
             new = turret.request("/api/log")
-            if new.startswith(text):
-                print(new[len(text):], end="")
-            elif new != text:
-                print(new, end="")
+            print(log_delta(text, new), end="", flush=True)
             text = new
     elif command == "screen":
         for key in args:

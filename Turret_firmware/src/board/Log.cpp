@@ -1,14 +1,21 @@
 #include "Log.h"
 
 #include <esp_attr.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 
 namespace {
 const size_t BUFFER_SIZE = 4096;
 char ring[BUFFER_SIZE];
 size_t head = 0;   // next write position
 size_t filled = 0; // bytes in use
-// Written from loop() and from the web server task (OTA messages).
+// The ring is written under a critical section (short, no blocking call).
 portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
+// Lines are written from loop() and from the web server task (OTA messages):
+// a whole write() goes under this mutex, so that two lines never interleave
+// on the console. Serial.write can wait on the USB host, hence a mutex and
+// not the critical section. Never used from an interrupt.
+SemaphoreHandle_t writeLock = nullptr;
 
 // A3: copy of the end of the log in RTC memory that is not cleared at reset.
 // It survives a software restart, a panic and the watchdogs (not a power-up),
@@ -23,6 +30,21 @@ struct RtcLog {
 };
 RTC_NOINIT_ATTR RtcLog rtcLog;
 String previousRun;
+
+void TakeWriteLock() {
+  if (writeLock == nullptr) {
+    writeLock = xSemaphoreCreateRecursiveMutex();
+  }
+  if (writeLock != nullptr) {
+    xSemaphoreTakeRecursive(writeLock, portMAX_DELAY);
+  }
+}
+
+void GiveWriteLock() {
+  if (writeLock != nullptr) {
+    xSemaphoreGiveRecursive(writeLock);
+  }
+}
 } // namespace
 
 LogPrint Log;
@@ -79,13 +101,56 @@ const String &PreviousRun() {
 } // namespace CrashLog
 
 size_t LogPrint::write(uint8_t c) {
-  Append(&c, 1);
-  return Serial.write(c);
+  return write(&c, 1);
+}
+
+void LogPrint::Emit(const uint8_t *buffer, size_t size) {
+  Append(buffer, size);
+  Serial.write(buffer, size);
 }
 
 size_t LogPrint::write(const uint8_t *buffer, size_t size) {
-  Append(buffer, size);
-  return Serial.write(buffer, size);
+  TakeWriteLock();
+  if (!timestamps) {
+    Emit(buffer, size);
+    if (size > 0) {
+      atLineStart = buffer[size - 1] == '\n';
+    }
+  } else {
+    // "[  123.456] " before every line, i.e. after each line break.
+    size_t start = 0;
+    for (size_t i = 0; i < size; i++) {
+      if (atLineStart) {
+        char stamp[16];
+        ulong now = millis();
+        int length = snprintf(stamp, sizeof(stamp), "[%6lu.%03lu] ", now / 1000, now % 1000);
+        Emit((const uint8_t *)stamp, (size_t)length);
+        atLineStart = false;
+      }
+      if (buffer[i] == '\n') {
+        Emit(buffer + start, i + 1 - start);
+        start = i + 1;
+        atLineStart = true;
+      }
+    }
+    if (start < size) {
+      Emit(buffer + start, size - start);
+    }
+  }
+  GiveWriteLock();
+  return size;
+}
+
+void LogPrint::WriteFrame(const String &header, const String &body) {
+  TakeWriteLock();
+  if (!atLineStart) {
+    Serial.write('\n'); // a log line was being written: the frame starts on its own line
+    atLineStart = true;
+  }
+  Serial.write((const uint8_t *)header.c_str(), header.length());
+  Serial.write((const uint8_t *)body.c_str(), body.length());
+  Serial.write('\n');
+  GiveWriteLock();
 }
 
 String LogPrint::Tail(size_t maxBytes) {

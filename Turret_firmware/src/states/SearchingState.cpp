@@ -38,7 +38,10 @@ void SearchingState::Update(ulong deltaTime) {
   case logic::SearchStep::Keep: break;
   }
   if (settings.GetBool(SettingId::AimZ)) {
-    aimDeg = logic::SmoothAim(aimDeg, logic::SearchSweepDeg(now, startedAt, SWEEP_PERIOD_MS, SWEEP_DEG), SWEEP_ALPHA);
+    // The sweep goes first to the side where the target was last aimed at.
+    bool towardsPositive = FiringState::LastAimDeg() >= 0;
+    aimDeg = logic::SmoothAim(
+        aimDeg, logic::SearchSweepDeg(now, startedAt, SWEEP_PERIOD_MS, SWEEP_DEG, towardsPositive), SWEEP_ALPHA);
     turret->gantry.SetRotationZ((int)lroundf(aimDeg), false);
   }
 }

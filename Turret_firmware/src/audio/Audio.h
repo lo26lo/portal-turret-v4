@@ -56,13 +56,18 @@ public:
   // get its memory, or the gunshot or a test tone is playing: those always
   // take over and cut a voice.
   bool PlayVoice(Voice voice);
-  // What the DMA already holds (up to ~90 ms) still plays out.
+  // What the DMA already holds (up to ~90 ms) still plays out. Returns at once
+  // in practice (the driver takes whole buffers); never waits more than 100 ms.
   void StopVoice();
   bool IsVoicePlaying() const { return voicePlaying; }
   uint8_t VoiceFileCount(Voice voice) const { return voiceCount[(int)voice]; }
   const char *CurrentVoiceFile() const { return voiceName; }
   static const char *VoiceName(Voice voice);
   static bool VoiceFromName(const char *name, Voice &voice);
+  // LittleFS folder of a voice ("/01_activate"...), for the web API.
+  static const char *VoiceFolder(Voice voice);
+  // Counts the MP3 files again (after an upload or a deletion from the web API).
+  void CountVoiceFiles();
 
   AudioLoop ShootAudio;
   Amp amp;
@@ -74,7 +79,6 @@ private:
 
   void ApplyVolume(uint8_t *buffer, int len);
   void FillTone(uint8_t *buffer, int len);
-  void CountVoiceFiles();
   void UpdateVoice();
   bool FillVoiceBlock();
   bool NextVoiceFrame();
@@ -87,10 +91,7 @@ private:
   float tonePhase = 0;
   float tonePhaseStep = 0;
   float tonePhaseStepDelta = 0; // per sample, for PlayChirp
-  int sampleReadIndex = 0;
-  int loopCounter = 0;
-  bool isLooping = false;
-  uint8_t sampleBuffer[4096];
+  uint8_t sampleBuffer[4096] = {};
   I2SStream i2s;
 
   // Voice lines: MP3 file -> decoder, one frame at a time (mono) -> upsampled
@@ -101,9 +102,9 @@ private:
   bool voiceFileDone = false; // no frame left: the last block is padded with silence
   char voiceName[40] = "";
   uint8_t voiceCount[(int)Voice::Count] = {};
-  int16_t voiceLast[(int)Voice::Count] = {}; // index of the last file played, -1 none
-  logic::Upsampler upsampler;                // reads the decoder's current frame
-  int16_t voiceBlock[DMA_BUFFER_FRAMES * 2]; // L, R, L, R...
-  size_t voiceBlockFrames = 0;               // frames filled
-  size_t voiceBlockSent = 0;                 // bytes already taken by the I2S driver
+  int16_t voiceLast[(int)Voice::Count] = {};      // index of the last file played, -1 none
+  logic::Upsampler upsampler;                     // reads the decoder's current frame
+  int16_t voiceBlock[DMA_BUFFER_FRAMES * 2] = {}; // L, R, L, R...
+  size_t voiceBlockFrames = 0;                    // frames filled
+  size_t voiceBlockSent = 0;                      // bytes already taken by the I2S driver
 };

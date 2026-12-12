@@ -5,6 +5,8 @@
   into src/web/page_gz.h at build time, so write it readable here.
   The lists (fault names, axes, voices, servos) come from GET /api/meta, the
   settings from GET /api/settings: the firmware is the only source of truth.
+  Every text follows the Language setting: the English in this file is the
+  fallback, the translation table is src/web/PageText.h (served by /api/meta).
   Tested without the board by tools/check_web.py (tools/mock_server.py).
 -->
 <html lang="en">
@@ -73,6 +75,7 @@
   <main>
     <div id="coredumpWarning" class="warn" data-i18n="warn.coredump" hidden>The turret crashed: a core dump is stored. See Maintenance → Crash report.</div>
     <div id="passwordWarning" class="warn" data-i18n="warn.password" hidden>The WiFi password is still the factory one. Change ApPassword in Settings → WiFi.</div>
+    <div id="webPasswordWarning" class="warn" data-i18n="warn.webPassword" hidden>The web password is still 1234: on the home network anyone can reach this page (and flash a firmware). Change WebPassword in Settings → WiFi; "wifi join" refuses until then.</div>
 
     <section id="tab-status">
       <div class="card" id="wifiCard">
@@ -93,6 +96,11 @@
       </div>
       <div class="card"><h2 data-i18n="status.title">Status</h2><div class="grid" id="status"></div></div>
       <div class="card">
+        <h2 data-i18n="radarview.title">Radar view</h2>
+        <canvas id="radarCanvas" width="600" height="320" style="width:100%;max-width:600px;display:block;background:var(--bg);border-radius:8px"></canvas>
+        <small data-i18n="radarview.help">Top view: the turret at the bottom, the detection zone, the targets (filled = in the zone).</small>
+      </div>
+      <div class="card">
         <h2 data-i18n="sleep.title">Sleep</h2>
         <div class="row" id="sleepState">…</div>
         <div class="row">
@@ -100,32 +108,57 @@
           <button id="deepSleepButton" data-i18n="sleep.deep">Deep sleep now</button>
           <button class="primary" data-cmd="sleep off" data-i18n="sleep.wake">Wake up</button>
         </div>
-        <small>Radar sleep: the radar keeps watching, everything else rests; a target, the knob, PROG or <i>Wake up</i> wakes the turret. Deep sleep (v2 board): almost nothing draws current; the turret wakes up when moved, on PROG, at the end of the night or for a patrol, and this page is unreachable until then. Delays, night, WiFi and patrols: Settings tab, group <i>Sleep</i>.</small>
+        <small data-i18n="sleep.help">Radar sleep: the radar keeps watching, everything else rests; a target, the knob, PROG or Wake up wakes the turret. Deep sleep (v2 board): almost nothing draws current; the turret wakes up when moved, on PROG, at the end of the night or for a patrol, and this page is unreachable until then. Delays, night, WiFi and patrols: Settings tab, group Sleep.</small>
+      </div>
+      <div class="card">
+        <h2 data-i18n="friend.title">Friend mode</h2>
+        <div class="row">
+          <button class="primary" data-cmd="friend" data-i18n="friend.on">Friend for a while</button>
+          <button data-cmd="friend off" data-i18n="friend.off">Back to normal</button>
+          <span id="friendState" style="color:var(--muted)"></span>
+        </div>
+        <small data-i18n="friend.help">For FriendMin minutes a target gets a greeting (FriendVoice) instead of a cycle; the ring breathes green. Also the short press of the v2 remote button.</small>
       </div>
     </section>
 
-    <section id="tab-settings"><div id="settings"></div></section>
+    <section id="tab-settings">
+      <div class="card">
+        <h2 data-i18n="profile.title">Settings profiles</h2>
+        <div class="row">
+          <select id="profiles"></select>
+          <button class="primary" id="profileLoadButton" data-i18n="profile.load">Load</button>
+          <button id="profileDeleteButton" data-i18n="profile.delete">Delete</button>
+        </div>
+        <div class="row">
+          <span data-i18n="profile.save">Save current settings as</span>
+          <input id="profileName" placeholder="name (letters, digits, - _)" data-i18n-placeholder="profile.name" style="flex:1">
+          <button id="profileSaveButton" data-i18n="set.save">Save</button>
+        </div>
+        <small data-i18n="profile.help">A profile is every setting but the passwords, saved on the turret (/profiles/&lt;name&gt;.txt): living room, demo, night…</small>
+      </div>
+      <div id="settings"></div>
+    </section>
 
     <section id="tab-calib">
       <div class="card">
         <h2 data-i18n="hall.title">Hall sensors</h2>
         <div class="grid">
-          <div class="kv"><span>Left (live)</span><b id="hallLeft">–</b></div>
-          <div class="kv"><span>Right (live)</span><b id="hallRight">–</b></div>
+          <div class="kv"><span data-i18n="hall.left">Left (live)</span><b id="hallLeft">–</b></div>
+          <div class="kv"><span data-i18n="hall.right">Right (live)</span><b id="hallRight">–</b></div>
         </div>
         <div class="row">
-          <button data-capture="L,open">Left open</button>
-          <button data-capture="L,closed">Left closed</button>
-          <button data-capture="R,open">Right open</button>
-          <button data-capture="R,closed">Right closed</button>
+          <button data-capture="L,open" data-i18n="hall.leftOpen">Left open</button>
+          <button data-capture="L,closed" data-i18n="hall.leftClosed">Left closed</button>
+          <button data-capture="R,open" data-i18n="hall.rightOpen">Right open</button>
+          <button data-capture="R,closed" data-i18n="hall.rightClosed">Right closed</button>
         </div>
         <div class="row" id="captures"></div>
         <div class="row"><button class="primary" id="hallSaveButton" data-i18n="hall.save">Compute and save thresholds</button></div>
-        <small>Move each wing by hand (or with Tests), capture both positions, then save. Thresholds are set at 25 % and 75 % between the two values.</small>
+        <small data-i18n="hall.help">Move each wing by hand (or with Tests), capture both positions, then save. Thresholds are set at 25 % and 75 % between the two values.</small>
       </div>
       <div class="card">
         <h2 data-i18n="imu.title">IMU</h2>
-        <div class="row">Dominant axis: <b id="axis">–</b>, setting: <b id="axisSetting">–</b></div>
+        <div class="row"><span data-i18n="imu.axis">Dominant axis:</span> <b id="axis">–</b> <span data-i18n="imu.setting">setting:</span> <b id="axisSetting">–</b></div>
         <div class="row">
           <button class="primary" id="imuCaptureButton" data-i18n="imu.capture">The turret stands upright: capture</button>
           <button id="imuOffButton" data-i18n="imu.off">Disable the check</button>
@@ -133,10 +166,10 @@
       </div>
       <div class="card">
         <h2 data-i18n="trim.title">Wing trims</h2>
-        <small>Runs the wing at its stop point for 2 s. Adjust until it does not move, then save.</small>
-        <div class="row">Left <b id="trimLeftValue">0</b> µs</div>
+        <small data-i18n="trim.help">Runs the wing at its stop point for 2 s. Adjust until it does not move, then save.</small>
+        <div class="row"><span data-i18n="trim.left">Left</span> <b id="trimLeftValue">0</b> µs</div>
         <input type="range" id="trimLeft" min="-200" max="200" step="5">
-        <div class="row">Right <b id="trimRightValue">0</b> µs</div>
+        <div class="row"><span data-i18n="trim.right">Right</span> <b id="trimRightValue">0</b> µs</div>
         <input type="range" id="trimRight" min="-200" max="200" step="5">
         <div class="row"><button class="primary" id="trimSaveButton" data-i18n="trim.save">Save trims</button></div>
       </div>
@@ -147,13 +180,13 @@
         <h2 data-i18n="screen.title">Debug screen</h2>
         <pre id="screen" class="scr"></pre>
         <div class="row">
-          <button data-key="ccw">&#8634; Turn</button>
-          <button data-key="cw">Turn &#8635;</button>
-          <button data-key="push">Push</button>
-          <button data-key="hold">Push held</button>
+          <button data-key="ccw" data-i18n="screen.turnLeft">↺ Turn</button>
+          <button data-key="cw" data-i18n="screen.turnRight">Turn ↻</button>
+          <button data-key="push" data-i18n="screen.push">Push</button>
+          <button data-key="hold" data-i18n="screen.hold">Push held</button>
           <span id="screenInfo" style="color:var(--muted)"></span>
         </div>
-        <small>Same keys as the knob: turn = previous / next (or value &minus; / +), push = enter / OK, push held = back. Menu in debug mode only (SW1 closed at power-up); otherwise a status page.</small>
+        <small data-i18n="screen.help">Same keys as the knob: turn = previous / next (or value − / +), push = enter / OK, push held = back. Menu in debug mode only (SW1 closed at power-up); otherwise a status page.</small>
       </div>
       <div class="card">
         <h2 data-i18n="selftest.title">Self-test</h2>
@@ -163,46 +196,46 @@
           <button id="selfTestReportButton" data-i18n="selftest.report">Report</button>
         </div>
         <pre id="selfTestReport">–</pre>
-        <small>OK / FAIL / SKIP (could not be tested) / CHECK (look at the LEDs, listen to the tone).</small>
+        <small data-i18n="selftest.help">OK / FAIL / SKIP (could not be tested) / CHECK (look at the LEDs, listen to the tone).</small>
       </div>
       <div class="card">
         <h2 data-i18n="tests.title">Tests</h2>
         <small data-i18n="tests.help">Tests stop the state machine (Manual). “Resume” homes and returns to Idle.</small>
         <div class="row">
-          <button data-cmd="wings open">Wings open</button>
-          <button data-cmd="wings close">Wings close</button>
-          <button data-cmd="guns extend">Guns out</button>
-          <button data-cmd="guns retract">Guns in</button>
+          <button data-cmd="wings open" data-i18n="tests.wingsOpen">Wings open</button>
+          <button data-cmd="wings close" data-i18n="tests.wingsClose">Wings close</button>
+          <button data-cmd="guns extend" data-i18n="tests.gunsOut">Guns out</button>
+          <button data-cmd="guns retract" data-i18n="tests.gunsIn">Guns in</button>
         </div>
         <div class="row">
-          <button data-cmd="tone 1000 500">Tone 1 kHz</button>
-          <button data-cmd="mute">Mute / unmute</button>
+          <button data-cmd="tone 1000 500" data-i18n="tests.tone">Tone 1 kHz</button>
+          <button data-cmd="mute" data-i18n="tests.mute">Mute / unmute</button>
           <button data-cmd="gain 9">9 dB</button>
           <button data-cmd="gain 12">12 dB</button>
           <button data-cmd="gain 15">15 dB</button>
         </div>
         <div class="row">
           <select id="voice"></select>
-          <button id="voicePlayButton">Play voice</button>
-          <button data-cmd="voice stop">Stop voice</button>
-          <button data-cmd="voice">Voice files</button>
+          <button id="voicePlayButton" data-i18n="tests.playVoice">Play voice</button>
+          <button data-cmd="voice stop" data-i18n="tests.stopVoice">Stop voice</button>
+          <button data-cmd="voice" data-i18n="tests.voiceFiles">Voice files</button>
         </div>
         <div class="row">
-          <button data-cmd="led all FF0000">LEDs red</button>
-          <button data-cmd="led all 00FF00">green</button>
-          <button data-cmd="led all 0000FF">blue</button>
-          <button data-cmd="led all FFFFFF">white</button>
-          <button data-cmd="led rainbow">rainbow</button>
-          <button data-cmd="led off">LEDs normal</button>
+          <button data-cmd="led all FF0000" data-i18n="tests.ledsRed">LEDs red</button>
+          <button data-cmd="led all 00FF00" data-i18n="tests.green">green</button>
+          <button data-cmd="led all 0000FF" data-i18n="tests.blue">blue</button>
+          <button data-cmd="led all FFFFFF" data-i18n="tests.white">white</button>
+          <button data-cmd="led rainbow" data-i18n="tests.rainbow">rainbow</button>
+          <button data-cmd="led off" data-i18n="tests.ledsNormal">LEDs normal</button>
         </div>
         <div class="row">
           <select id="servo"></select>
           <input id="servoValue" value="90" size="5">
-          <button id="servoSendButton">Send</button>
-          <button id="servoOffButton">Off</button>
+          <button id="servoSendButton" data-i18n="tests.send">Send</button>
+          <button id="servoOffButton" data-i18n="tests.off">Off</button>
         </div>
         <div class="row">
-          <button data-cmd="scan">I2C scan</button>
+          <button data-cmd="scan" data-i18n="tests.scan">I2C scan</button>
           <button data-cmd="imu">IMU</button>
           <button data-cmd="hall">Hall</button>
           <button data-cmd="demo" data-i18n="tests.demo">Demo cycle</button>
@@ -216,13 +249,35 @@
         </div>
         <small data-i18n="tests.answers">Answers appear in the Log tab.</small>
       </div>
+      <div class="card">
+        <h2 data-i18n="radar.title">Radar simulation</h2>
+        <div class="row">
+          x <input id="simX" type="number" value="0" step="100" style="width:7em"> mm
+          y <input id="simY" type="number" value="2000" step="100" style="width:7em"> mm
+          <button class="primary" id="simButton" data-i18n="radar.simulate">Simulate</button>
+          <button data-cmd="radar sim off" data-i18n="radar.stop">Stop simulation</button>
+          <button data-cmd="radar raw on" data-i18n="radar.raw">Raw bytes (5 s)</button>
+          <button data-cmd="aim test" data-i18n="radar.aimTest">Aim test (turns 20°)</button>
+        </div>
+        <small data-i18n="radar.help">A simulated target replaces the radar frames (a frame every 100 ms): the whole firing cycle can run without a radar. x is sideways, y ahead (mm).</small>
+      </div>
+      <div class="card">
+        <h2 data-i18n="script.title">Scenarios</h2>
+        <div class="row">
+          <select id="scripts"></select>
+          <button class="primary" id="scriptRunButton" data-i18n="script.run">Run</button>
+          <button data-cmd="script stop" data-i18n="script.stop">Stop</button>
+          <span id="scriptState" style="color:var(--muted)"></span>
+        </div>
+        <small data-i18n="script.help">Files /scripts/&lt;name&gt;.txt on LittleFS: one console command per line, “wait &lt;ms&gt;” pauses.</small>
+      </div>
     </section>
 
     <section id="tab-log">
       <div class="card">
         <div class="row">
           <h2 style="flex:1;margin:0" data-i18n="tab.log">Log</h2>
-          <label><input type="checkbox" id="logAuto" checked> auto</label>
+          <label><input type="checkbox" id="logAuto" checked> <span data-i18n="log.auto">auto</span></label>
           <button id="logRefreshButton" data-i18n="log.refresh">Refresh</button>
         </div>
         <pre id="log"></pre>
@@ -239,15 +294,43 @@
         <small id="firmwareMessage" data-i18n="fw.help">The turret stops before the upload and reboots afterwards.</small>
       </div>
       <div class="card">
+        <h2 data-i18n="upd.title">Update from GitHub</h2>
+        <div class="row">
+          <button data-cmd="update check" data-i18n="upd.check">Check</button>
+          <button class="primary" id="updateInstallButton" data-i18n="upd.install">Install</button>
+          <span id="updateState" style="color:var(--muted)" data-i18n="upd.none">not checked yet</span>
+        </div>
+        <small data-i18n="upd.help">Compares the firmware with the latest release (home network needed), then installs it: the turret stops, downloads and reboots.</small>
+      </div>
+      <div class="card">
+        <h2 data-i18n="hist.title">Cycle history</h2>
+        <div class="row">
+          <a href="/api/history" download="history.csv"><button data-i18n="hist.download">Download CSV</button></a>
+          <button id="historyButton" data-i18n="hist.show">Show last cycles</button>
+          <span id="historyState" style="color:var(--muted)"></span>
+        </div>
+        <pre id="historyText" hidden></pre>
+        <small data-i18n="hist.help">Every firing cycle with its time and the target that started it. CSV file on the turret.</small>
+      </div>
+      <div class="card">
+        <h2 data-i18n="flt.title">Fault log</h2>
+        <div class="row">
+          <a href="/api/faults" download="faults.csv"><button data-i18n="flt.download">Download CSV</button></a>
+          <button id="faultsButton" data-i18n="flt.show">Show last faults</button>
+        </div>
+        <pre id="faultsText" hidden></pre>
+        <small data-i18n="flt.help">Every fault that appeared (same numbers as the red LED), with the time and the uptime. CSV on the turret.</small>
+      </div>
+      <div class="card">
         <h2 data-i18n="crash.title">Crash report</h2>
         <div class="row" id="crashInfo">–</div>
         <div class="row">
           <button id="crashLogButton" data-i18n="crash.log">Log of the previous run</button>
-          <a id="coredumpLink" href="/api/coredump" download="coredump.elf"><button>Download core dump</button></a>
+          <a id="coredumpLink" href="/api/coredump" download="coredump.elf"><button data-i18n="crash.download">Download core dump</button></a>
           <button id="coredumpEraseButton" data-i18n="crash.erase">Erase core dump</button>
         </div>
         <pre id="crashText" hidden></pre>
-        <small>Decode with the firmware.elf of the same build: espcoredump.py --chip esp32s3 info_corefile -c coredump.elf firmware.elf</small>
+        <small data-i18n="crash.help">Decode with the firmware.elf of the same build: espcoredump.py --chip esp32s3 info_corefile -c coredump.elf firmware.elf</small>
       </div>
       <div class="card">
         <h2 data-i18n="sys.title">System</h2>
@@ -273,6 +356,10 @@
     // Text in the language of the turret (web/PageText.h), or the English written in the page.
     function t(key, fallback) {
       return meta.text[key] || fallback;
+    }
+    // Same, with {n}, {s}, {t}... filled from params: tf("radar.targets", "{n} target(s)", {n: 2}).
+    function tf(key, fallback, params) {
+      return t(key, fallback).replace(/\{(\w+)\}/g, (match, name) => name in params ? params[name] : match);
     }
     function applyTexts() {
       all("[data-i18n]").forEach((e) => { e.textContent = t(e.dataset.i18n, e.textContent); });
@@ -324,7 +411,7 @@
       all("nav button").forEach((b) => b.classList.toggle("primary", b.dataset.tab === tab));
       if (tab === "settings") loadSettings();
       if (tab === "log") loadLog();
-      if (tab === "tests") loadScreen();
+      if (tab === "tests") { loadScreen(); loadScripts(); }
     }
     function renderTabs() {
       byId("tabs").innerHTML = TABS.map(([key, label]) => `<button data-tab="${key}">${escapeHtml(t("tab." + key, label))}</button>`).join("");
@@ -344,7 +431,7 @@
       }
       byId("voice").innerHTML = meta.voices.map((v) => `<option>${escapeHtml(v)}</option>`).join("");
       byId("servo").innerHTML = meta.servos.map((s) => `<option value="${escapeHtml(s.alias)}">${escapeHtml(s.name)}</option>`).join("");
-      byId("helpCategory").innerHTML = `<option value="">help: all</option>` +
+      byId("helpCategory").innerHTML = `<option value="">${escapeHtml(t("tests.helpAll", "help: all"))}</option>` +
         (meta.categories || []).map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
       document.documentElement.lang = meta.lang || "en";
       applyTexts();
@@ -352,72 +439,156 @@
     }
 
     // ---------------------------------------------------------------- status tab
+    function radarText(radar) {
+      if (radar.alive) return tf("radar.targets", "{n} target(s)", {n: radar.targets});
+      if (radar.bytes === 0) return t("radar.silentNoByte", "silent (no byte received)");
+      if (radar.frames === 0) return tf("radar.silentNoFrame", "silent ({n} bytes, no frame: baud rate?)", {n: radar.bytes});
+      return t("radar.silent", "silent");
+    }
+
+    function sleepText(sleep) {
+      const level = {awake: t("sleep.awake", "Awake"), radar: t("sleep.radarLevel", "Radar sleep"), deep: t("sleep.deepLevel", "Deep sleep")}[sleep.level] || sleep.level;
+      const when = {t: uptime(sleep.nextS * 1000)};
+      const next = sleep.nextS < 0 ? ""
+        : sleep.level === "awake" ? " · " + tf("sleep.radarIn", "radar sleep in {t}", when)
+        : sleep.patrol ? " · " + tf("sleep.patrolEnds", "patrol ends in {t}", when)
+        : " · " + tf("sleep.deepIn", "deep sleep in {t}", when);
+      return `<b>${escapeHtml(level)}</b>${sleep.mode === 0 ? " · " + escapeHtml(t("sleep.off", "sleep off in the settings")) : ""}${escapeHtml(next)}${sleep.night ? " · " + escapeHtml(t("sleep.night", "night")) : ""}`;
+    }
+
+    // Radar top view (canvas): zone from the settings (DetectMaxMm, DetectAngle), targets from status.radar.list.
+    let zone = {mm: 3000, deg: 45};
+    function drawRadar(radar) {
+      const canvas = byId("radarCanvas");
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width, h = canvas.height, ox = w / 2, oy = h - 12;
+      const scale = (h - 30) / 6000; // pixels per mm, 6 m full scale
+      const style = getComputedStyle(document.documentElement);
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = style.getPropertyValue("--line");
+      ctx.lineWidth = 1;
+      for (const m of [2000, 4000, 6000]) {
+        ctx.beginPath();
+        ctx.arc(ox, oy, m * scale, Math.PI, 2 * Math.PI);
+        ctx.stroke();
+      }
+      const a = zone.deg * Math.PI / 180, r = zone.mm * scale;
+      ctx.strokeStyle = style.getPropertyValue("--accent");
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(ox, oy);
+      ctx.lineTo(ox - r * Math.sin(a), oy - r * Math.cos(a));
+      ctx.arc(ox, oy, r, -Math.PI / 2 - a, -Math.PI / 2 + a);
+      ctx.lineTo(ox, oy);
+      ctx.stroke();
+      ctx.fillStyle = style.getPropertyValue("--accent");
+      ctx.beginPath();
+      ctx.moveTo(ox - 7, oy + 6); ctx.lineTo(ox + 7, oy + 6); ctx.lineTo(ox, oy - 8); ctx.closePath();
+      ctx.fill();
+      for (const t of (radar.list || [])) {
+        const x = ox + t.x * scale, y = oy - t.y * scale;
+        if (y < 0 || x < 0 || x > w) continue;
+        ctx.beginPath();
+        ctx.arc(x, y, 6, 0, 2 * Math.PI);
+        if (t.inZone) { ctx.fillStyle = style.getPropertyValue("--bad"); ctx.fill(); }
+        else { ctx.strokeStyle = style.getPropertyValue("--muted"); ctx.lineWidth = 2; ctx.stroke(); }
+      }
+      if (radar.simulated) {
+        ctx.fillStyle = style.getPropertyValue("--muted");
+        ctx.font = "12px system-ui";
+        ctx.fillText("simulated", 8, 16);
+      }
+    }
+    function wearText(stats) {
+      if (!stats || !stats.servoMoves) return "";
+      const names = meta.servos.length ? meta.servos.map((s) => s.alias) : ["0", "1", "2", "3", "4", "5"];
+      const warn = stats.servoWarnHours || 0;
+      return stats.servoMoves.map((m, i) => {
+        const hours = Math.round((stats.servoSeconds[i] || 0) / 3600);
+        const flag = warn && hours >= warn ? " ⚠" : "";
+        return `${names[i]} ${m} / ${hours} h${flag}`;
+      }).join(", ") + (warn && stats.servoSeconds.some((s) => s / 3600 >= warn) ? " · " + tf("wear.warn", "to check: attached longer than {n} h", {n: warn}) : "");
+    }
     async function loadStatus() {
       try {
         status = await (await fetch("/api/status")).json();
       } catch (e) {
-        byId("state").textContent = "offline";
+        byId("state").textContent = t("offline", "offline");
         return;
       }
       const st = status;
       byId("state").textContent = st.state;
       byId("faults").innerHTML = st.faults.map((n) => `<span class="badge bad">${n} ${escapeHtml(meta.faults[n] || "")}</span>`).join(" ");
       byId("passwordWarning").hidden = !st.wifi.defaultPassword;
+      byId("webPasswordWarning").hidden = !(st.wifi.defaultWebPassword && st.wifi.sta && st.wifi.sta.enabled);
+      byId("friendState").textContent = st.wifi.friendLeftS ? tf("friend.left", "friend mode: {n} s left", {n: st.wifi.friendLeftS}) : t("friend.none", "off");
 
       const crash = st.crash || {coredump: 0, previousLog: false, summary: ""};
       byId("coredumpWarning").hidden = !crash.coredump;
       byId("crashInfo").textContent = crash.coredump
-        ? `Core dump: ${crash.coredump} bytes, ${crash.summary}`
-        : "No core dump." + (crash.previousLog ? " A log of the previous run is available." : "");
+        ? tf("crash.coredumpIs", "Core dump: {n} bytes, {s}", {n: crash.coredump, s: crash.summary})
+        : t("crash.none", "No core dump.") + (crash.previousLog ? " " + t("crash.previous", "A log of the previous run is available.") : "");
       byId("coredumpLink").hidden = !crash.coredump;
       byId("coredumpEraseButton").hidden = !crash.coredump;
       byId("crashLogButton").hidden = !crash.previousLog;
 
       const servos = Object.entries(st.servos).map(([name, us]) => `${name} ${us === null ? "–" : us}`).join(", ");
       const radar = st.radar;
-      const radarText = radar.alive ? radar.targets + " target(s)"
-        : radar.bytes === 0 ? "silent (no byte received)"
-        : radar.frames === 0 ? `silent (${radar.bytes} bytes, no frame: baud rate?)`
-        : "silent";
       const sta = st.wifi.sta;
-      const aim = st.aim ? (st.aim.on ? ` · aim ${st.aim.deg}°` : "") : "";
+      const aim = st.aim && st.aim.on ? " · " + tf("radar.aim", "aim {n}°", {n: st.aim.deg}) : "";
+      const bad = radar.badFrames ? ", " + tf("radar.bad", "{n} bad frame(s)", {n: radar.badFrames}) : "";
+      const mode = st.benchMode ? t("mode.bench", "debug") : st.reducedMode ? t("mode.reduced", "reduced") : t("mode.normal", "normal");
+      const imu = !st.imu.available ? t("imu.missing", "missing")
+        : st.imu.upright ? t("imu.upright", "upright") : tf("imu.axisIs", "axis {s}", {s: meta.axes[st.imu.dominantAxis]});
+      const hall = st.hall.powered === false ? t("hall.off", "off (powered while a wing moves)") : st.hall.left + " / " + st.hall.right;
+      const wings = st.wings.moving ? t("wings.moving", "moving") : (st.wings.leftOpen || st.wings.rightOpen) ? t("wings.open", "open") : t("wings.closed", "closed");
+      const amp = st.amp.gainDb + " dB" + (st.amp.muted ? ", " + t("amp.muted", "muted") : st.amp.running ? "" : ", " + t("amp.off", "off"));
+      const home = !sta.enabled ? t("home.none", "not configured")
+        : sta.connected ? escapeHtml(sta.ip) + " (" + sta.rssi + " dBm)" : t("home.connecting", "connecting…");
+      const cycles = st.stats ? st.stats.cycles + " (+" + st.stats.sessionCycles + "), " + tf("stats.boots", "{n} boots", {n: st.stats.boots}) : "–";
       byId("status").innerHTML = [
         keyValue(t("st.uptime", "Uptime"), uptime(st.uptimeMs)),
         keyValue(t("st.reset", "Reset"), escapeHtml(st.resetReason)),
         keyValue("PWR_FLT", st.pwrFlt ? "LOW" : "ok", st.pwrFlt ? "bad" : "okc"),
-        keyValue(t("st.mode", "Mode"), st.benchMode ? "bench" : st.reducedMode ? "reduced" : "normal"),
+        keyValue(t("st.mode", "Mode"), escapeHtml(mode)),
         keyValue(t("st.loops", "Brownouts / loops"), st.brownouts + " / " + st.bootLoopCount),
         keyValue(t("st.efuse", "eFuse events"), st.powerFaults),
-        keyValue(t("st.radar", "Radar"), radarText + (radar.badFrames ? `, ${radar.badFrames} bad frame(s)` : "") + aim, radar.alive ? "" : "bad"),
-        keyValue(t("st.imu", "IMU"), st.imu.available ? (st.imu.upright ? "upright" : "axis " + meta.axes[st.imu.dominantAxis]) : "missing", st.imu.available ? "" : "bad"),
-        keyValue(t("st.hall", "Hall L / R"), st.hall.powered === false ? "off (powered while a wing moves)" : st.hall.left + " / " + st.hall.right, st.hall.fault ? "bad" : ""),
-        keyValue(t("st.wings", "Wings"), st.wings.moving ? "moving" : (st.wings.leftOpen || st.wings.rightOpen) ? "open" : "closed"),
-        keyValue(t("st.amp", "Amp"), st.amp.gainDb + " dB" + (st.amp.muted ? ", muted" : st.amp.running ? "" : ", off")),
-        keyValue(t("st.wifi", "WiFi"), escapeHtml(st.wifi.ssid) + ", " + st.wifi.clients + " client(s)"),
-        keyValue(t("st.home", "Home network"), !sta.enabled ? "not configured" : sta.connected ? escapeHtml(sta.ip) + " (" + sta.rssi + " dBm)" : "connecting…", sta.enabled && !sta.connected ? "bad" : ""),
-        keyValue(t("st.time", "Time"), st.time ? escapeHtml(st.time) : "not set"),
+        keyValue(t("st.radar", "Radar"), escapeHtml(radarText(radar) + bad + aim), radar.alive ? "" : "bad"),
+        keyValue(t("st.imu", "IMU"), escapeHtml(imu), st.imu.available ? "" : "bad"),
+        keyValue(t("st.hall", "Hall L / R"), escapeHtml(hall), st.hall.fault ? "bad" : ""),
+        keyValue(t("st.wings", "Wings"), escapeHtml(wings)),
+        keyValue(t("st.amp", "Amp"), escapeHtml(amp)),
+        keyValue(t("st.wifi", "WiFi"), escapeHtml(st.wifi.ssid + ", " + tf("wifi.clients", "{n} client(s)", {n: st.wifi.clients}))),
+        keyValue(t("st.home", "Home network"), home, sta.enabled && !sta.connected ? "bad" : ""),
+        keyValue(t("st.time", "Time"), st.time ? escapeHtml(st.time) : escapeHtml(t("time.notSet", "not set"))),
         keyValue(t("st.heap", "Free heap"), Math.round(st.freeHeap / 1024) + " kB"),
-        keyValue(t("st.cycles", "Cycles"), st.stats ? st.stats.cycles + " (+" + st.stats.sessionCycles + "), " + st.stats.boots + " boots" : "–"),
+        keyValue(t("st.cycles", "Cycles"), escapeHtml(cycles)),
         keyValue(t("st.firmware", "Firmware"), escapeHtml(st.version)),
-      ].join("") + `<div class="kv" style="grid-column:1/-1"><span>${escapeHtml(t("st.servos", "Servos (µs, – = released)"))}</span><b>${servos}</b></div>`;
+      ].join("") + `<div class="kv" style="grid-column:1/-1"><span>${escapeHtml(t("st.servos", "Servos (µs, – = released)"))}</span><b>${servos}</b></div>` +
+        `<div class="kv" style="grid-column:1/-1"><span>${escapeHtml(t("st.wear", "Servo wear (moves / hours attached)"))}</span><b>${escapeHtml(wearText(st.stats))}</b></div>`;
+      drawRadar(radar);
 
-      byId("wifiState").innerHTML = !sta.enabled ? "Not connected to a home network yet."
+      byId("wifiState").innerHTML = !sta.enabled ? escapeHtml(t("wifi.notConnected", "Not connected to a home network yet."))
         : sta.connected
-          ? `Connected to <b>${escapeHtml(sta.ssid)}</b>: <a href="http://${escapeHtml(sta.ip)}/">${escapeHtml(sta.ip)}</a> or <a href="http://portal-turret.local/">portal-turret.local</a> <button id="wifiChangeButton">Change</button>`
-          : `Connecting to <b>${escapeHtml(sta.ssid)}</b>… (check the password if this lasts)`;
+          ? `${escapeHtml(t("wifi.connectedTo", "Connected to"))} <b>${escapeHtml(sta.ssid)}</b>: <a href="http://${escapeHtml(sta.ip)}/">${escapeHtml(sta.ip)}</a> ${escapeHtml(t("wifi.or", "or"))} <a href="http://portal-turret.local/">portal-turret.local</a> <button id="wifiChangeButton">${escapeHtml(t("wifi.change", "Change"))}</button>`
+          : `${escapeHtml(t("wifi.connectingTo", "Connecting to"))} <b>${escapeHtml(sta.ssid)}</b>… ${escapeHtml(t("wifi.checkPassword", "(check the password if this lasts)"))}`;
       byId("wifiForm").hidden = sta.connected && !wifiEditing;
       const change = byId("wifiChangeButton");
       if (change) change.onclick = () => { wifiEditing = true; byId("wifiForm").hidden = false; };
 
-      const sleep = st.sleep;
-      if (sleep) {
-        const level = {awake: "Awake", radar: "Radar sleep", deep: "Deep sleep"}[sleep.level] || sleep.level;
-        const next = sleep.nextS < 0 ? ""
-          : sleep.level === "awake" ? ` · radar sleep in ${uptime(sleep.nextS * 1000)}`
-          : sleep.patrol ? ` · patrol ends in ${uptime(sleep.nextS * 1000)}`
-          : ` · deep sleep in ${uptime(sleep.nextS * 1000)}`;
-        byId("sleepState").innerHTML = `<b>${level}</b>${sleep.mode === 0 ? " · sleep off in the settings" : ""}${next}${sleep.night ? " · night" : ""}`;
-        byId("deepSleepButton").disabled = !sleep.deepAllowed;
+      if (st.script) {
+        byId("scriptState").textContent = st.script.running ? tf("script.running", "running, line {n}", {n: st.script.line}) : "";
+      }
+      if (st.update) {
+        byId("updateState").textContent = st.update.result || t("upd.none", "not checked yet");
+        byId("updateInstallButton").disabled = !st.update.available;
+      }
+      if (st.stats && st.stats.cycles10Min !== undefined) {
+        byId("historyState").textContent = tf("hist.cycles10", "cycles in the last 10 min: {n}", {n: st.stats.cycles10Min});
+      }
+      if (st.sleep) {
+        byId("sleepState").innerHTML = sleepText(st.sleep);
+        byId("deepSleepButton").disabled = !st.sleep.deepAllowed;
       }
       byId("hallLeft").textContent = st.hall.left;
       byId("hallRight").textContent = st.hall.right;
@@ -425,11 +596,38 @@
     }
 
     // ---------------------------------------------------------------- settings tab
+    async function loadProfiles() {
+      let names = [];
+      try {
+        names = await (await fetch("/api/profiles")).json();
+      } catch (e) {
+        return;
+      }
+      byId("profiles").innerHTML = names.length
+        ? names.map((n) => `<option>${escapeHtml(n)}</option>`).join("")
+        : `<option value="">${escapeHtml(t("profile.none", "no profile yet"))}</option>`;
+    }
+    byId("profileLoadButton").onclick = () => {
+      const name = byId("profiles").value;
+      if (name) runCommand("profile load " + name).then(() => setTimeout(loadSettings, 800));
+    };
+    byId("profileDeleteButton").onclick = () => {
+      const name = byId("profiles").value;
+      if (name && confirm(name + " ?")) runCommand("profile delete " + name).then(() => setTimeout(loadProfiles, 500));
+    };
+    byId("profileSaveButton").onclick = () => {
+      const name = byId("profileName").value.trim();
+      if (/^[A-Za-z0-9_-]{1,24}$/.test(name)) runCommand("profile save " + name).then(() => setTimeout(loadProfiles, 500));
+      else showMessage(t("profile.name", "name (letters, digits, - _)"), true);
+    };
     async function loadSettings() {
+      loadProfiles();
       settingsList = await (await fetch("/api/settings")).json();
       const groups = {};
       settingsList.forEach((s) => (groups[s.group] = groups[s.group] || []).push(s));
       const upAxis = settingsList.find((s) => s.key === "ImuUpAxis");
+      const maxMm = settingsList.find((s) => s.key === "DetectMaxMm"), halfDeg = settingsList.find((s) => s.key === "DetectAngle");
+      if (maxMm && halfDeg) zone = {mm: maxMm.value, deg: halfDeg.value};
       if (upAxis) byId("axisSetting").textContent = meta.axes[upAxis.value];
 
       function field(s) {
@@ -443,19 +641,19 @@
         } else if (s.type === "bool") {
           input = `<input type="checkbox" data-key="${s.key}" ${s.value ? "checked" : ""}>`;
         } else {
-          input = `<input type="${inputType}" data-key="${s.key}" value="${escapeHtml(s.value)}"${limits}${s.secret ? ' placeholder="unchanged"' : ""}>`;
+          input = `<input type="${inputType}" data-key="${s.key}" value="${escapeHtml(s.value)}"${limits}${s.secret ? ` placeholder="${escapeHtml(t("set.unchanged", "unchanged"))}"` : ""}>`;
         }
-        const defaultText = s.secret ? "" : " · default " + escapeHtml(s.options ? s.options[s.default] : s.default);
+        const defaultText = s.secret ? "" : " · " + escapeHtml(t("set.default", "default")) + " " + escapeHtml(s.options ? s.options[s.default] : s.default);
         const rangeText = s.min !== undefined && !s.options ? " · " + s.min + "…" + s.max : "";
-        const rebootText = s.reboot ? " · applied at the next boot" : "";
-        const resetButton = s.secret ? "" : `<button data-default="${s.key}" title="default">↺</button>`;
+        const rebootText = s.reboot ? " · " + escapeHtml(t("set.nextBoot", "applied at the next boot")) : "";
+        const resetButton = s.secret ? "" : `<button data-default="${s.key}" title="${escapeHtml(t("set.default", "default"))}">↺</button>`;
         return `<div class="field"><label>${escapeHtml(s.label)}</label><span>${input} ${resetButton}</span>` +
                `<small>${s.key}${defaultText}${rangeText}${rebootText}</small></div>`;
       }
 
       byId("settings").innerHTML = Object.entries(groups).map(([group, items]) =>
         `<div class="card" data-group="${escapeHtml(group)}"><h2>${escapeHtml(group)}</h2>` + items.map(field).join("") +
-        `<div class="row"><button class="primary" data-save>Save</button><button data-reset>Defaults for ${escapeHtml(group)}</button></div></div>`
+        `<div class="row"><button class="primary" data-save>${escapeHtml(t("set.save", "Save"))}</button><button data-reset>${escapeHtml(tf("set.defaultsFor", "Defaults for {s}", {s: group}))}</button></div></div>`
       ).join("");
 
       all("[data-default]").forEach((b) => {
@@ -469,7 +667,7 @@
       all("[data-reset]").forEach((b) => {
         b.onclick = () => {
           const group = b.closest(".card").dataset.group;
-          if (confirm("Reset " + group + " to defaults?")) {
+          if (confirm(tf("set.resetConfirm", "Reset {s} to defaults?", {s: group}))) {
             post("/api/settings/reset", {group}).then(() => setTimeout(loadSettings, 500));
           }
         };
@@ -486,26 +684,26 @@
           if (value === "") continue; // "unchanged"
           const shortest = s.key === "WebPassword" ? 4 : 8;
           if (value.length < shortest || value.length > 63) {
-            showMessage(`${s.key}: ${shortest} to 63 characters`, true);
+            showMessage(tf("set.chars", "{s}: {n} to 63 characters", {s: s.key, n: shortest}), true);
             return;
           }
         }
         if (s.key === "WebUser" && (!value || value.length > 32 || value.includes(":"))) {
-          showMessage("WebUser: 1 to 32 characters, without “:”", true);
+          showMessage(t("set.webUser", "WebUser: 1 to 32 characters, without “:”"), true);
           return;
         }
         if (String(s.value) !== value) data[s.key] = value;
       }
       if (!Object.keys(data).length) {
-        showMessage("Nothing changed");
+        showMessage(t("set.nothing", "Nothing changed"));
         return;
       }
       if (data.ApSsid || data.ApPassword) {
-        showMessage("WiFi changes apply at the next boot. Reconnect to “" + (data.ApSsid || status.wifi.ssid) + "” with the new password afterwards.");
+        showMessage(tf("set.wifiApplied", "WiFi changes apply at the next boot. Reconnect to “{s}” with the new password afterwards.", {s: data.ApSsid || status.wifi.ssid}));
       } else if (data.WebUser || data.WebPassword) {
-        showMessage("The web page login changes at the next boot: the browser asks for it again then.");
+        showMessage(t("set.loginApplied", "The web page login changes at the next boot: the browser asks for it again then."));
       } else {
-        showMessage("Saved: " + Object.keys(data).join(", "));
+        showMessage(tf("set.saved", "Saved: {s}", {s: Object.keys(data).join(", ")}));
       }
       await post("/api/settings", data);
       setTimeout(loadSettings, 500);
@@ -526,21 +724,21 @@
         const open = captures[side + "open"], closed = captures[side + "closed"];
         if (open === undefined || closed === undefined) continue;
         if (Math.abs(open - closed) < 200) {
-          showMessage(side + ": open and closed values too close", true);
+          showMessage(tf("cal.tooClose", "{s}: open and closed values too close", {s: side}), true);
           return;
         }
         data["HallOpen" + side] = Math.round(closed + 0.75 * (open - closed));
         data["HallClose" + side] = Math.round(closed + 0.25 * (open - closed));
       }
       if (!Object.keys(data).length) {
-        showMessage("Capture open and closed first", true);
+        showMessage(t("cal.captureFirst", "Capture open and closed first"), true);
         return;
       }
-      post("/api/settings", data).then(() => { showMessage("Saved: " + JSON.stringify(data)); loadSettings(); });
+      post("/api/settings", data).then(() => { showMessage(tf("set.saved", "Saved: {s}", {s: JSON.stringify(data)})); loadSettings(); });
     };
     byId("imuCaptureButton").onclick = () => {
       if (!status || !status.imu.available || !status.imu.dominantAxis) {
-        showMessage("No IMU reading", true);
+        showMessage(t("cal.noImu", "No IMU reading"), true);
         return;
       }
       post("/api/settings", {ImuUpAxis: status.imu.dominantAxis}).then(loadSettings);
@@ -553,13 +751,13 @@
       slider.onchange = () => runCommand(`trim ${side} ${slider.value}`);
     }
     byId("trimSaveButton").onclick = () =>
-      post("/api/settings", {WingTrimL: byId("trimLeft").value, WingTrimR: byId("trimRight").value}).then(() => showMessage("Trims saved"));
+      post("/api/settings", {WingTrimL: byId("trimLeft").value, WingTrimR: byId("trimRight").value}).then(() => showMessage(t("cal.trimsSaved", "Trims saved")));
 
     // ---------------------------------------------------------------- home WiFi
     byId("scanButton").onclick = async () => {
       const button = byId("scanButton");
       button.disabled = true;
-      button.textContent = "Scanning…";
+      button.textContent = t("wifi.scanning", "Scanning…");
       await post("/api/action", {cmd: "wifi scan"});
       let result = {scanning: true, networks: []};
       for (let i = 0; i < 20; i++) {
@@ -568,10 +766,10 @@
         if (!result.scanning && i > 1) break;
       }
       result.networks.sort((a, b) => b.rssi - a.rssi);
-      byId("networks").innerHTML = `<option value="">– ${result.networks.length} network(s) –</option>` +
-        result.networks.map((n) => `<option value="${escapeHtml(n.ssid)}">${escapeHtml(n.ssid)} (${n.rssi} dBm${n.secure ? "" : ", open"})</option>`).join("");
+      byId("networks").innerHTML = `<option value="">${escapeHtml(tf("wifi.found", "– {n} network(s) –", {n: result.networks.length}))}</option>` +
+        result.networks.map((n) => `<option value="${escapeHtml(n.ssid)}">${escapeHtml(n.ssid)} (${n.rssi} dBm${n.secure ? "" : ", " + escapeHtml(t("wifi.open", "open"))})</option>`).join("");
       button.disabled = false;
-      button.textContent = "Scan";
+      button.textContent = t("wifi.scan", "Scan");
     };
     byId("networks").onchange = () => {
       if (byId("networks").value) {
@@ -582,11 +780,11 @@
     byId("joinButton").onclick = async () => {
       const ssid = byId("ssid").value.trim(), password = byId("password").value;
       if (!ssid || ssid.length > 32) {
-        showMessage("Network name: 1 to 32 characters", true);
+        showMessage(t("wifi.nameLength", "Network name: 1 to 32 characters"), true);
         return;
       }
       if (password && (password.length < 8 || password.length > 63)) {
-        showMessage("WiFi password: 8 to 63 characters (empty for an open network)", true);
+        showMessage(t("wifi.passwordLength", "WiFi password: 8 to 63 characters (empty for an open network)"), true);
         return;
       }
       await post("/api/settings", {StaSsid: ssid, StaPassword: password});
@@ -605,22 +803,35 @@
       }
       byId("screen").innerHTML = (screen.lines || []).map((line, i) =>
         (i === 0 || i === screen.highlight) ? `<b>${escapeHtml(line) || " "}</b>` : escapeHtml(line)).join("\n");
-      byId("screenInfo").textContent = (screen.present ? "OLED connected" : "no OLED") +
-        (screen.menu ? "" : " · normal mode") + (screen.on === false ? " · asleep" : "") +
-        (screen.graphic ? " · drawing on the OLED, text version here" : "");
+      byId("screenInfo").textContent = (screen.present ? t("scr.connected", "OLED connected") : t("scr.none", "no OLED")) +
+        (screen.menu ? "" : " · " + t("scr.normal", "normal mode")) + (screen.on === false ? " · " + t("scr.asleep", "asleep") : "") +
+        (screen.graphic ? " · " + t("scr.drawing", "drawing on the OLED, text version here") : "");
     }
     all("[data-key]").forEach((b) => {
       b.onclick = () => post("/api/action", {cmd: "key " + b.dataset.key}).then(() => setTimeout(loadScreen, 150));
     });
+    async function loadScripts() {
+      let names = [];
+      try {
+        names = await (await fetch("/api/scripts")).json();
+      } catch (e) {
+        return;
+      }
+      byId("scripts").innerHTML = names.length
+        ? names.map((n) => `<option>${escapeHtml(n)}</option>`).join("")
+        : `<option value="">${escapeHtml(t("script.none", "no scenario on LittleFS"))}</option>`;
+    }
+    byId("scriptRunButton").onclick = () => { if (byId("scripts").value) runCommand("script run " + byId("scripts").value); };
+    byId("simButton").onclick = () => runCommand(`radar sim ${byId("simX").value} ${byId("simY").value}`);
     async function loadSelfTest() {
       byId("selfTestReport").textContent = await (await fetch("/api/selftest")).text();
     }
     byId("selfTestReportButton").onclick = loadSelfTest;
     byId("selfTestFullButton").onclick = () => {
-      if (confirm("Full self-test: the servos and the wings will move. Go?")) runCommand("selftest");
+      if (confirm(t("confirm.selftest", "Full self-test: the servos and the wings will move. Go?"))) runCommand("selftest");
     };
     byId("deepSleepButton").onclick = () => {
-      if (confirm("Deep sleep: this page and the console stop answering until the turret wakes up (moved, PROG, end of the night or patrol). Go?")) runCommand("sleep deep");
+      if (confirm(t("confirm.deep", "Deep sleep: this page and the console stop answering until the turret wakes up (moved, PROG, end of the night or patrol). Go?"))) runCommand("sleep deep");
     };
     all("[data-cmd]").forEach((b) => { b.onclick = () => runCommand(b.dataset.cmd); });
     byId("servoSendButton").onclick = () => runCommand(`servo ${byId("servo").value} ${byId("servoValue").value}`);
@@ -650,11 +861,26 @@
       pre.hidden = false;
     };
     byId("coredumpEraseButton").onclick = () => {
-      if (confirm("Erase the core dump? Download it first if you want to analyse it.")) post("/api/coredump/erase", {});
+      if (confirm(t("confirm.erase", "Erase the core dump? Download it first if you want to analyse it."))) post("/api/coredump/erase", {});
     };
-    byId("rebootButton").onclick = () => { if (confirm("Reboot the turret?")) post("/api/reboot", {}); };
+    byId("updateInstallButton").onclick = () => {
+      if (confirm(t("confirm.update", "Install the update? The turret stops and reboots when done."))) runCommand("update now");
+    };
+    byId("historyButton").onclick = async () => {
+      const pre = byId("historyText");
+      const response = await fetch("/api/history");
+      pre.textContent = response.ok ? (await response.text()).trim().split("\n").slice(-20).join("\n") : "–";
+      pre.hidden = false;
+    };
+    byId("faultsButton").onclick = async () => {
+      const pre = byId("faultsText");
+      const response = await fetch("/api/faults");
+      pre.textContent = response.ok ? (await response.text()).trim().split("\n").slice(-20).join("\n") : "–";
+      pre.hidden = false;
+    };
+    byId("rebootButton").onclick = () => { if (confirm(t("confirm.reboot", "Reboot the turret?"))) post("/api/reboot", {}); };
     byId("factoryResetButton").onclick = () => {
-      if (confirm("Reset ALL settings, including the WiFi password?")) {
+      if (confirm(t("confirm.factory", "Reset ALL settings, including the WiFi password?"))) {
         post("/api/settings/reset", {}).then(() => setTimeout(loadSettings, 500));
       }
     };
@@ -663,9 +889,9 @@
       if (!file) return;
       const request = new XMLHttpRequest(), form = new FormData();
       form.append("firmware", file);
-      request.upload.onprogress = (e) => { byId("firmwareMessage").textContent = "Uploading " + Math.round(100 * e.loaded / e.total) + " %"; };
+      request.upload.onprogress = (e) => { byId("firmwareMessage").textContent = tf("fw.uploading", "Uploading {n} %", {n: Math.round(100 * e.loaded / e.total)}); };
       request.onload = () => { byId("firmwareMessage").textContent = request.status + ": " + request.responseText; };
-      request.onerror = () => { byId("firmwareMessage").textContent = "Upload failed"; };
+      request.onerror = () => { byId("firmwareMessage").textContent = t("fw.failed", "Upload failed"); };
       request.open("POST", "/update");
       request.send(form);
     };
@@ -674,8 +900,16 @@
     showTab("status");
     loadMeta().then(loadStatus);
     loadSettings();
+    // 1 s while the page is being used, 5 s after five minutes without any input (a tab left open for hours).
+    let lastInput = Date.now(), lastPoll = 0;
+    for (const event of ["pointerdown", "keydown", "wheel", "touchstart"]) {
+      document.addEventListener(event, () => { lastInput = Date.now(); }, {passive: true});
+    }
     setInterval(() => {
       if (document.hidden) return;
+      const idle = Date.now() - lastInput > 5 * 60 * 1000;
+      if (idle && Date.now() - lastPoll < 5000) return;
+      lastPoll = Date.now();
       loadStatus();
       if (currentTab === "log" && byId("logAuto").checked) loadLog();
       if (currentTab === "tests") {

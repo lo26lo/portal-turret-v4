@@ -2,6 +2,7 @@
 #include "Ota.h"
 
 #include "control/Actions.h"
+#include "web/TurretWebServer.h"
 #include <Update.h>
 
 namespace {
@@ -38,9 +39,10 @@ void Ota::Initialize(AsyncWebServer &server, Actions &actionsIn, const char *use
       // middleware (ESPAsyncWebServer 3.x): credentials are checked here too.
       [this](AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final) {
         if (index == 0) {
-          uploadAccepted = request->authenticate(username.c_str(), password.c_str());
+          uploadAccepted =
+              request->authenticate(username.c_str(), password.c_str()) && TurretWebServer::OriginAllowed(request);
           if (!uploadAccepted) {
-            Log.println("OTA: rejected, bad credentials");
+            Log.println("OTA: rejected, bad credentials or foreign origin");
             return;
           }
           Log.printf("OTA start: %s\n", filename.c_str());

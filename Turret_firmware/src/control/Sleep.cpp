@@ -52,8 +52,11 @@ uint32_t LocalSecondOfDay() {
 bool Sleep::BeginBoot() {
   esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
   bool valid = rtcMagic == RTC_MAGIC;
-  // A timer wake-up is a patrol, unless it is the end of the night.
-  bool nightOver = rtcNightEndEpoch > 0 && time(nullptr) >= rtcNightEndEpoch;
+  // A timer wake-up is a patrol, unless it is the end of the night. The system
+  // clock keeps running across the deep sleep (RTC timer), so time() is still
+  // the NTP time here; should it have been lost, an unset clock (1970) must not
+  // pass for "the night is over".
+  bool nightOver = rtcNightEndEpoch > 0 && Station::HasTime() && time(nullptr) >= rtcNightEndEpoch;
   quietBoot = valid && cause == ESP_SLEEP_WAKEUP_TIMER && rtcPatrol && !nightOver;
   if (!quietBoot) {
     rtcPatrol = false;
@@ -257,7 +260,11 @@ bool Sleep::EnterDeepSleep(const char *why, String &refused) {
   Settings &settings = turret->settings;
   // Timer: the next patrol, or the end of the night, whichever comes first.
   uint64_t timerS = 0;
+  // PatrolNightS: another patrol period at night (0 = the same as by day).
   uint32_t patrolS = (uint32_t)settings.GetInt(SettingId::PatrolPeriodS);
+  if (IsNight() && settings.GetInt(SettingId::PatrolNightS) > 0) {
+    patrolS = (uint32_t)settings.GetInt(SettingId::PatrolNightS);
+  }
   if (patrolS > 0) {
     timerS = patrolS;
   }

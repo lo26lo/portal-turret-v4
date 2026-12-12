@@ -33,11 +33,11 @@ public:
   uint8_t GetTargetCount() const { return targetCount; }
   // True if a complete frame arrived less than maxAgeMs ago (boot step 7).
   bool IsAlive(ulong maxAgeMs) const;
-  bool HasSeenFrame() const { return parser.Frames() > 0; }
+  bool HasSeenFrame() const { return GetFrameCount() > 0; }
   // Diagnostics (fault 4): bytes received, whole frames, frames dropped on a
   // bad footer. Bytes without frames = wrong baud rate or wrong protocol.
   uint32_t GetByteCount() const { return bytes; }
-  uint32_t GetFrameCount() const { return parser.Frames(); }
+  uint32_t GetFrameCount() const { return parser.Frames() + simulatedFrames; }
   uint32_t GetBadFrameCount() const { return parser.BadFrames(); }
   // Detection zone (A2): DetectMaxMm, DetectAngle and MaxSpeedCms (B10: a
   // target faster than this is a reflection or a fan, 0 = no limit). Read at
@@ -49,9 +49,24 @@ public:
   // Index of the first live target in the zone, -1 if none or if the radar is silent.
   int8_t FirstTargetInZone() const;
 
+  // Simulated target ("radar sim"): one target at x / y (mm) with this radial
+  // speed, delivered as a frame ten times per second while the real bytes are
+  // still counted but ignored. Lets the whole firing cycle run on a bench
+  // without a radar (or with a silent one, fault 4).
+  void SetSimulation(int16_t x, int16_t y, int16_t speedCms);
+  void ClearSimulation();
+  bool IsSimulated() const { return simulated; }
+  // Raw dump ("radar raw"): every byte received goes to the log in
+  // hexadecimal, 32 per line, for a few seconds; tells a wrong baud rate from
+  // a dead line (fault 4 diagnosis).
+  void SetRawDump(bool on);
+  bool IsRawDumping() const { return rawDump; }
+
 private:
   void TakeFrame(const logic::RadarFrame &frame);
   void ClearTargets();
+  void RawByte(uint8_t byte, ulong now);
+  void FlushRaw();
 
   logic::RadarParser parser;
   RadarTarget targets[TRACK_COUNT] = {};
@@ -63,4 +78,18 @@ private:
   ulong lastFrameAt = 0;
   bool running = false;
   ulong startedAt = 0;
+
+  bool simulated = false;
+  int16_t simX = 0;
+  int16_t simY = 0;
+  int16_t simSpeed = 0;
+  ulong lastSimulatedAt = 0;
+  uint32_t simulatedFrames = 0;
+
+  static const uint8_t RAW_LINE = 32;
+  bool rawDump = false;
+  ulong rawUntil = 0;
+  ulong rawLineStartedAt = 0;
+  uint8_t rawLine[RAW_LINE] = {};
+  uint8_t rawCount = 0;
 };

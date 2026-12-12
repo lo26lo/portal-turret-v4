@@ -34,6 +34,7 @@ void Wing::ApplySettings() {
   hallOpen = settings->GetInt(left ? SettingId::HallOpenL : SettingId::HallOpenR);
   hallClosed = settings->GetInt(left ? SettingId::HallCloseL : SettingId::HallCloseR);
   trimUs = settings->GetInt(left ? SettingId::WingTrimL : SettingId::WingTrimR);
+  gun.ApplySettings(settings, left);
 }
 
 // Polarity handled in logic/HallLogic.h (tested natively).
@@ -89,6 +90,7 @@ void Wing::Open() {
   Power::On(Rail::Hall); // v2, HallPower "while a wing moves": the move stops on the sensor
   isOpening = true;
   isClosing = false;
+  blocked = false;
   timeMoving = 0;
   moveMin = 4095;
   moveMax = 0;
@@ -118,6 +120,7 @@ void Wing::StartClosing() {
   isOpening = false;
   isClosing = true;
   isOpen = false;
+  blocked = false;
   timeMoving = 0;
   moveMin = 4095;
   moveMax = 0;
@@ -131,6 +134,20 @@ void Wing::TestStop(int32_t trim, ulong ms) {
   channel.SetMicroseconds(STOP_US + trimUs);
   stopTest = true;
   stopTestUntil = millis() + ms;
+}
+
+void Wing::Jog(bool towardsOpen) {
+  Power::On(Rail::Hall);
+  isOpening = false;
+  isClosing = false;
+  stopTest = false;
+  blocked = false;
+  channel.SetMicroseconds(STOP_US + trimUs + ((left == towardsOpen) ? SPEED_US : -SPEED_US));
+}
+
+void Wing::StopJog(bool atOpen) {
+  channel.Release("jog stop");
+  isOpen = atOpen;
 }
 
 Gun &Wing::GetGun() {
@@ -193,15 +210,24 @@ void Wing::Update(ulong deltaTime) {
   }
 
   if (timeMoving >= MOVE_TIMEOUT_MS) {
-    Log.println("Wing Movement Timeout");
+    const char *side = left ? "left" : "right";
     lastTimedOut = true;
     if (moveMax - moveMin < HALL_MIN_SWING) {
       hallFault = true;
-      Log.printf("Wing %s: Hall sensor did not change during the movement (%u..%u)\n", left ? "left" : "right", moveMin,
-                 moveMax);
+      Log.printf("Wing %s: Hall sensor did not change during the movement (%u..%u)\n", side, moveMin, moveMax);
     }
     if (isOpening) {
-      isOpen = true;
+      // A broken sensor cannot say where the wing is: assume it got there, so
+      // that a sensor failure does not keep the turret closed. A healthy sensor
+      // that never saw the open threshold means the wing is stuck (or the
+      // thresholds are wrong): not open, the cycle retires.
+      isOpen = hallFault;
+      blocked = !hallFault;
+      Log.printf("Wing %s: timeout while opening, %s\n", side,
+                 hallFault ? "Hall sensor faulty: assumed open"
+                           : "not at the open threshold: blocked (or Hall thresholds to calibrate)");
+    } else {
+      Log.printf("Wing %s: timeout while closing\n", side);
     }
     isOpening = false;
     isClosing = false;

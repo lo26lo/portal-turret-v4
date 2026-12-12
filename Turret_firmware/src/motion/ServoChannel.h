@@ -32,6 +32,10 @@ public:
   void Update(ulong now);
   // Last command sent to the servo while attached, or attachment time.
   ulong LastActivityAt() const { return lastActivityAt; }
+  // Wear counters (control/Stats): pulses that changed the position since the
+  // last read, and milliseconds spent attached; both cleared by the call.
+  uint32_t TakeMoves();
+  uint32_t TakeAttachedMs(ulong now);
   // The command (target), and the pulse really sent (-1 before the first one).
   int GetMicroseconds() const { return targetUs; }
   int GetSentMicroseconds() const { return sentUs; }
@@ -50,4 +54,7 @@ private:
   bool pending = false;
   ulong lastActivityAt = 0;
   ulong lastStepAt = 0;
+  uint32_t moves = 0;      // pulses that changed the position
+  ulong attachedAt = 0;    // start of the time not yet counted
+  uint32_t attachedMs = 0; // attached time not yet taken
 };

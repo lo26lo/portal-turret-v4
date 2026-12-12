@@ -6,6 +6,9 @@ namespace {
 // No complete frame for this long: the targets in memory are stale (radar
 // unplugged or hung). The LD2450 (and the RD-03D) send about 10 frames per second.
 const ulong STALE_MS = 1000;
+const ulong SIMULATED_PERIOD_MS = 100; // the radar's own rate
+const ulong RAW_DUMP_MS = 5000;        // a raw dump stops by itself
+const ulong RAW_LINE_MAX_MS = 200;     // a partial line is flushed after this
 } // namespace
 
 void Radar::Initialize() {
@@ -33,17 +36,39 @@ void Radar::ClearTargets() {
 }
 
 void Radar::Update(ulong deltaTime) {
-  if (!running) {
-    return;
-  }
-  while (Serial1.available()) {
-    bytes++;
-    if (parser.Feed((uint8_t)Serial1.read())) {
-      TakeFrame(parser.Frame());
+  ulong now = millis();
+  if (running) {
+    while (Serial1.available()) {
+      uint8_t byte = (uint8_t)Serial1.read();
+      bytes++;
+      if (rawDump) {
+        RawByte(byte, now);
+      }
+      // A simulation takes the place of the real frames (still counted).
+      if (parser.Feed(byte) && !simulated) {
+        TakeFrame(parser.Frame());
+      }
     }
   }
+  if (rawDump) {
+    if ((long)(now - rawUntil) >= 0) {
+      SetRawDump(false);
+    } else if (rawCount > 0 && now - rawLineStartedAt >= RAW_LINE_MAX_MS) {
+      FlushRaw();
+    }
+  }
+  if (simulated && now - lastSimulatedAt >= SIMULATED_PERIOD_MS) {
+    lastSimulatedAt = now;
+    logic::RadarFrame frame = {};
+    frame.target[0].present = true;
+    frame.target[0].x = simX;
+    frame.target[0].y = simY;
+    frame.target[0].speed = simSpeed;
+    simulatedFrames++;
+    TakeFrame(frame);
+  }
   // A1: a silent radar must not keep its last target alive forever.
-  if (targetCount > 0 && millis() - lastFrameAt > STALE_MS) {
+  if (targetCount > 0 && now - lastFrameAt > STALE_MS) {
     ClearTargets();
     Log.println("Radar: no frame for 1 s, targets cleared");
   }
@@ -69,9 +94,69 @@ void Radar::TakeFrame(const logic::RadarFrame &frame) {
   }
   lastFrameAt = millis();
   if (targetCount != previousCount) {
-    Log.printf("Radar: %u target(s)\n", targetCount);
+    Log.printf("Radar: %u target(s)%s\n", targetCount, simulated ? " (simulated)" : "");
   }
 }
+
+// ------------------------------------------------------------------ simulation and raw dump
+
+void Radar::SetSimulation(int16_t x, int16_t y, int16_t speedCms) {
+  simulated = true;
+  simX = x;
+  simY = y;
+  simSpeed = speedCms;
+  lastSimulatedAt = 0; // first simulated frame at the next Update()
+  Log.printf("Radar: simulated target at x %d mm, y %d mm, %d cm/s\n", x, y, speedCms);
+}
+
+void Radar::ClearSimulation() {
+  if (!simulated) {
+    return;
+  }
+  simulated = false;
+  ClearTargets();
+  Log.println("Radar: simulation off");
+}
+
+void Radar::SetRawDump(bool on) {
+  if (on) {
+    rawDump = true;
+    rawUntil = millis() + RAW_DUMP_MS;
+    rawCount = 0;
+    Log.println("Radar: raw dump for 5 s (hexadecimal, 32 bytes per line)");
+    return;
+  }
+  if (rawDump) {
+    FlushRaw();
+    rawDump = false;
+    Log.println("Radar: raw dump off");
+  }
+}
+
+void Radar::RawByte(uint8_t byte, ulong now) {
+  if (rawCount == 0) {
+    rawLineStartedAt = now;
+  }
+  rawLine[rawCount++] = byte;
+  if (rawCount >= RAW_LINE) {
+    FlushRaw();
+  }
+}
+
+void Radar::FlushRaw() {
+  if (rawCount == 0) {
+    return;
+  }
+  char text[RAW_LINE * 3 + 1];
+  size_t length = 0;
+  for (uint8_t i = 0; i < rawCount; i++) {
+    length += snprintf(text + length, sizeof(text) - length, "%02X ", rawLine[i]);
+  }
+  Log.printf("radar raw: %s\n", text);
+  rawCount = 0;
+}
+
+// ------------------------------------------------------------------ zone
 
 void Radar::ApplySettings(const Settings &settings) {
   zoneMaxMm = settings.GetInt(SettingId::DetectMaxMm);

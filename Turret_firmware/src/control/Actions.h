@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include <FS.h>
 #include <atomic>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
@@ -67,6 +68,11 @@ public:
     screenText = screen;
     hasDisplay = displayPresent;
   }
+  // The debug screen as JSON (GET /api/screen), for the serial API.
+  void SetScreenJson(std::function<String()> json) { screenJson = json; }
+  // The web API over the serial console (control/ActionsApi.cpp): the body of
+  // a GET route, with the HTTP status it would have.
+  String ApiGet(const String &path, int &status);
   // Self-test (control/SelfTest): the "selftest" command.
   void SetSelfTest(SelfTest *test) { selfTest = test; }
   // Lot F2.6: "sleep" command and the sleep state in /api/status.
@@ -76,12 +82,19 @@ public:
   bool IsFrench() const;
   // GET /api/selftest: summary and one line per check (read-only, any task).
   String SelfTestReport() const;
+  // GET /api/scripts: ["demo", ...] (the files of /scripts on LittleFS).
+  String ScriptsJson() const;
+  // GET /api/profiles: ["salon", ...] (the files of /profiles on LittleFS).
+  String ProfilesJson() const;
+  bool IsScriptRunning() const { return scriptRunning; }
 
 private:
   // ---- Actions.cpp: dispatch, settings, system, audio, network, status
   // Tests need the state machine stopped (Manual). False (and a message) if not possible.
   bool EnterTestMode(String &error);
   void ReadConsole();
+  // "api get <id> <path>" / "api cmd <id> <line>" from the console: one framed answer.
+  void SerialApi(const String &args);
   void SaveVolume();
   String CmdHelp(const String &args);
   String CmdStatus(const String &args);
@@ -112,6 +125,17 @@ private:
   String CmdSleep(const String &args);
   String CmdStats(const String &args);
 
+  // ---- ActionsTools.cpp: radar simulation and dump, cycle history, scenarios, GitHub update
+  String CmdRadar(const String &args);
+  String CmdHistory(const String &args);
+  String CmdFaults(const String &args);
+  String CmdFriend(const String &args);
+  String CmdProfile(const String &args);
+  String CmdScript(const String &args);
+  String CmdUpdate(const String &args);
+  void UpdateScript(ulong now);
+  void StopScript(const char *why);
+
   // ---- ActionsHardware.cpp: servos, wings, guns, LEDs, voice, calibration, reports
   void LimitToChannel(uint8_t index);
   String WingOrGun(bool wing, const String &args);
@@ -124,10 +148,21 @@ private:
   String CmdGun(const String &args);
   String CmdWings(const String &args);
   String CmdGuns(const String &args);
+  String CmdFire(const String &args);
+  String CmdReload(const String &args);
+  String DartsReport();
   String CmdTrim(const String &args);
   String CmdLed(const String &args);
   String CmdVoice(const String &args);
   String CmdCal(const String &args);
+  // "aim test": rotation Z turns +20 deg, the target angle is read before and
+  // after; the sign of the change sets AimZInvert (radar on the turning head).
+  String StartAimTest();
+  void UpdateAimTest(ulong now);
+  // "cal hall auto left|right": the wing runs to each end until its Hall
+  // value stops changing, then the thresholds are computed and saved.
+  String StartHallAuto(const String &side);
+  void UpdateHallAuto(ulong now);
 
   // ---- ActionsLab.cpp: pins, rails, sweeps, load test
   String PinsReport() const;
@@ -146,6 +181,7 @@ private:
   std::function<void(logic::MenuKey)> keyHandler;
   // Debug menu: text of the screen for the "screen" command.
   std::function<String()> screenText;
+  std::function<String()> screenJson;
   std::function<bool()> hasDisplay;
   std::function<void()> settingsListener;
   SelfTest *selfTest = nullptr;
@@ -167,6 +203,29 @@ private:
   LoadPhase loadPhase = LoadPhase::Off;
   ulong loadPhaseAt = 0;
   ulong loadGapMs = 0;
+
+  // aim test
+  enum class AimTestPhase { Off, Before, Turning, After };
+  AimTestPhase aimTestPhase = AimTestPhase::Off;
+  ulong aimTestAt = 0;
+  float aimTestSum = 0;
+  uint16_t aimTestSamples = 0;
+  float aimTestBefore = 0;
+
+  // cal hall auto
+  enum class HallAutoPhase { Off, Opening, Closing };
+  HallAutoPhase hallAutoPhase = HallAutoPhase::Off;
+  bool hallAutoLeft = true;
+  ulong hallAutoAt = 0;
+  ulong hallAutoSampleAt = 0;
+  uint16_t hallAutoRecent[8] = {};
+  uint8_t hallAutoCount = 0;
+
+  // scripts (scenarios on LittleFS)
+  File scriptFile;
+  bool scriptRunning = false;
+  ulong scriptWaitUntil = 0;
+  uint16_t scriptLine = 0;
 
   Turret *turret = nullptr;
   StateMachine *stateMachine = nullptr;

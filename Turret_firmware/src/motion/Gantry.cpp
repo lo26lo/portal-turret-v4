@@ -24,8 +24,9 @@ void Gantry::Initialize(Settings &settingsIn) {
 }
 
 void Gantry::ApplySettings() {
-  ANGLE_OFFSET_X = settings->GetInt(SettingId::AngleOffsetX);
-  ANGLE_OFFSET_Z = settings->GetInt(SettingId::AngleOffsetZ);
+  angleOffsetX = settings->GetInt(SettingId::AngleOffsetX);
+  angleOffsetZ = settings->GetInt(SettingId::AngleOffsetZ);
+  aimInvertZ = settings->GetBool(SettingId::AimZInvert);
   servoStaggerMs = settings->GetInt(SettingId::ServoStagger);
   servoIdleMs = settings->GetInt(SettingId::ServoIdleMs);
   servoRampUs = settings->GetInt(SettingId::ServoRamp);
@@ -82,12 +83,13 @@ ServoChannel &Gantry::GetChannel(uint8_t index) {
 
 void Gantry::SetRotationX(int angle, bool force) {
   if (force || (wingLeft.IsOpen() && wingRight.IsOpen())) {
-    rotateX.SetAngle(round(90 + (angle + ANGLE_OFFSET_X) * X_AXIS_GEAR_RATIO));
+    rotateX.SetAngle(constrain((int)round(90 + (angle + angleOffsetX) * X_AXIS_GEAR_RATIO), 0, 180));
   }
 }
 
 int Gantry::ServoAngleZ(int angle) const {
-  return constrain((int)round(90 + (angle + ANGLE_OFFSET_Z) * Z_AXIS_GEAR_RATIO), 0, 180);
+  float turretDeg = aimInvertZ ? -(float)angle : (float)angle;
+  return constrain((int)round(90 + (turretDeg + angleOffsetZ) * Z_AXIS_GEAR_RATIO), 0, 180);
 }
 
 void Gantry::SetRotationZ(int angle, bool force) {
@@ -210,6 +212,18 @@ void Gantry::DetachAll() {
 
 bool Gantry::HasHallFault() const {
   return wingLeft.HasHallFault() || wingRight.HasHallFault();
+}
+
+bool Gantry::WingsOpen() {
+  return wingLeft.IsOpen() && wingRight.IsOpen();
+}
+
+bool Gantry::WingsMoving() const {
+  return wingLeft.IsMoving() || wingRight.IsMoving();
+}
+
+bool Gantry::WingBlocked() const {
+  return wingLeft.IsBlocked() || wingRight.IsBlocked();
 }
 
 void Gantry::OpenWings() {

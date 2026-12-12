@@ -6,24 +6,42 @@ const char *NVS_NAMESPACE = "turret";
 const size_t NVS_KEY_MAX = 15;
 } // namespace
 
-SettingValue::SettingValue(const char *v) {
-  strlcpy(valueString, v, SETTING_STRING_MAX);
+SettingsEntry::SettingsEntry(const char *key, const char *label, const char *group, SettingType tag,
+                             int32_t defaultValue, int32_t min, int32_t max, const char *options)
+    : key(key), label(label), group(group), type(SettingType::Int), tag(tag), defaultInt(defaultValue),
+      defaultString(nullptr), min(min), max(max), options(options) {
+  value.valueInt = defaultValue;
 }
 
-SettingsEntry::SettingsEntry(const char *key, const char *label, const char *group, SettingType type,
-                             SettingValue defaultValue, SettingValue min, SettingValue max)
-    : key(key), label(label), group(group), type(type), value(defaultValue), defaultValue(defaultValue), min(min),
-      max(max), options(nullptr) {}
+SettingsEntry::SettingsEntry(const char *key, const char *label, const char *group, SettingType tag, bool defaultValue)
+    : key(key), label(label), group(group), type(SettingType::Bool), tag(tag), defaultInt(defaultValue ? 1 : 0),
+      defaultString(nullptr), min(0), max(1), options(nullptr) {
+  value.valueBool = defaultValue;
+}
 
-SettingsEntry::SettingsEntry(const char *key, const char *label, const char *group, SettingType type,
-                             SettingValue defaultValue, SettingValue min, SettingValue max, const char *options)
-    : key(key), label(label), group(group), type(type), value(defaultValue), defaultValue(defaultValue), min(min),
-      max(max), options(options) {}
+SettingsEntry::SettingsEntry(const char *key, const char *label, const char *group, SettingType tag,
+                             const char *defaultValue)
+    : key(key), label(label), group(group), type(SettingType::Str), tag(tag), defaultInt(0),
+      defaultString(defaultValue), min(0), max(0), options(nullptr) {
+  strlcpy(value.valueString, defaultValue, SETTING_STRING_MAX);
+}
 
-SettingsEntry::SettingsEntry(const char *key, const char *label, const char *group, SettingType type,
-                             SettingValue defaultValue)
-    : key(key), label(label), group(group), type(type), value(defaultValue), defaultValue(defaultValue),
-      min((int32_t)0), max((int32_t)0), options(nullptr) {}
+void SettingsEntry::ResetValue() {
+  switch (type) {
+  case SettingType::Int: value.valueInt = defaultInt; break;
+  case SettingType::Bool: value.valueBool = defaultInt != 0; break;
+  case SettingType::Str: strlcpy(value.valueString, defaultString, SETTING_STRING_MAX); break;
+  }
+}
+
+bool SettingsEntry::IsDefault() const {
+  switch (type) {
+  case SettingType::Int: return value.valueInt == defaultInt;
+  case SettingType::Bool: return value.valueBool == (defaultInt != 0);
+  case SettingType::Str: return strcmp(value.valueString, defaultString) == 0;
+  }
+  return false;
+}
 
 bool OptionName(const char *options, int32_t index, char *out, size_t size) {
   if (options == nullptr || index < 0 || size == 0) {
@@ -47,7 +65,9 @@ bool OptionName(const char *options, int32_t index, char *out, size_t size) {
   return true;
 }
 
-// The rows must stay in the same order as SettingId.
+// The rows must stay in the same order as SettingId. Format of a row (read by
+// tools/mock_server.py and tools/check_web.py): {"Key", "Label", "Group",
+// SettingType::X, default[, min, max[, "options"]]}.
 Settings::Settings()
     : entries{
           {"AngleOffsetX", "Angle offset X", "Motion", SettingType::Int, (int32_t)0, (int32_t)-90, (int32_t)90},
@@ -137,14 +157,52 @@ Settings::Settings()
           // B10: radial speed of the radar (cm/s). A walking person is under 200,
           // a reflection or a fan blade can read far more. 0 = no limit.
           {"MaxSpeedCms", "Ignore targets faster than (cm/s, 0 = no limit)", "Detection", SettingType::Int, (int32_t)0, (int32_t)0, (int32_t)2000},
+          // The upstream ring had its last LED with red and green swapped (the
+          // firmware swaps them back). "led ring FF0000": if LED 9 shows green,
+          // this ring is a normal one: set it to false.
+          {"LedRingSwap", "Ring LED 9: swap red and green (upstream ring)", "Lights", SettingType::Bool, true},
+          // "aim test" sets it: the rotation Z servo turns the other way than the radar x axis.
+          {"AimZInvert", "Rotation Z turns the other way (set by: aim test)", "Detection", SettingType::Bool, false},
+          // Cycle limiter: the turret rests once it fired this often in ten minutes.
+          {"MaxCycles10Min", "Cycles per 10 min at most (0 = no limit)", "Detection", SettingType::Int, (int32_t)0, (int32_t)0, (int32_t)100},
+          // Every log line starts with the uptime "[  123.456] " (hides part of the OLED log page).
+          {"LogTimestamps", "Uptime at the start of every log line", "Lab", SettingType::Bool, false},
+          // Servo wear: the page and the PC client warn once a servo has been attached this long (hours, 0 = never).
+          {"ServoWarnHours", "Warn when a servo was attached longer than (h, 0 = never)", "Power", SettingType::Int, (int32_t)0, (int32_t)0, (int32_t)10000},
+          // Aiming ahead of a moving target: its sideways speed over the last frame, extrapolated this long.
+          {"AimLeadMs", "Aim ahead of a moving target (ms, 0 = off)", "Detection", SettingType::Int, (int32_t)0, (int32_t)0, (int32_t)1000},
+          // A target coming this fast (radial speed, cm/s) gets the alarm line and no wait: angry turret.
+          {"FastCms", "Fast target: alarm line, fires at once (cm/s, 0 = off)", "Detection", SettingType::Int, (int32_t)100, (int32_t)0, (int32_t)2000},
+          // Rotation X by distance: TiltNearDeg at 0 mm, 0 deg at TiltNearMm and beyond ("aims low" on a close target).
+          {"TiltNearDeg", "Tilt X towards a close target (deg, 0 = off)", "Detection", SettingType::Int, (int32_t)0, (int32_t)0, (int32_t)45},
+          {"TiltNearMm", "Tilt X: no tilt beyond this distance (mm)", "Detection", SettingType::Int, (int32_t)1500, (int32_t)300, (int32_t)6000},
+          // Friend mode ("friend" command, the v2 remote button): greets instead of firing for this long.
+          {"FriendMin", "Friend mode lasts (min)", "Detection", SettingType::Int, (int32_t)10, (int32_t)1, (int32_t)240},
+          {"FriendVoice", "Friend mode: greeting line", "Detection", SettingType::Int, (int32_t)3, (int32_t)0, (int32_t)7, "activate|collision|shutdown|pickup|retire|search|tipped|alarm"},
+          // Deep sleep patrols at night (NightStart..NightEnd): another period, 0 = the same as PatrolPeriodS.
+          {"PatrolNightS", "Deep sleep: patrol period at night (s, 0 = same as by day)", "Sleep", SettingType::Int, (int32_t)0, (int32_t)0, (int32_t)3600},
+          // Guns: the upstream sliding barrels, or the dart cannon (canonlolo3): a cam on the gun servo
+          // releases the top or bottom latch, the spring throws the dart. Cam angles are from the neutral,
+          // left wing (the right wing turns the other way), never beyond +-24 deg.
+          {"GunType", "Guns", "Guns", SettingType::Int, (int32_t)0, (int32_t)0, (int32_t)1, "barrels|darts"},
+          {"GunNeutral", "Darts: servo angle where the cam touches no latch (deg)", "Guns", SettingType::Int, (int32_t)90, (int32_t)30, (int32_t)150},
+          {"GunTopDeg", "Darts: cam angle that fires the top dart (deg, left wing)", "Guns", SettingType::Int, (int32_t)-19, (int32_t)-24, (int32_t)24},
+          {"GunBottomDeg", "Darts: cam angle that fires the bottom dart (deg, left wing)", "Guns", SettingType::Int, (int32_t)13, (int32_t)-24, (int32_t)24},
+          {"GunBothDeg", "Darts: cam angle that fires both darts (deg, left wing)", "Guns", SettingType::Int, (int32_t)21, (int32_t)-24, (int32_t)24},
+          {"GunFireMs", "Darts: time at the fire angle before going back to neutral (ms)", "Guns", SettingType::Int, (int32_t)150, (int32_t)50, (int32_t)1000},
       },
       prefsReady(false) {}
 
 void Settings::Initialize() {
-  for (int i = 0; i < SettingId::COUNT; i++) {
-    if (strlen(entries[i].key) > NVS_KEY_MAX) {
-      Log.print("Settings: key too long for NVS: ");
-      Log.println(entries[i].key);
+  for (size_t i = 0; i < SETTING_COUNT; i++) {
+    const SettingsEntry &entry = entries[i];
+    if (strlen(entry.key) > NVS_KEY_MAX) {
+      Log.printf("Settings: key too long for NVS: %s\n", entry.key);
+    }
+    // The constructor set the type from the default's C++ type; the tag of
+    // the row must agree (a row "SettingType::Int, true" would be a bug).
+    if (entry.tag != entry.type) {
+      Log.printf("Settings: type tag of %s does not match its default\n", entry.key);
     }
   }
 
@@ -157,43 +215,52 @@ void Settings::Initialize() {
 }
 
 void Settings::Load() {
-  for (int i = 0; i < SettingId::COUNT; i++) {
+  for (size_t i = 0; i < SETTING_COUNT; i++) {
     SettingsEntry &entry = entries[i];
     if (!prefs.isKey(entry.key)) {
       continue;
     }
     switch (entry.type) {
     case SettingType::Int: entry.value.valueInt = prefs.getInt(entry.key, entry.value.valueInt); break;
-    case SettingType::Float: entry.value.valueFloat = prefs.getFloat(entry.key, entry.value.valueFloat); break;
     case SettingType::Bool: entry.value.valueBool = prefs.getBool(entry.key, entry.value.valueBool); break;
     case SettingType::Str: prefs.getString(entry.key, entry.value.valueString, SETTING_STRING_MAX); break;
     }
   }
 }
 
+// NVS keeps only what differs from the default: a value set back to its
+// default removes the key (and a changed default in a later firmware applies).
 void Settings::Persist(const SettingsEntry &entry) {
   if (!prefsReady) {
     return;
   }
+  if (entry.IsDefault()) {
+    if (prefs.isKey(entry.key)) {
+      prefs.remove(entry.key);
+    }
+    return;
+  }
   switch (entry.type) {
   case SettingType::Int: prefs.putInt(entry.key, entry.value.valueInt); break;
-  case SettingType::Float: prefs.putFloat(entry.key, entry.value.valueFloat); break;
   case SettingType::Bool: prefs.putBool(entry.key, entry.value.valueBool); break;
   case SettingType::Str: prefs.putString(entry.key, entry.value.valueString); break;
   }
 }
 
 const SettingsEntry *Settings::Get(SettingId id) const {
-  if (id < 0 || id >= SettingId::COUNT) {
-    Log.print("Settings: unknown id ");
-    Log.println((int)id);
+  if ((size_t)id >= SETTING_COUNT) {
+    Log.printf("Settings: unknown id %d\n", (int)id);
     return nullptr;
   }
-  return &entries[id];
+  return &entries[(size_t)id];
 }
 
 SettingsEntry *Settings::Get(SettingId id) {
   return const_cast<SettingsEntry *>(static_cast<const Settings *>(this)->Get(id));
+}
+
+bool Settings::IsSecret(SettingId id) {
+  return id == SettingId::ApPassword || id == SettingId::StaPassword || id == SettingId::WebPassword;
 }
 
 int32_t Settings::GetInt(SettingId id) const {
@@ -202,28 +269,10 @@ int32_t Settings::GetInt(SettingId id) const {
     return 0;
   }
   if (entry->type != SettingType::Int) {
-    Log.print("Settings: not an int: ");
-    Log.println(entry->key);
+    Log.printf("Settings: not an int: %s\n", entry->key);
     return 0;
   }
   return entry->value.valueInt;
-}
-
-float Settings::GetFloat(SettingId id) const {
-  const SettingsEntry *entry = Get(id);
-  if (entry == nullptr) {
-    return 0.0f;
-  }
-  // Ints read fine as floats; anything else does not.
-  if (entry->type == SettingType::Int) {
-    return (float)entry->value.valueInt;
-  }
-  if (entry->type != SettingType::Float) {
-    Log.print("Settings: not a float: ");
-    Log.println(entry->key);
-    return 0.0f;
-  }
-  return entry->value.valueFloat;
 }
 
 bool Settings::GetBool(SettingId id) const {
@@ -232,8 +281,7 @@ bool Settings::GetBool(SettingId id) const {
     return false;
   }
   if (entry->type != SettingType::Bool) {
-    Log.print("Settings: not a bool: ");
-    Log.println(entry->key);
+    Log.printf("Settings: not a bool: %s\n", entry->key);
     return false;
   }
   return entry->value.valueBool;
@@ -245,8 +293,7 @@ const char *Settings::GetString(SettingId id) const {
     return "";
   }
   if (entry->type != SettingType::Str) {
-    Log.print("Settings: not a string: ");
-    Log.println(entry->key);
+    Log.printf("Settings: not a string: %s\n", entry->key);
     return "";
   }
   return entry->value.valueString;
@@ -258,38 +305,16 @@ bool Settings::Set(SettingId id, int32_t value) {
     return false;
   }
   if (entry->type != SettingType::Int) {
-    Log.print("Settings: not an int: ");
-    Log.println(entry->key);
+    Log.printf("Settings: not an int: %s\n", entry->key);
     return false;
   }
-  if (value < entry->min.valueInt) {
-    value = entry->min.valueInt;
+  if (value < entry->min) {
+    value = entry->min;
   }
-  if (value > entry->max.valueInt) {
-    value = entry->max.valueInt;
+  if (value > entry->max) {
+    value = entry->max;
   }
   entry->value.valueInt = value;
-  Persist(*entry);
-  return true;
-}
-
-bool Settings::Set(SettingId id, float value) {
-  SettingsEntry *entry = Get(id);
-  if (entry == nullptr) {
-    return false;
-  }
-  if (entry->type != SettingType::Float) {
-    Log.print("Settings: not a float: ");
-    Log.println(entry->key);
-    return false;
-  }
-  if (value < entry->min.valueFloat) {
-    value = entry->min.valueFloat;
-  }
-  if (value > entry->max.valueFloat) {
-    value = entry->max.valueFloat;
-  }
-  entry->value.valueFloat = value;
   Persist(*entry);
   return true;
 }
@@ -300,8 +325,7 @@ bool Settings::Set(SettingId id, bool value) {
     return false;
   }
   if (entry->type != SettingType::Bool) {
-    Log.print("Settings: not a bool: ");
-    Log.println(entry->key);
+    Log.printf("Settings: not a bool: %s\n", entry->key);
     return false;
   }
   entry->value.valueBool = value;
@@ -315,8 +339,7 @@ bool Settings::Set(SettingId id, const char *value) {
     return false;
   }
   if (entry->type != SettingType::Str) {
-    Log.print("Settings: not a string: ");
-    Log.println(entry->key);
+    Log.printf("Settings: not a string: %s\n", entry->key);
     return false;
   }
   // WPA2: passphrase 8..63 characters (SETTING_STRING_MAX leaves 63); SSID 1..32 bytes.
@@ -386,14 +409,12 @@ bool Settings::SetFromString(SettingId id, const char *text) {
       char *end = nullptr;
       long number = strtol(text, &end, 10);
       if (end == text || *end != '\0') {
-        Log.print("Settings: unknown option for ");
-        Log.println(entry->key);
+        Log.printf("Settings: unknown option for %s\n", entry->key);
         return false;
       }
       return Set(id, (int32_t)number);
     }
     return Set(id, (int32_t)strtol(text, nullptr, 10));
-  case SettingType::Float: return Set(id, (float)strtod(text, nullptr));
   case SettingType::Bool: return Set(id, ParseBool(text));
   case SettingType::Str: return Set(id, text);
   }
@@ -401,29 +422,30 @@ bool Settings::SetFromString(SettingId id, const char *text) {
 }
 
 bool Settings::FindId(const char *key, SettingId &outId) const {
-  for (int i = 0; i < SettingId::COUNT; i++) {
+  for (size_t i = 0; i < SETTING_COUNT; i++) {
     if (strcmp(entries[i].key, key) == 0) {
-      outId = (SettingId)i;
+      outId = ToSettingId(i);
       return true;
     }
   }
-  Log.print("Settings: unknown key ");
-  Log.println(key);
+  Log.printf("Settings: unknown key %s\n", key);
   return false;
 }
 
 void Settings::ResetGroup(const char *group) {
-  for (int i = 0; i < SettingId::COUNT; i++) {
+  for (size_t i = 0; i < SETTING_COUNT; i++) {
     if (strcmp(entries[i].group, group) == 0) {
-      entries[i].value = entries[i].defaultValue;
-      Persist(entries[i]);
+      entries[i].ResetValue();
+      Persist(entries[i]); // removes the key
     }
   }
 }
 
 void Settings::ResetToDefaults() {
-  for (int i = 0; i < SettingId::COUNT; i++) {
-    entries[i].value = entries[i].defaultValue;
-    Persist(entries[i]);
+  for (size_t i = 0; i < SETTING_COUNT; i++) {
+    entries[i].ResetValue();
+  }
+  if (prefsReady) {
+    prefs.clear(); // one erase of the namespace instead of one write per setting
   }
 }

@@ -33,7 +33,9 @@ void AccessPoint::Update() {
 void AccessPoint::Stop() {
   dns.stop();
   WiFi.softAPdisconnect(true);
-  WiFi.mode(WIFI_OFF);
+  // The station (home network) keeps running if it was: WIFI_OFF would drop
+  // it too (SleepWifi "home network only" relies on this).
+  WiFi.mode((WiFi.getMode() & WIFI_STA) ? WIFI_STA : WIFI_OFF);
   on = false;
   Log.println("WiFi: access point off");
 }

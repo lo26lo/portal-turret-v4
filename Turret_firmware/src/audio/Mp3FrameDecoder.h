@@ -39,8 +39,8 @@ private:
   HMP3Decoder decoder = nullptr;
   ReadFn read = nullptr;
   void *context = nullptr;
-  uint8_t in[2048]; // a frame of any MP3 fits (Helix MAINBUF_SIZE: 1940)
+  uint8_t in[2048] = {}; // a frame of any MP3 fits (Helix MAINBUF_SIZE: 1940)
   size_t inLength = 0;
-  int16_t pcm[MAX_NCHAN * MAX_NGRAN * MAX_NSAMP];
+  int16_t pcm[MAX_NCHAN * MAX_NGRAN * MAX_NSAMP] = {};
   int skipped = 0;
 };

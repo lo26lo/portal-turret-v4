@@ -15,3 +15,6 @@ Turret_firmware/src/version_gen.h
 
 # Python bytecode
 __pycache__/
+
+# Python environment of the PC client (TurretApp.bat)
+Turret_firmware/tools/turret_app/.venv/

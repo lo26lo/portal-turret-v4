@@ -19,8 +19,8 @@ void Station::Start(Settings &settings) {
     Log.println("WiFi: no home network configured (StaSsid empty)");
     return;
   }
-  // The access point keeps running: AP + STA.
-  WiFi.mode(WIFI_AP_STA);
+  // The access point keeps running if it is on: AP + STA; station alone otherwise.
+  WiFi.mode((WiFi.getMode() & WIFI_AP) ? WIFI_AP_STA : WIFI_STA);
   WiFi.setHostname(HOSTNAME);
   WiFi.setAutoReconnect(true);
   const char *password = settings.GetString(SettingId::StaPassword);
@@ -63,6 +63,7 @@ void Station::Stop() {
   if (!enabled) {
     return;
   }
+  // disconnect(true) turns the station interface off; the access point stays.
   WiFi.disconnect(true);
   if (mdnsStarted) {
     MDNS.end();

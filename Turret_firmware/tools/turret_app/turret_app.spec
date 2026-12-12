@@ -1,0 +1,38 @@
+# -*- mode: python ; coding: utf-8 -*-
+# PyInstaller recipe of the desktop client: one folder (or one file) that
+# needs no Python on the PC.
+#   pip install pyinstaller -r tools/turret_app/requirements.txt
+#   pyinstaller tools/turret_app/turret_app.spec          (from Turret_firmware/)
+# Result: dist/TurretApp/TurretApp.exe (Windows) or dist/TurretApp/TurretApp.
+# The release workflow (.github/workflows/release.yml) builds the Windows one
+# and attaches TurretApp-windows.zip to every release.
+import os
+
+here = os.path.dirname(os.path.abspath(SPEC))
+
+a = Analysis(
+    [os.path.join(here, "app.py")],
+    pathex=[here],
+    binaries=[],
+    datas=[(os.path.join(here, "assets"), "assets")],  # the turret pictures of the Status tab
+    hiddenimports=["pyqtgraph", "PySide6.QtWidgets", "PySide6.QtGui", "PySide6.QtCore"],
+    hookspath=[],
+    runtime_hooks=[],
+    excludes=["PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.Qt3DCore", "PySide6.QtQuick",
+              "PySide6.QtQml", "PySide6.QtMultimedia", "PySide6.QtPdf", "PySide6.QtCharts", "tkinter", "matplotlib",
+              "scipy", "pandas"],
+    noarchive=False,
+)
+pyz = PYZ(a.pure)
+exe = EXE(
+    pyz,
+    a.scripts,
+    [],
+    exclude_binaries=True,
+    name="TurretApp",
+    debug=False,
+    strip=False,
+    upx=False,
+    console=False,
+)
+coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="TurretApp")

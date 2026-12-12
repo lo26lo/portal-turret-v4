@@ -1,0 +1,84 @@
+# Release: on every tag v* (git tag v1.0 && git push origin v1.0), builds the
+# firmware of both boards and publishes a GitHub release with turret2.bin,
+# turret2_v2.bin and manifest.json. The turret's "update check" / "update now"
+# (web/Updater) read the manifest of the latest release through
+# UPDATE_MANIFEST_URL (platformio.ini) and install the binary of their board.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Turret_firmware
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # git describe must give the tag (scripts/git_version.py = FIRMWARE_VERSION)
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            Turret_firmware/.pio/libdeps
+          key: pio-${{ runner.os }}-${{ hashFiles('Turret_firmware/platformio.ini') }}
+
+      - name: Install PlatformIO
+        run: pip install platformio==6.1.18
+
+      - name: Build both boards
+        run: pio run -e turret2 -e turret2_v2
+
+      - name: Collect the binaries and write the manifest
+        run: |
+          mkdir -p release
+          cp .pio/build/turret2/firmware.bin release/turret2.bin
+          cp .pio/build/turret2_v2/firmware.bin release/turret2_v2.bin
+          TAG="${GITHUB_REF_NAME}"
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+          printf '{"version":"%s","turret2":"%s/turret2.bin","turret2_v2":"%s/turret2_v2.bin"}\n' "$TAG" "$BASE" "$BASE" > release/manifest.json
+          cat release/manifest.json
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            Turret_firmware/release/turret2.bin
+            Turret_firmware/release/turret2_v2.bin
+            Turret_firmware/release/manifest.json
+          generate_release_notes: true
+
+  # The desktop client as a Windows folder that needs no Python (PyInstaller).
+  desktop:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: Turret_firmware
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the client and PyInstaller
+        run: pip install pyinstaller -r tools/turret_app/requirements.txt
+      - name: Build TurretApp.exe
+        run: pyinstaller tools/turret_app/turret_app.spec
+      - name: Zip it
+        run: Compress-Archive -Path dist/TurretApp -DestinationPath TurretApp-windows.zip
+      - name: Attach to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Turret_firmware/TurretApp-windows.zip

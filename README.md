@@ -86,7 +86,7 @@ IO39–IO42 are unused (the JTAG header was removed). IO0, IO3, IO45 and IO46 ar
 
 ## Firmware
 
-`Turret_firmware/` is the upstream firmware adapted to Turret2 (Turret2 only, no Wemos build). **Everything it does is described in [Turret_firmware/README.md](Turret_firmware/README.md)**; the design is in [docs/firmware-plan.md](docs/firmware-plan.md). It runs on the v0.1 boards since 17.10.2026; bring-up notes are in [docs/firmware-improvements.md](docs/firmware-improvements.md). **It targets v0.1 only: do not flash it on a v2 board** (different GPIO mapping).
+`Turret_firmware/` is the upstream firmware adapted to Turret2 (Turret2 only, no Wemos build). **Everything it does is described in [Turret_firmware/README.md](Turret_firmware/README.md)**; the design is in [docs/firmware-plan.md](docs/firmware-plan.md). It runs on the v0.1 boards since 17.10.2026; bring-up notes are in [docs/firmware-improvements.md](docs/firmware-improvements.md). Since 02.11.2026 it builds for both boards (`turret2*` for the v0.1, `turret2_v2*` for the v2) with a board check at boot. A PC client (command line and Qt desktop application with live graphs) lives in `Turret_firmware/tools/`: [docs/client-pc.md](docs/client-pc.md).
 
 ### Build and flash
 
@@ -194,6 +194,7 @@ Open `Turret2_portable/Turret2.kicad_pro` with **KiCad 10.0.6 or later**. The PC
 - [docs/design-plan.md](docs/design-plan.md) — why every part and value was chosen: power path and eFuse settings, audio, IMU, connectors, stack-up, routing rules, custom DRC rules, JLCPCB order options, pre-fabrication checklist, community feedback on the V4. It keeps the early reference designators; §0c lists the actual ones.
 - [docs/status-and-history.md](docs/status-and-history.md) — current state of the board, what changed in each session, and a list of KiCad and pcbnew-scripting pitfalls.
 - Board v2 (French): [docs/carte-v2-etat.md](docs/carte-v2-etat.md) (as routed), [docs/carte-v2-plan.md](docs/carte-v2-plan.md) (plan), [docs/carte-v2-kicad.md](docs/carte-v2-kicad.md) (KiCad guide).
+- Firmware (French): [docs/firmware-plan.md](docs/firmware-plan.md) (design), [docs/firmware-improvements.md](docs/firmware-improvements.md) (plan and log of the improvements), [docs/firmware-code-review.md](docs/firmware-code-review.md) (code review, one rating per feature), [docs/client-pc.md](docs/client-pc.md) (PC client: command line and desktop application), [docs/experiments.md](docs/experiments.md) (measurements).
 
 ## Credits and license
 

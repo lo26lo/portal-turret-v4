@@ -34,9 +34,16 @@ void FiringState::Aim(Turret &turret, float &aimDeg) {
     return;
   }
   const RadarTarget &target = turret.radar.GetTarget(index);
-  aimDeg = logic::SmoothAim(aimDeg, logic::AimAngleDeg(target.x, target.y, AIM_MAX_DEG), AIM_ALPHA);
+  // AimLeadMs: aim where a moving target will be (sideways move over the last frame, ~100 ms).
+  int16_t x = logic::LeadX(target.x, target.previousX, (uint32_t)settings.GetInt(SettingId::AimLeadMs), 100);
+  aimDeg = logic::SmoothAim(aimDeg, logic::AimAngleDeg(x, target.y, AIM_MAX_DEG), AIM_ALPHA);
   lastAimDeg = aimDeg;
   turret.gantry.SetRotationZ((int)lroundf(aimDeg), false);
+  // TiltNearDeg: rotation X "aims low" on a close target.
+  float distance = sqrtf((float)target.x * target.x + (float)target.y * target.y);
+  float tilt =
+      logic::TiltForDistance(distance, settings.GetInt(SettingId::TiltNearMm), settings.GetInt(SettingId::TiltNearDeg));
+  turret.gantry.SetRotationX((int)lroundf(tilt), false);
 }
 
 void FiringState::Update(ulong deltaTime) {

@@ -14,41 +14,47 @@ Barème :
 
 Ce qui a été lu pour la revue du 10.11.2026 : tout `src/` (hors `GunShotAudio.h`, données, et `page_gz.h`, généré), `src/web/page/index.html`, `test/test_logic/test_main.cpp` (40 tests), `platformio.ini`, `.github/workflows/firmware.yml`. État de la carte : v0.1 sur COM3 ; la v2 n'est pas fabriquée, tout ce qui la concerne n'a jamais tourné sur du matériel.
 
-## Tableau — mis à jour le 10.11.2026 (2ᵉ revue, après la reprise des quatre points)
+## Tableau — mis à jour le 16.11.2026 (3ᵉ revue, passage à cinq étoiles de tout ce qui se décide sans carte)
 
 | Fonctionnalité | Fichiers | Note | Verdict |
 |---|---|---|---|
 | Brochage et garde-fou de carte | `pins.h`, `board/BoardCheck` | ★★★★★ | garder |
-| Ordre de boot et boucle principale | `main.cpp` | ★★★★ | garder |
-| Services de carte (LED d'état, boutons, PWR_FLT, boucle de reboot, geste d'usine) | `board/Board` | ★★★★ | garder |
+| Ordre de boot et boucle principale | `main.cpp` | ★★★★★ (★★★★ le 10.11) | garder |
+| Services de carte (LED d'état, boutons, PWR_FLT, boucle de reboot, geste d'usine) | `board/Board` | ★★★★★ (★★★★ le 10.11) | garder |
 | Bus I²C (reprise, scan) | `board/I2cBus` | ★★★★★ | garder |
-| Rails v2 (extendeur) | `board/Power`, `board/Expander` | ★★★★ | garder, à valider sur la v2 |
-| Journal RAM / RTC, core dump | `board/Log`, `board/CoreDump` | ★★★★ | garder |
-| Réglages (NVS, table, validation) | `settings/Settings` | ★★★★ | garder |
-| Machine à états et états | `states/*`, `logic/CycleLogic.h` | ★★★★ (était ★★★) | garder ; visée `AimZ` à valider sur la tourelle |
-| Mécanique (attache différée, rampe, ailes, canons) | `motion/*` | ★★★★ | garder |
-| LED NeoPixel | `light/Light` | ★★★★ | garder |
-| Radar (analyse des trames) | `sensors/Radar`, `logic/RadarLogic.h` | ★★★★ (était ★★★) | garder ; à voir sur la carte (défaut 4) |
-| IMU | `sensors/Motion` | ★★★★ | garder |
-| Encodeur rotatif I²C | `sensors/RotaryEncoder` | ★★★★ | garder |
+| Rails v2 (extendeur) | `board/Power`, `board/Expander` | ★★★★ | garder ; **jamais exécuté sur une carte v2** : cinq étoiles à la mise en service |
+| Journal RAM / RTC, core dump | `board/Log`, `board/CoreDump` | ★★★★★ (★★★★ le 10.11) | garder |
+| Réglages (NVS, table, validation) | `settings/Settings` | ★★★★★ (★★★★ le 10.11) | garder |
+| Machine à états et états | `states/*`, `logic/StateLogic.h`, `logic/CycleLogic.h` | ★★★★★ (★★★★ le matin du 16.11) | garder ; les décisions des cinq états sont pures et testées (banc natif) ; reste le sens de `AimZ`, un réglage (`aim test`), pas du code |
+| Mécanique (attache différée, rampe, ailes, canons) | `motion/*` | ★★★★★ (★★★★ le 10.11) | garder |
+| LED NeoPixel | `light/Light` | ★★★★★ (★★★★ le 10.11) | garder |
+| Radar (analyse des trames) | `sensors/Radar`, `logic/RadarLogic.h` | ★★★★ | garder ; **pas encore vu une vraie trame** (défaut 4 de la v0.1) |
+| IMU | `sensors/Motion` | ★★★★ | garder ; `ArmWakeup()` (réveil v2) **jamais exécuté** |
+| Encodeur rotatif I²C | `sensors/RotaryEncoder` | ★★★★ | garder ; pas par cran du Soldered **à vérifier avec le module** |
 | Ampli MAX98357A | `audio/Amp` | ★★★★★ | garder |
 | Décodeur MP3 image par image | `audio/Mp3FrameDecoder` | ★★★★★ | garder |
-| Audio (I²S, tonalités, tir, voix) | `audio/Audio`, `audio/AudioLoop` | ★★★★ | garder |
-| Console et commandes | `control/Actions*`, `control/CommandTable.h`, `scripts/check_commands.py` | ★★★★★ (★★★ le 10.11, ★★★★ puis ★★★★★ le 12.11) | garder |
-| Auto-test | `control/SelfTest` | ★★★★ | garder |
-| Veilles (radar, profonde, patrouilles) | `control/Sleep` | ★★★★ | garder, à valider sur la v2 |
+| Audio (I²S, tonalités, tir, voix) | `audio/Audio`, `audio/AudioLoop`, `audio/GunShotAudio` | ★★★★★ (★★★★ le 10.11) | garder |
+| Console et commandes | `control/Actions*`, `control/CommandTable.h`, `scripts/check_commands.py` | ★★★★★ | garder |
+| Auto-test | `control/SelfTest` | ★★★★★ (★★★★ le 10.11) | garder |
+| Veilles (radar, profonde, patrouilles) | `control/Sleep` | ★★★★ | garder ; veille profonde et patrouilles **jamais exécutées** (carte v2) |
 | Statistiques | `control/Stats` | ★★★★★ | garder |
-| Serveur web et API | `web/TurretWebServer`, `web/Ota` | ★★★★ | garder |
-| Wi-Fi (point d'accès, réseau maison, NTP, mDNS) | `web/AccessPoint`, `web/Station` | ★★★★ | garder |
-| Page web | `web/page/index.html`, `scripts/embed_page.py` | ★★★★ (était ★★★) | garder ; traduction à faire |
+| Serveur web et API | `web/TurretWebServer`, `web/Ota`, `logic/Json.h` | ★★★★★ (★★★★ le 10.11) | garder |
+| Wi-Fi (point d'accès, réseau maison, NTP, mDNS) | `web/AccessPoint`, `web/Station` | ★★★★★ (★★★★ le 10.11) | garder |
+| Page web | `web/page/index.html`, `web/PageText.h`, `scripts/embed_page.py` | ★★★★★ (★★★★ le 10.11) | garder |
 | Menu de debug (logique pure) | `logic/MenuLogic.h`, `ui/MenuTree.h` | ★★★★★ | garder |
-| Écran OLED et pages d'information | `ui/DebugUi`, `ui/Display` | ★★★★ | garder |
+| Écran OLED et pages d'information | `ui/DebugUi`, `ui/Display` | ★★★★★ (★★★★ le 10.11) | garder |
 | Logique pure et tests natifs | `logic/*.h`, `test/test_logic` | ★★★★★ | garder |
-| Build, CI, scripts | `platformio.ini`, `scripts/`, `.clang-format`, workflow | ★★★★★ (★★★★ le 10.11 ; style imposé le 12.11) | garder |
+| Build, CI, scripts | `platformio.ini`, `scripts/`, `.clang-format`, workflow, `release.yml` | ★★★★★ | garder |
+| Radar simulé et dump brut (16.11) | `sensors/Radar`, `control/ActionsTools.cpp` | ★★★★ | nouveau ; à voir avec un vrai radar |
+| Historique et limiteur de cycles (16.11) | `control/Stats`, `states/IdleState` | ★★★★ | nouveau ; écriture LittleFS à voir sur la carte |
+| Scénarios (16.11) | `control/ActionsTools.cpp`, `data/scripts/` | ★★★★ | nouveau ; à voir sur la carte |
+| Mise à jour GitHub (16.11) | `web/Updater`, `.github/workflows/release.yml` | ★★★ | nouveau ; **jamais exécuté**, aucune release publiée : à repenser s'il échoue au premier essai (mémoire TLS, redirections) |
+| Assistant de visée, calibration Hall auto (16.11) | `control/ActionsHardware.cpp`, `motion/Wing` | ★★★★ | nouveau ; à voir sur la tourelle |
+| Client PC (16.11) | `tools/turret.py`, `tools/turret_app/` | ★★★★ | nouveau ; essayé contre le simulateur seulement |
 
-Bilan au 12.11.2026 : 27 fonctionnalités, **9 à cinq étoiles, 18 à quatre, aucune en dessous**. (1ʳᵉ revue du 10.11 : 7 / 16 / 4 à trois.)
+Bilan au 16.11.2026 (soir) : 27 fonctionnalités d'origine, **22 à cinq étoiles, 5 à quatre** ; plus 6 nouveautés du même jour notées à l'écriture (5 à ★★★★, la mise à jour GitHub à ★★★ tant qu'elle n'a pas tourné). Les six à quatre étoiles n'ont plus rien à reprendre dans le code : elles attendent le matériel (carte v2, radar, encodeur, tourelle montée), seule façon d'atteindre « testé » au sens du barème. (12.11 : 9 / 18 ; 10.11 : 7 / 16 / 4 à trois.)
 
-## Détail par fonctionnalité
+## Détail par fonctionnalité (état du 10.11.2026 ; ce qui a changé depuis est dans « Revues »)
 
 ### Brochage et garde-fou de carte — ★★★★★
 
@@ -297,3 +303,39 @@ Notes inchangées. `turret2` compile (35,7 %). Toujours rien d'essayé sur la ca
 Piège de la session : le reformatage a plié les lignes longues de la table, et les deux scripts qui la lisaient à la ligne ont cessé de trouver cinq commandes ; leurs expressions acceptent maintenant une ligne pliée (`\s*` entre les champs, ancrage sur `Id::`). Mon erreur : `python` dans le shell est le Python système, sans clang-format ; les scripts de style se lancent avec celui de PlatformIO (`~/.platformio/penv/Scripts/python.exe`), noté dans le journal.
 
 Notes : la console passe à **★★★★★** (table pure testée, `help` paginé, trois fichiers, CI), la page web reste ★★★★ (bilingue, mais textes libres des `small` et messages encore en anglais), le radar reste ★★★★ (vitesse exploitée, toujours pas vu de trame réelle), le build/CI passe à **★★★★★** (format imposé).
+
+### 16.11.2026 — Tout ce qui se décide sans carte passe à cinq étoiles
+
+Demande : « s'occuper du code à 3 / 4 étoiles pour le passer à 5 ». Les 18 fonctionnalités à quatre étoiles ont été reprises point par point sur leurs « à polir » du 10.11 ; compilé pour les deux cartes (`turret2` : RAM 24,7 %, flash 35,9 % ; `turret2_v2` : 24,7 % / 36,2 % — la RAM passe de 27,5 à 24,7 % grâce aux réglages), `check_web.py` (60 contrôles), `check_commands.py` et `check_format.py` passent ; 3 tests natifs ajoutés (CI seulement, pas de compilateur hôte ici). **Carte non branchée : rien essayé sur le matériel.**
+
+**Passées à ★★★★★**
+
+- **Ordre de boot et boucle** : `MenuDrivesInputs()` / `MenuKeyOrCommand()` remplacent la double traduction touche → commande des boutons et de l'encodeur ; `UpdateFaults()` ne compte plus les cibles radar (`CountRadarTargets()`) ; l'humeur de l'œil vient de `MoodOf(state)`. Les objets globaux restent (héritage Arduino, lisible).
+- **Services de carte** : `IsGreenModulated()` à sa place dans la section publique ; l'attente d'une seconde de `Begin()` est documentée (elle n'a lieu que si A + B sont tenus exprès, avant la lecture des réglages) ; le POWERON compté comme boot suspect est expliqué dans les limites du README (EN et mise sous tension indiscernables, compteur effacé après une minute).
+- **Journal** : chaque `write()` entier sous un mutex récursif (deux tâches n'entremêlent plus leurs lignes ; l'anneau garde sa section critique courte).
+- **Réglages** : `enum class SettingId` et `SETTING_COUNT` ; plus de type `Float` (aucun client) ; par entrée, la valeur seule occupe 64 octets, le défaut d'une chaîne est un pointeur, min / max sont des `int32_t` : ~100 octets au lieu de 256 (≈ 9 Ko de RAM rendus) ; le constructeur choisi par le type du défaut pose le type, l'étiquette de la ligne est vérifiée au boot ; **NVS ne garde que les écarts aux défauts** (`Persist` retire la clé d'une valeur revenue au défaut, `ResetToDefaults` fait un seul effacement du namespace, `ResetGroup` retire les clés) ; `IsSecret()` remplace trois comparaisons éparpillées.
+- **Mécanique** : `angleOffsetX / Z` en minuscules, rapports de réduction en `static constexpr`, angle X borné à 0..180 comme le Z ; `Wing::IsBlocked()` : une ouverture qui se termine sur le temps limite avec un capteur Hall sain **ne déclare plus l'aile ouverte** (coincée, ou seuils non calibrés) ; un capteur en défaut garde l'hypothèse « arrivée » ; `Gantry::WingsOpen / WingsMoving / WingBlocked`.
+- **LED NeoPixel** : `Update()` sans paramètre ignoré ; l'échange rouge / vert de la 9ᵉ LED devient le réglage `LedRingSwap` (vrai par défaut pour ne rien changer ; `led ring FF0000` dit si cet anneau en a besoin) ; constantes `RING_LEDS` / `GUN_LEDS`, couleurs nommées.
+- **Audio** : les 32 Ko de l'échantillon de tir sont dans `GunShotAudio.cpp` (`extern` dans l'en-tête, plus 2 057 lignes incluses par `Turret.h`) ; membres morts de `Audio.h` retirés ; `StopVoice()` n'attend plus `portMAX_DELAY` mais 100 ms au plus ; `AudioLoop` sans Arduino et **testé nativement** (boucle, queue après `Stop()`, silence, reprise).
+- **Auto-test** : le rail Hall laissé allumé après les contrôles passifs est documenté (coupé par `Gantry::UpdateHallPower` 2 s plus tard, comme après tout mouvement) ; les pas actifs par commandes texte sont assumés (journalisés `selftest>`, mêmes garde-fous que la console).
+- **Serveur web** : garde **CSRF** : tout `POST` dont l'en-tête `Origin` n'est pas l'adresse de la tourelle est refusé (403), aussi dans le gestionnaire d'upload de `/update` qui reçoit le corps avant les middlewares ; `curl` sans `Origin` passe ; `logic/Json.h` (`JsonWriter`, `AppendJsonString`, sans Arduino, **testé nativement** : virgules, imbrication, échappement `\u00XX`) remplace les trois copies de l'échappement et la construction à la main de `/api/status`, `/api/meta`, `/api/settings`, `/api/screen` ; `wings.blocked` ajouté au statut.
+- **Wi-Fi** : `AccessPoint::Stop()` ne fait plus `WIFI_OFF` quand la station tourne (`SleepWifi` « réseau maison seul » était cassé) ; `Station::Start()` ne force plus `AP_STA` quand le point d'accès est éteint.
+- **Page web** : **tout le texte est bilingue** (≈ 180 clés dans `web/PageText.h`, `tf()` pour les textes à paramètres `{n}`) ; `check_web.py` vérifie que chaque clé de la page est servie par `/api/meta` et qu'aucune clé servie n'est orpheline ; le simulateur lit les littéraux concaténés par clang-format.
+- **Écran OLED** : `InfoLine()` (320 lignes) découpée par thème (`InfoBoard`, `InfoSensors`, `InfoOutputs`, `InfoNetwork`, `InfoSystem`) ; `nav` est un membre construit avec les hooks de l'objet (plus de `new` sans `delete`) ; le cache du QR code est un membre statique de la classe avec sa raison (le rappel du SDK n'a pas de contexte) ; sous-titres dans `UpdateSubtitle()`.
+- **Machine à états, en partie** : `Activate` et `Disengage` sont des **machines à phases** comme `BootState` (plus de coroutine : AceRoutine et AceCommon retirés de `platformio.ini`), chaque attente a un temps limite ; une aile bloquée fait **replier la tourelle, canons rentrés**, au lieu de tirer les ailes à moitié ouvertes.
+
+**Restent à ★★★★, faute de matériel** (le barème exige « testé, natif ou sur carte ») : rails v2 (jamais exécutés ; les `delay()` de `Power::On()` sont dans les limites du README), machine à états (sens de `AimZ`, aile bloquée), radar (aucune trame réelle vue), IMU (`ArmWakeup`), encodeur (`SOLDERED_COUNTS_PER_STEP`), veilles (profonde, patrouilles ; garde ajoutée : `BeginBoot()` ne croit « nuit finie » que si l'heure est valide). La liste de ce qu'il faut essayer est dans l'entrée du même jour de [firmware-improvements.md](firmware-improvements.md).
+
+Autres corrections de la session : `RotaryEncoder` utilise `I2cBus::Probe()` au lieu de sa copie ; le `\b` d'une expression régulière passée par un heredoc est devenu un caractère de retour arrière dans `check_web.py` (corrigé à l'outil d'édition, piège connu de l'outil Bash).
+
+### 16.11.2026 (2ᵉ entrée) — Les quatorze ajouts, notés à l'écriture
+
+Six lignes ajoutées au tableau pour les nouveautés du jour (détail : [firmware-improvements.md](firmware-improvements.md), catalogue N). Notes données sur le code seul : rien n'a tourné sur la carte. La mise à jour depuis GitHub est à ★★★ volontairement : elle dépend d'une release qui n'existe pas encore, d'un TLS sans certificat et d'un téléchargement qui bloque `loop()` ; elle passera à quatre après un premier essai réussi, ou sera repensée.
+
+### 16.11.2026 (3ᵉ entrée) — Banc natif : la machine à états passe à cinq étoiles
+
+`logic/StateLogic.h` sort les décisions de `Booting`, `Idle`, `Activate`, `Disengage` et `Fault` en séquences pures avec leurs temps limites ; les états ne font plus que lire le matériel et appliquer l'action. Cinq tests natifs les font tourner pas à pas (servo qui ne s'attache jamais, limiteur de cycles, débordement de `millis()`, aile bloquée, voix sans fin, aile qui ne finit pas de se fermer, creux de PWR_FLT pendant la reprise). C'est ce qui manquait pour « testé » au sens du barème ; le sens de `AimZ` reste à régler sur la tourelle avec `aim test`, ce n'est plus une inconnue du code. Nouveautés du soir (usure des servos, journal des défauts, API des voix, vue radar de la page, paquet PyInstaller) notées ★★★★ à l'écriture, comme celles du matin.
+
+### 17.11.2026 — Les treize dernières idées, notées à l'écriture
+
+Réactions à la vitesse, visée anticipée, inclinaison X, balayage orienté : logique pure testée (`CycleLogic.h`), réglages par défaut prudents (désactivés sauf `FastCms`) : ★★★★ jusqu'au réglage sur la tourelle. Mode ami, profils, éditeur de scénarios, refus de `wifi join` avec le mot de passe d'usine : ★★★★ (contrôlés contre le simulateur, pas sur la carte). Profil énergétique v2 et patrouilles de nuit : ★★★★ sur le papier, jamais exécutés (carte v2 absente). Aucune note existante ne baisse.

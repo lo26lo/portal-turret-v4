@@ -25,6 +25,12 @@ public:
   // Calibration: runs the servo at its stop point with `trimUs` (RAM only, not
   // saved) for `ms`, then releases it. The wing should not move.
   void TestStop(int32_t trimUs, ulong ms);
+  // Automatic Hall calibration ("cal hall auto"): runs the servo towards open
+  // or closed without looking at the sensor (the caller watches the Hall
+  // value until it stops changing: the wing is at its end), then StopJog()
+  // releases it and records which end it is at.
+  void Jog(bool towardsOpen);
+  void StopJog(bool atOpen);
   bool IsOpen();
   bool IsClosing();
   bool IsMoving() const { return isOpening || isClosing; }
@@ -38,6 +44,11 @@ public:
   bool HasHallFault() const { return hallFault; }
   // The last movement ended on the 2 s timeout instead of the Hall threshold.
   bool LastMoveTimedOut() const { return lastTimedOut; }
+  // The last opening timed out with a healthy sensor that did not see the open
+  // threshold: the wing is stuck, or the thresholds are not calibrated. The
+  // wing is then NOT open (Activate retires instead of extending the guns).
+  // Cleared by the next movement.
+  bool IsBlocked() const { return blocked; }
   Gun &GetGun();
   ServoChannel &GetChannel() { return channel; }
 
@@ -64,6 +75,7 @@ private:
 
   bool hallFault = false;
   bool lastTimedOut = false;
+  bool blocked = false;
   uint16_t moveMin = 4095;
   uint16_t moveMax = 0;
   ulong railTime = 0;

@@ -8,8 +8,12 @@
 #include <string.h>
 #include <unity.h>
 
+#include <string>
+
+#include "audio/AudioLoop.h"
 #include "control/CommandTable.h"
 #include "logic/AudioLogic.h"
+#include "logic/Json.h"
 #include "logic/BoardLogic.h"
 #include "logic/CycleLogic.h"
 #include "logic/HallLogic.h"
@@ -17,6 +21,7 @@
 #include "logic/RadarLogic.h"
 #include "logic/ServoLogic.h"
 #include "logic/SleepLogic.h"
+#include "logic/StateLogic.h"
 #include "ui/MenuTree.h"
 #include "web/PageText.h"
 
@@ -365,6 +370,29 @@ void test_servo_ramp() {
   TEST_ASSERT_EQUAL_INT(95, steps);
   // Large elapsed times do not overflow.
   TEST_ASSERT_EQUAL_INT(2400, logic::RampStep(500, 2400, 20000, 4000000000u));
+}
+
+void test_dart_cam() {
+  // canonlolo3, left wing: top -19, bottom +13, both +21 from the neutral.
+  TEST_ASSERT_EQUAL_INT(71, logic::DartServoAngle(90, -19, true));
+  TEST_ASSERT_EQUAL_INT(103, logic::DartServoAngle(90, 13, true));
+  TEST_ASSERT_EQUAL_INT(111, logic::DartServoAngle(90, 21, true));
+  // The right wing turns the other way.
+  TEST_ASSERT_EQUAL_INT(109, logic::DartServoAngle(90, -19, false));
+  TEST_ASSERT_EQUAL_INT(69, logic::DartServoAngle(90, 21, false));
+  // Never beyond +-24 deg of cam, never outside 0..180.
+  TEST_ASSERT_EQUAL_INT(114, logic::DartServoAngle(90, 40, true));
+  TEST_ASSERT_EQUAL_INT(66, logic::DartServoAngle(90, -40, true));
+  TEST_ASSERT_EQUAL_INT(180, logic::DartServoAngle(170, 24, true));
+  TEST_ASSERT_EQUAL_INT(0, logic::DartServoAngle(10, 24, false));
+}
+
+void test_dart_mask() {
+  TEST_ASSERT_EQUAL_UINT8(logic::DARTS_ALL, logic::DartMask(true, true, true, true));
+  TEST_ASSERT_EQUAL_UINT8(logic::DartLeftTop, logic::DartMask(true, false, true, false));
+  TEST_ASSERT_EQUAL_UINT8(logic::DartLeftBottom | logic::DartRightBottom, logic::DartMask(false, true, true, true));
+  TEST_ASSERT_EQUAL_UINT8(logic::DartRightTop | logic::DartRightBottom, logic::DartMask(true, true, false, true));
+  TEST_ASSERT_EQUAL_UINT8(0, logic::DartMask(false, false, true, true));
 }
 
 void test_sleep_night_window() {
@@ -1022,6 +1050,28 @@ void test_search_sweep() {
   TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, logic::SearchSweepDeg(4000, 0, 4000, 30));
   TEST_ASSERT_FLOAT_WITHIN(0.01f, 15.0f, logic::SearchSweepDeg(500, 0, 4000, 30));
   TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, logic::SearchSweepDeg(500, 0, 0, 30)); // no period: centred
+  // Towards the negative side first (the target was last seen there).
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, -30.0f, logic::SearchSweepDeg(1000, 0, 4000, 30, false));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 30.0f, logic::SearchSweepDeg(3000, 0, 4000, 30, false));
+}
+
+void test_aim_lead_tilt_fast() {
+  // Lead: a target moving +100 mm per 100 ms frame, aimed 300 ms ahead.
+  TEST_ASSERT_EQUAL(1300, logic::LeadX(1000, 900, 300, 100));
+  TEST_ASSERT_EQUAL(1000, logic::LeadX(1000, 900, 0, 100)); // off
+  TEST_ASSERT_EQUAL(700, logic::LeadX(1000, 1100, 300, 100));
+  TEST_ASSERT_EQUAL(32000, logic::LeadX(30000, 0, 1000, 100)); // clamped
+  // Tilt: 20 deg at the radar, 0 at 1500 mm and beyond, linear.
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 20.0f, logic::TiltForDistance(0, 1500, 20));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 10.0f, logic::TiltForDistance(750, 1500, 20));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, logic::TiltForDistance(1500, 1500, 20));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, logic::TiltForDistance(3000, 1500, 20));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, logic::TiltForDistance(100, 1500, 0)); // off
+  // Fast target: either way, inclusive; 0 = off.
+  TEST_ASSERT_TRUE(logic::IsFastTarget(100, 100));
+  TEST_ASSERT_TRUE(logic::IsFastTarget(-150, 100));
+  TEST_ASSERT_FALSE(logic::IsFastTarget(99, 100));
+  TEST_ASSERT_FALSE(logic::IsFastTarget(500, 0));
 }
 
 // ------------------------------------------------------------------ command table
@@ -1076,8 +1126,250 @@ void test_plausible_speed() {
   TEST_ASSERT_FALSE(logic::IsPlausibleSpeed(-32767, 300));
 }
 
+// ------------------------------------------------------------------ JSON writer
+
+void test_json_writer() {
+  std::string out;
+  logic::JsonWriter<std::string> json(out);
+  json.BeginObject();
+  json.Key("state").String("Idle");
+  json.Key("faults").BeginArray().Int(1).Int(4).EndArray();
+  json.Key("empty").BeginArray().EndArray();
+  json.Key("imu").BeginObject();
+  json.Key("ok").Bool(true);
+  json.Key("g").Float(9.81f, 1);
+  json.Key("none").Null();
+  json.EndObject();
+  json.Key("count").Uint(4294967295UL);
+  json.Key("raw").Raw("{\"nested\":1}");
+  json.EndObject();
+  TEST_ASSERT_EQUAL_STRING("{\"state\":\"Idle\",\"faults\":[1,4],\"empty\":[],\"imu\":{\"ok\":true,\"g\":9.8,"
+                           "\"none\":null},\"count\":4294967295,\"raw\":{\"nested\":1}}",
+                           out.c_str());
+}
+
+void test_json_escaping() {
+  std::string out;
+  logic::AppendJsonString(out, "a\"b\\c\nd\te\x01"
+                               "é");
+  TEST_ASSERT_EQUAL_STRING("\"a\\\"b\\\\c\\nd\\te\\u0001é\"", out.c_str());
+  out.clear();
+  logic::JsonWriter<std::string> json(out);
+  json.BeginArray().String("").String("x").EndArray();
+  TEST_ASSERT_EQUAL_STRING("[\"\",\"x\"]", out.c_str());
+}
+
+// ------------------------------------------------------------------ gunshot loop
+
+// 8 samples (16 bytes), loop over samples 2..5 (2, 3, 4 repeat), tail 5..7.
+void test_audio_loop() {
+  const uint8_t samples[16] = {0, 0, 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0};
+  AudioLoop loop(samples, 8, 2, 5);
+  uint8_t buffer[8];
+  loop.Read(buffer, sizeof(buffer));
+  TEST_ASSERT_EQUAL(0, buffer[0]); // silent before Begin()
+  TEST_ASSERT_FALSE(loop.IsPlaying());
+
+  loop.Begin();
+  TEST_ASSERT_TRUE(loop.IsPlaying());
+  uint8_t expected[] = {0, 1, 2, 3, 4, 2, 3, 4, 2, 3, 4};
+  for (size_t i = 0; i < sizeof(expected); i++) {
+    uint8_t one[2];
+    loop.Read(one, 2);
+    TEST_ASSERT_EQUAL_MESSAGE(expected[i], one[0], "looping 2..4");
+    TEST_ASSERT_TRUE(loop.IsPlaying());
+  }
+  // Stop(): the loop is left, the tail plays to the end, then silence.
+  loop.Stop();
+  uint8_t tail[] = {2, 3, 4, 5, 6, 7};
+  for (size_t i = 0; i < sizeof(tail); i++) {
+    uint8_t one[2];
+    loop.Read(one, 2);
+    TEST_ASSERT_EQUAL_MESSAGE(tail[i], one[0], "tail");
+  }
+  TEST_ASSERT_FALSE(loop.IsPlaying());
+  loop.Read(buffer, sizeof(buffer));
+  TEST_ASSERT_EQUAL(0, buffer[2]);
+  // Begin() again restarts from the first sample.
+  loop.Begin();
+  loop.Read(buffer, 2);
+  TEST_ASSERT_EQUAL(0, buffer[0]);
+  TEST_ASSERT_TRUE(loop.IsPlaying());
+}
+
+// ------------------------------------------------------------------ state bench (StateLogic.h)
+
+void test_boot_sequence() {
+  using namespace logic;
+  BootSequence boot;
+  BootInputs in;
+  boot.Begin(1000);
+  in.now = 1000;
+  in.attachPending = true;
+  TEST_ASSERT_EQUAL((int)BootAction::StartAttach, (int)boot.Step(in));
+  in.now = 2000;
+  TEST_ASSERT_EQUAL((int)BootAction::Wait, (int)boot.Step(in));
+  in.attachPending = false;
+  in.homing = true;
+  TEST_ASSERT_EQUAL((int)BootAction::Home, (int)boot.Step(in));
+  in.now = 3000;
+  TEST_ASSERT_EQUAL((int)BootAction::Wait, (int)boot.Step(in));
+  in.homing = false;
+  TEST_ASSERT_EQUAL((int)BootAction::Finish, (int)boot.Step(in));
+  // A servo that never attaches: the attach phase ends on its time limit.
+  boot.Begin(0);
+  in = BootInputs();
+  in.attachPending = true;
+  boot.Step(in);
+  in.now = BootSequence::ATTACH_TIMEOUT_MS;
+  TEST_ASSERT_EQUAL((int)BootAction::Home, (int)boot.Step(in));
+  in.now += BootSequence::HOMING_TIMEOUT_MS;
+  TEST_ASSERT_EQUAL((int)BootAction::Finish, (int)boot.Step(in));
+  // Debug / reduced mode and a patrol boot: no servo, straight to the end.
+  boot.Begin(0);
+  in = BootInputs();
+  in.servosAllowed = false;
+  TEST_ASSERT_EQUAL((int)BootAction::Finish, (int)boot.Step(in));
+  boot.Begin(0);
+  in = BootInputs();
+  in.quietBoot = true;
+  TEST_ASSERT_EQUAL((int)BootAction::Finish, (int)boot.Step(in));
+  // PWR_FLT low at any point: Fault.
+  boot.Begin(0);
+  in = BootInputs();
+  in.powerFault = true;
+  TEST_ASSERT_EQUAL((int)BootAction::Fault, (int)boot.Step(in));
+}
+
+void test_idle_decision() {
+  using namespace logic;
+  IdleInputs in;
+  in.cooldownMs = 5000;
+  in.targetInZone = true;
+  in.now = 1000;
+  TEST_ASSERT_EQUAL((int)IdleAction::Wait, (int)IdleDecision(0, in)); // still resting
+  in.now = 5000;
+  TEST_ASSERT_EQUAL((int)IdleAction::Fire, (int)IdleDecision(0, in));
+  in.targetInZone = false;
+  TEST_ASSERT_EQUAL((int)IdleAction::Wait, (int)IdleDecision(0, in));
+  in.targetInZone = true;
+  in.canDeploy = false;
+  TEST_ASSERT_EQUAL((int)IdleAction::Wait, (int)IdleDecision(0, in)); // lying on its side
+  in.canDeploy = true;
+  in.maxCycles = 3;
+  in.recentCycles = 3;
+  TEST_ASSERT_EQUAL((int)IdleAction::Resting, (int)IdleDecision(0, in)); // limiter
+  in.recentCycles = 2;
+  TEST_ASSERT_EQUAL((int)IdleAction::Fire, (int)IdleDecision(0, in));
+  // Across the millis() wrap-around: entered near the top, now after the wrap.
+  in.now = 2000;
+  TEST_ASSERT_EQUAL((int)IdleAction::Fire, (int)IdleDecision(0xFFFFF000u, in));
+}
+
+void test_activate_sequence() {
+  using namespace logic;
+  ActivateSequence seq;
+  ActivateInputs in;
+  // Nominal: wings open after 1.2 s, guns out, voice ends, firing.
+  seq.Begin(0);
+  in.now = 500;
+  TEST_ASSERT_EQUAL((int)ActivateAction::Wait, (int)seq.Step(in));
+  in.now = 1200;
+  in.wingsOpen = true;
+  TEST_ASSERT_EQUAL((int)ActivateAction::ExtendGuns, (int)seq.Step(in));
+  in.now = 1500;
+  in.voicePlaying = true;
+  TEST_ASSERT_EQUAL((int)ActivateAction::Wait, (int)seq.Step(in)); // guns settling
+  in.now = 1700;
+  TEST_ASSERT_EQUAL((int)ActivateAction::Wait, (int)seq.Step(in)); // to the voice phase
+  TEST_ASSERT_EQUAL((int)ActivateAction::Wait, (int)seq.Step(in)); // voice still playing
+  in.voicePlaying = false;
+  TEST_ASSERT_EQUAL((int)ActivateAction::StartFiring, (int)seq.Step(in));
+  // A voice line that never ends: 3.5 s from the start at most.
+  seq.Begin(0);
+  in = ActivateInputs();
+  in.wingsOpen = true;
+  in.voicePlaying = true;
+  in.now = 100;
+  seq.Step(in); // guns
+  in.now = 700;
+  seq.Step(in); // voice phase
+  in.now = 3400;
+  TEST_ASSERT_EQUAL((int)ActivateAction::Wait, (int)seq.Step(in));
+  in.now = 3500;
+  TEST_ASSERT_EQUAL((int)ActivateAction::StartFiring, (int)seq.Step(in));
+  // A blocked wing: retire at once, guns never out.
+  seq.Begin(0);
+  in = ActivateInputs();
+  in.now = 800;
+  in.wingBlocked = true;
+  TEST_ASSERT_EQUAL((int)ActivateAction::Retire, (int)seq.Step(in));
+  // Wings never reported open (sensor says nothing): retire on the time limit.
+  seq.Begin(0);
+  in = ActivateInputs();
+  in.now = ActivateSequence::WINGS_OPEN_TIMEOUT_MS - 1;
+  TEST_ASSERT_EQUAL((int)ActivateAction::Wait, (int)seq.Step(in));
+  in.now = ActivateSequence::WINGS_OPEN_TIMEOUT_MS;
+  TEST_ASSERT_EQUAL((int)ActivateAction::Retire, (int)seq.Step(in));
+}
+
+void test_disengage_sequence() {
+  using namespace logic;
+  DisengageSequence seq;
+  DisengageInputs in;
+  seq.Begin(0);
+  in.now = 100;
+  TEST_ASSERT_EQUAL((int)DisengageAction::Wait, (int)seq.Step(in)); // guns going in
+  in.now = 500;
+  TEST_ASSERT_EQUAL((int)DisengageAction::CloseWings, (int)seq.Step(in));
+  in.wingsClosing = true;
+  in.now = 1500;
+  TEST_ASSERT_EQUAL((int)DisengageAction::Wait, (int)seq.Step(in));
+  in.wingsClosing = false;
+  TEST_ASSERT_EQUAL((int)DisengageAction::Wait, (int)seq.Step(in)); // settling
+  in.now = 1999;
+  TEST_ASSERT_EQUAL((int)DisengageAction::Wait, (int)seq.Step(in));
+  in.now = 2000;
+  TEST_ASSERT_EQUAL((int)DisengageAction::Done, (int)seq.Step(in));
+  // A wing that never stops closing: the state ends on its time limit.
+  seq.Begin(0);
+  in = DisengageInputs();
+  in.now = 500;
+  seq.Step(in);
+  in.wingsClosing = true;
+  in.now = 500 + DisengageSequence::CLOSE_TIMEOUT_MS;
+  TEST_ASSERT_EQUAL((int)DisengageAction::Wait, (int)seq.Step(in)); // settle phase entered
+  in.now += DisengageSequence::SETTLE_MS;
+  TEST_ASSERT_EQUAL((int)DisengageAction::Done, (int)seq.Step(in));
+}
+
+void test_fault_recovery() {
+  using namespace logic;
+  FaultRecovery recovery;
+  recovery.Begin();
+  TEST_ASSERT_FALSE(recovery.Step(true, 0));     // still low
+  TEST_ASSERT_FALSE(recovery.Step(false, 100));  // high: the 2 s start
+  TEST_ASSERT_FALSE(recovery.Step(false, 2000)); // 1.9 s
+  TEST_ASSERT_TRUE(recovery.Step(false, 2100));
+  // A dip restarts the count.
+  recovery.Begin();
+  recovery.Step(false, 0);
+  TEST_ASSERT_FALSE(recovery.Step(true, 1500));
+  TEST_ASSERT_FALSE(recovery.Step(false, 1600));
+  TEST_ASSERT_FALSE(recovery.Step(false, 3500));
+  TEST_ASSERT_TRUE(recovery.Step(false, 3600));
+}
+
 int main() {
   UNITY_BEGIN();
+  RUN_TEST(test_boot_sequence);
+  RUN_TEST(test_idle_decision);
+  RUN_TEST(test_activate_sequence);
+  RUN_TEST(test_disengage_sequence);
+  RUN_TEST(test_fault_recovery);
+  RUN_TEST(test_json_writer);
+  RUN_TEST(test_json_escaping);
+  RUN_TEST(test_audio_loop);
   RUN_TEST(test_command_table);
   RUN_TEST(test_page_texts);
   RUN_TEST(test_plausible_speed);
@@ -1087,6 +1379,7 @@ int main() {
   RUN_TEST(test_aim_angle);
   RUN_TEST(test_firing_and_search_steps);
   RUN_TEST(test_search_sweep);
+  RUN_TEST(test_aim_lead_tilt_fast);
   RUN_TEST(test_menu_render_root);
   RUN_TEST(test_menu_next_previous_wrap_and_scroll);
   RUN_TEST(test_menu_command_and_answer);
@@ -1124,6 +1417,8 @@ int main() {
   RUN_TEST(test_upsample_factor);
   RUN_TEST(test_tip_watch);
   RUN_TEST(test_servo_ramp);
+  RUN_TEST(test_dart_cam);
+  RUN_TEST(test_dart_mask);
   RUN_TEST(test_sleep_night_window);
   RUN_TEST(test_sleep_levels);
   RUN_TEST(test_amp_gain_rounding);

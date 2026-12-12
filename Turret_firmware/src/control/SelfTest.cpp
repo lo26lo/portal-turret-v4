@@ -21,6 +21,7 @@ enum Entry : uint8_t {
   EntryWifi,
   EntryAmp,
   // Active tests, in this order.
+  EntryRails, // v2: every rail off, then on one by one with PWR_FLT watched
   EntryLeds,
   EntrySound,
   EntryRotZ,
@@ -42,6 +43,7 @@ const char *NAMES_EN[SelfTest::ENTRY_COUNT] = {"flash 8 MB, no PSRAM",
                                                "OLED",
                                                "WiFi access point",
                                                "amplifier",
+                                               "rails one by one (v2)",
                                                "LEDs (look)",
                                                "sound (listen)",
                                                "servo rotate Z",
@@ -61,6 +63,7 @@ const char *NAMES_FR[SelfTest::ENTRY_COUNT] = {"flash 8 Mo, sans PSRAM",
                                                "OLED",
                                                "point d'accès WiFi",
                                                "ampli",
+                                               "rails un par un (v2)",
                                                "LEDs (regarder)",
                                                "son (écouter)",
                                                "servo rotation Z",
@@ -78,6 +81,11 @@ void SelfTest::Initialize(Turret &turretIn, StateMachine &stateMachineIn, Action
   actions = &actionsIn;
 }
 
+void SelfTest::Set(uint8_t entry, Result result, const char *note) {
+  results[entry] = result;
+  strlcpy(notes[entry], note ? note : "", sizeof(notes[entry]));
+}
+
 String SelfTest::Run(const char *command) {
   String answer = actions->Execute(String(command));
   Log.printf("selftest> %s: %s\n", command, answer.c_str());
@@ -93,7 +101,7 @@ String SelfTest::Start(bool quick, bool displayPresent) {
     return state == StateId::Fault ? "refused: power fault" : "refused: still booting";
   }
   for (uint8_t i = 0; i < ENTRY_COUNT; i++) {
-    results[i] = quick && i >= EntryLeds ? Result::Skip : Result::Pending;
+    Set(i, quick && i >= EntryRails ? Result::Skip : Result::Pending);
   }
   hasRun = true;
   RunPassiveChecks(displayPresent);
@@ -103,7 +111,7 @@ String SelfTest::Start(bool quick, bool displayPresent) {
     return Summary(false);
   }
   running = true;
-  entry = EntryLeds;
+  entry = EntryRails;
   sub = 0;
   waitUntil = millis();
   faultsAtStart = turret->board.GetPowerFaultCount();
@@ -129,7 +137,9 @@ void SelfTest::RunPassiveChecks(bool displayPresent) {
   // A sensor at a rail (0 or 4095) is unplugged or shorted.
   Wing &left = turret->gantry.GetWingLeft();
   Wing &right = turret->gantry.GetWingRight();
-  // v2: the sensors may be off between wing moves (HallPower): read them powered.
+  // v2: the sensors may be off between wing moves (HallPower): read them
+  // powered. Not switched off here on purpose: Gantry::UpdateHallPower turns
+  // the rail off again 2 s after the last need, as after any wing move.
   Power::On(Rail::Hall);
   Set(EntryHallLeft, pass(!left.HasHallFault() && !logic::HallAtRail(left.ReadHall())));
   Set(EntryHallRight, pass(!right.HasHallFault() && !logic::HallAtRail(right.ReadHall())));
@@ -178,8 +188,11 @@ void SelfTest::Update(ulong now) {
   if (!running) {
     return;
   }
+  // The eFuse reacted during this step: that servo (or the LEDs, the sound)
+  // draws too much for the supply. Named in the report; the test cannot go on
+  // (the Fault state has shed the load).
   if (turret->board.GetPowerFaultCount() != faultsAtStart || stateMachine->GetCurrentStateId() == StateId::Fault) {
-    Set(entry, Result::Fail);
+    Set(entry, Result::Fail, "eFuse tripped");
     Finish("aborted, power fault during the step");
     return;
   }
@@ -187,7 +200,47 @@ void SelfTest::Update(ulong now) {
     return;
   }
 
-  if (entry == EntryLeds) {
+  if (entry == EntryRails) {
+    // v2 energy profile: everything off, then one rail at a time, 400 ms
+    // each, PWR_FLT watched; a rail that trips the eFuse is named.
+    static const Rail RAILS[] = {Rail::Led, Rail::Hall, Rail::Radar, Rail::Servo};
+    if (!Power::IsSwitchable()) {
+      Set(EntryRails, Result::Skip, "v0.1: rails always on");
+      Next(now);
+      return;
+    }
+    if (sub == 0) {
+      Run("servos off");
+      turret->light.SetEnabled(false);
+      turret->radar.End();
+      Power::AllOff();
+      sub = 1;
+      waitUntil = now + 300;
+      return;
+    }
+    if (sub <= 4) {
+      Rail rail = RAILS[sub - 1];
+      if (sub > 1 && turret->board.GetPowerFaultCount() != faultsAtStart) {
+        char note[28];
+        snprintf(note, sizeof(note), "%s rail tripped", Power::Name(RAILS[sub - 2]));
+        Set(EntryRails, Result::Fail, note);
+      }
+      Power::On(rail);
+      if (rail == Rail::Radar) {
+        turret->radar.Initialize();
+      }
+      if (rail == Rail::Led) {
+        turret->light.SetEnabled(true);
+      }
+      sub++;
+      waitUntil = now + 400;
+      return;
+    }
+    if (results[EntryRails] == Result::Pending) {
+      Set(EntryRails, Result::Ok);
+    }
+    Next(now);
+  } else if (entry == EntryLeds) {
     static const char *colours[] = {"led all FF0000", "led all 00FF00", "led all 0000FF"};
     if (sub < 3) {
       Run(colours[sub++]);
@@ -261,7 +314,7 @@ void SelfTest::Update(ulong now) {
       stepStarted = now;
     } else {
       wingFailed = wingFailed || wing.LastMoveTimedOut() || wing.IsMoving();
-      Set(entry, wingFailed ? Result::Fail : Result::Ok);
+      Set(entry, wingFailed ? Result::Fail : Result::Ok, wingFailed ? "timeout, not on threshold" : nullptr);
       Next(now);
     }
   }
@@ -296,8 +349,9 @@ String SelfTest::Summary(bool french) const {
 String SelfTest::Report(bool french) const {
   String report;
   for (uint8_t i = 0; i < ENTRY_COUNT; i++) {
-    char line[48];
-    snprintf(line, sizeof(line), "%-6s%s\n", ResultLabel(results[i], false), (french ? NAMES_FR : NAMES_EN)[i]);
+    char line[80];
+    snprintf(line, sizeof(line), "%-6s%s%s%s%s\n", ResultLabel(results[i], false), (french ? NAMES_FR : NAMES_EN)[i],
+             notes[i][0] ? " (" : "", notes[i], notes[i][0] ? ")" : "");
     report += line;
   }
   return report;

@@ -5,13 +5,15 @@
 
 namespace {
 const uint32_t DEFAULT_MAX_MILLIAMPS = 500;
-const uint8_t REDUCED_BRIGHTNESS = 26; // 10 %
+const uint8_t REDUCED_BRIGHTNESS = 26;  // 10 %
+const CRGB GUN_FLASH(255, 160, 60);     // the guns during a burst
+const CRGB SEARCH_WHITE(110, 150, 255); // cold white-blue: "are you still there?"
 } // namespace
 
 void Light::Initialize() {
-  FastLED.addLeds<WS2812, PIN_NEOPIXEL_CENTER, GRB>(centerLeds, 9);
-  FastLED.addLeds<WS2812, PIN_NEOPIXEL_LEFT, RGB>(leftLeds, 2);
-  FastLED.addLeds<WS2812, PIN_NEOPIXEL_RIGHT, RGB>(rightLeds, 2);
+  FastLED.addLeds<WS2812, PIN_NEOPIXEL_CENTER, GRB>(centerLeds, RING_LEDS);
+  FastLED.addLeds<WS2812, PIN_NEOPIXEL_LEFT, RGB>(leftLeds, GUN_LEDS);
+  FastLED.addLeds<WS2812, PIN_NEOPIXEL_RIGHT, RGB>(rightLeds, GUN_LEDS);
   FastLED.setMaxPowerInVoltsAndMilliamps(5, DEFAULT_MAX_MILLIAMPS);
 
   FastLED.clear();
@@ -45,6 +47,7 @@ void Light::ApplySettings(Settings &settings, bool reducedMode) {
   SetBrightness(reducedMode ? REDUCED_BRIGHTNESS : settings.GetInt(SettingId::LedBright));
   int32_t value = settings.GetInt(SettingId::LedEffect);
   effect = value == 1 ? Effect::Rainbow : value == 2 ? Effect::Eye : Effect::RedEye;
+  ringLastSwapped = settings.GetBool(SettingId::LedRingSwap);
 }
 
 void Light::SetTestColor(uint8_t stripMask, CRGB color) {
@@ -80,17 +83,17 @@ void Light::SetBitPattern(bool enabled) {
   }
 }
 
-void Light::Update(ulong deltaTime) {
+void Light::Update() {
   // v2: nothing is sent while the LED rail is off (plan v2 §2.1).
   if (!enabled || !Power::IsOn(Rail::Led)) {
     return;
   }
   if (bitPattern) {
-    fill_solid(centerLeds, 9, CRGB::Black);
-    fill_solid(leftLeds, 2, CRGB::Black);
-    fill_solid(rightLeds, 2, CRGB::Black);
+    fill_solid(centerLeds, RING_LEDS, CRGB::Black);
+    fill_solid(leftLeds, GUN_LEDS, CRGB::Black);
+    fill_solid(rightLeds, GUN_LEDS, CRGB::Black);
     centerLeds[0] = CRGB(0x80, 0x00, 0x00);
-    FastLED.show(); // no Show(): the channel swap of LED 8 does not matter here
+    FastLED.show(); // no Show(): the bytes must leave exactly as set (no ring swap)
     return;
   }
   if (testMode && rainbow) {
@@ -98,9 +101,9 @@ void Light::Update(ulong deltaTime) {
     return;
   }
   if (testMode) {
-    fill_solid(centerLeds, 9, (testMask & 1) ? testColor : CRGB::Black);
-    fill_solid(leftLeds, 2, (testMask & 2) ? testColor : CRGB::Black);
-    fill_solid(rightLeds, 2, (testMask & 4) ? testColor : CRGB::Black);
+    fill_solid(centerLeds, RING_LEDS, (testMask & 1) ? testColor : CRGB::Black);
+    fill_solid(leftLeds, GUN_LEDS, (testMask & 2) ? testColor : CRGB::Black);
+    fill_solid(rightLeds, GUN_LEDS, (testMask & 4) ? testColor : CRGB::Black);
     Show();
     return;
   }
@@ -114,15 +117,15 @@ void Light::Update(ulong deltaTime) {
   }
 
   DrawGunsGlow(millis() / 4);
-  fill_solid(centerLeds, 9, CRGB::Red);
+  fill_solid(centerLeds, RING_LEDS, CRGB::Red);
   Show();
 }
 
 // Guns: the flickering fire colour of the upstream firmware.
 void Light::DrawGunsGlow(uint8_t t) {
   CRGB glow = HeatColor(triwave8(t));
-  fill_solid(leftLeds, 2, glow);
-  fill_solid(rightLeds, 2, glow);
+  fill_solid(leftLeds, GUN_LEDS, glow);
+  fill_solid(rightLeds, GUN_LEDS, glow);
 }
 
 // B6: the eye follows the state machine (Mood, set by main every loop).
@@ -144,40 +147,51 @@ void Light::DrawEye() {
     bool on = (now / 40) % 2 == 0;
     ring = on ? CRGB::Red : CRGB(60, 0, 0);
     if (on) {
-      fill_solid(leftLeds, 2, CRGB(255, 160, 60));
-      fill_solid(rightLeds, 2, CRGB(255, 160, 60));
+      fill_solid(leftLeds, GUN_LEDS, GUN_FLASH);
+      fill_solid(rightLeds, GUN_LEDS, GUN_FLASH);
     }
     break;
   }
-  case Mood::Searching:
-    ring = CRGB(110, 150, 255); // cold white-blue: "are you still there?"
+  case Mood::Searching: ring = SEARCH_WHITE; break;
+  case Mood::Friend: {
+    // Friend mode: breathing green, the turret is harmless for a while.
+    uint8_t level = logic::BreathLevel(now, 3000);
+    ring = CRGB(0, 30 + (uint16_t)level * 200 / 255, 10);
     break;
   }
-  fill_solid(centerLeds, 9, ring);
+  }
+  fill_solid(centerLeds, RING_LEDS, ring);
   Show();
 }
 
 void Light::DrawRainbow(uint8_t stripMask) {
   // One turn of the colour wheel every ~2 s (hue + 1 every 8 ms).
   uint8_t hue = millis() / 8;
-  fill_solid(centerLeds, 9, CRGB::Black);
-  fill_solid(leftLeds, 2, CRGB::Black);
-  fill_solid(rightLeds, 2, CRGB::Black);
+  fill_solid(centerLeds, RING_LEDS, CRGB::Black);
+  fill_solid(leftLeds, GUN_LEDS, CRGB::Black);
+  fill_solid(rightLeds, GUN_LEDS, CRGB::Black);
   if (stripMask & 1) {
-    fill_rainbow(centerLeds, 9, hue, 256 / 9);
+    fill_rainbow(centerLeds, RING_LEDS, hue, 256 / RING_LEDS);
   }
   if (stripMask & 2) {
-    fill_solid(leftLeds, 2, CHSV(hue, 255, 255));
+    fill_solid(leftLeds, GUN_LEDS, CHSV(hue, 255, 255));
   }
   if (stripMask & 4) {
-    fill_solid(rightLeds, 2, CHSV(hue, 255, 255));
+    fill_solid(rightLeds, GUN_LEDS, CHSV(hue, 255, 255));
   }
   Show();
 }
 
+// LedRingSwap: the last LED of the upstream ring has its red and green
+// channels swapped (inherited correction; "led ring FF0000" shows whether
+// this ring needs it).
 void Light::Show() {
-  // The last LED of the ring has its red and green channels swapped.
-  std::swap(centerLeds[8].r, centerLeds[8].g);
+  CRGB &last = centerLeds[RING_LEDS - 1];
+  if (ringLastSwapped) {
+    std::swap(last.r, last.g);
+  }
   FastLED.show();
-  std::swap(centerLeds[8].r, centerLeds[8].g);
+  if (ringLastSwapped) {
+    std::swap(last.r, last.g);
+  }
 }

@@ -26,6 +26,7 @@ Design and reasons: [../docs/firmware-plan.md](../docs/firmware-plan.md). Hardwa
 14. [Calibration and bring-up](#14-calibration-and-bring-up)
 15. [Testing without the board](#15-testing-without-the-board)
 16. [Known limits](#16-known-limits)
+17. [PC client](#17-pc-client)
 
 ---
 
@@ -73,7 +74,7 @@ src/
   audio/Audio.*             I2S, gunshot sample with loop, test tone, voice lines, volume
   audio/Mp3FrameDecoder.*   MP3 to PCM one frame at a time (Helix C API), no Arduino
   audio/AudioLoop.*         plays a sample with a loop section
-  audio/GunShotAudio.h      gunshot sample (16-bit mono, 44.1 kHz, 16 420 samples)
+  audio/GunShotAudio.cpp    gunshot sample (16-bit mono, 44.1 kHz, 16 420 samples; declared in GunShotAudio.h)
   light/Light.*             NeoPixels: ring (9) and guns (2 + 2), power cap, test colours
   motion/ServoChannel.*     one servo output with deferred, staggered attachment
   motion/Gun.*              gun servo (positional)
@@ -122,7 +123,7 @@ If the native USB does not show up: hold **BOOT** (SW2), press **RESET** (SW3), 
 
 First flash of a new board: `esptool.py flash_id` must report **8 MB** (module N8). The boot banner also warns when the flash is not 8 MB or when PSRAM is found.
 
-Pinned versions (`platformio.ini`): platform `espressif32@7.1.3` (arduino-esp32 2.0.17), FastLED 3.9.20 (not 3.10.x: no RMT driver under ESP-IDF 4.4, LEDs all white), ESP32Servo 1.2.1, ESPAsyncWebServer 3.12.1, AsyncTCP 3.5.0, AceRoutine 1.5.1, Adafruit LSM6DS 4.7.4, U8g2 2.36.18, arduino-audio-tools and arduino-libhelix pinned to a commit. Keep the path of the project short on Windows: FastLED has very deep paths and GCC fails beyond 260 characters.
+Pinned versions (`platformio.ini`): platform `espressif32@7.1.3` (arduino-esp32 2.0.17), FastLED 3.9.20 (not 3.10.x: no RMT driver under ESP-IDF 4.4, LEDs all white), ESP32Servo 1.2.1, ESPAsyncWebServer 3.12.1, AsyncTCP 3.5.0, Adafruit LSM6DS 4.7.4, U8g2 2.36.18, arduino-audio-tools and arduino-libhelix pinned to a commit (AceRoutine was dropped on 16.11.2026: the states are plain phase machines). Keep the path of the project short on Windows: FastLED has very deep paths and GCC fails beyond 260 characters.
 
 Size today: about 46 % of the 3.2 MB application partition, 28 % of the RAM. The voice lines take 0.39 MB of the 1.5 MB LittleFS partition.
 
@@ -158,10 +159,12 @@ PWR_FLT low at any point stops the sequence and enters `Fault`.
 | State | Does | Leaves to |
 |---|---|---|
 | `Booting` | steps 11-13 | `Idle`, `Manual` (debug / reduced mode), `Fault` |
-| `Idle` | rests `CooldownMs` after entering, then waits for a target **inside the detection zone** of a radar that is still sending frames; refuses if the turret is not upright | `Activate` |
-| `Activate` | says an *activate* line, opens the wings, waits until both are open (Hall), extends the guns, 0.5 s, then waits for the end of the line (3.5 s at most from the start) | `Firing` |
-| `Firing` | gunshot sound with its loop for `FireMs` (3 s); with `AimZ`, rotation Z follows the target (smoothed, ±60°) | `Searching` |
-| `Searching` | says a *search* line; with `AimZ`, sweeps rotation Z ±30° every 4 s. A target back in the zone fires again; nothing for `SearchMs` (4 s) retires. Decisions in `logic/CycleLogic.h`, tested natively | `Firing`, `Disengage` |
+| `Idle` | rests `CooldownMs` after entering, then waits for a target **inside the detection zone** of a radar that is still sending frames; refuses if the turret is not upright, or once `MaxCycles10Min` cycles started in the last ten minutes (cycle limiter, 0 = no limit) | `Activate` |
+
+The decisions of `Booting`, `Idle`, `Activate`, `Disengage` and `Fault` are pure (`logic/StateLogic.h`: sequences with their time limits, no Arduino) and driven step by step by the native tests, the *bench* of the state machine; the states only read the hardware into an `Inputs` struct and act on the `Action` returned. `Firing` and `Searching` use `logic/CycleLogic.h` the same way.
+| `Activate` | says an *activate* line (*alarm* on a target coming faster than `FastCms`, and then no wait for the line), opens the wings, waits until both are open (Hall), extends the guns, 0.5 s, then waits for the end of the line (3.5 s at most from the start). A wing that does not reach its open threshold (stuck, or Hall thresholds not calibrated: `blocked` in the status) ends the cycle at once, guns kept in | `Firing`, `Disengage` |
+| `Firing` | gunshot sound with its loop for `FireMs` (3 s); with `AimZ`, rotation Z follows the target (smoothed, ±60°, ahead of it with `AimLeadMs`) and rotation X tilts down on a close one (`TiltNearDeg`) | `Searching` |
+| `Searching` | says a *search* line; with `AimZ`, sweeps rotation Z ±30° every 4 s, first towards the side where the target was last aimed at. A target back in the zone fires again; nothing for `SearchMs` (4 s) retires. Decisions in `logic/CycleLogic.h`, tested natively | `Firing`, `Disengage` |
 | `Disengage` | says a *retire* line, retracts the guns, 0.5 s, closes the wings, waits, 0.5 s | `Idle` |
 | `Manual` | nothing: the state machine is stopped. Used by debug mode, reduced mode and every hardware test; in debug mode a demo cycle also ends here | `Booting` with the `resume` command |
 | `Fault` | power fault: servos detached, sound stopped, amplifier in shutdown, LEDs off | `Booting` after PWR_FLT has been high for 2 s |
@@ -200,9 +203,10 @@ Six servos: rotate Z (IO7), rotate X (IO6), gun left (IO1), gun right (IO2), win
 - **Staggered attachment**: a command sent to a detached servo is stored; `Gantry` attaches waiting servos one per `ServoStagger` window, in the order above, directly on the stored command. This applies at boot and afterwards.
 - **Hold policy** (decision D6):
   - wings (continuous rotation) are released as soon as they stop: with no pulse they stop dead, which avoids the creep of a badly centred neutral;
-  - guns are released 0.5 s after their last command;
+  - guns are released 0.5 s after their last command (never in the middle of a dart shot);
   - rotations are held while a wing is open (aiming) and released after `ServoIdleMs` with the wings closed and still.
 - **Speed ramp on a weak supply**: in debug mode without `power full` (a computer USB port), the positional servos (rotations and guns, never the continuous wings) follow their command at `ServoRamp` µs per second instead of jumping (1000 by default, about 95°/s). A SG90 jumping 45° or more stalls on a computer port: it clicks without turning, while the ESP32 keeps running on its buck-boost 3.3 V (seen on 23.10.2026). After a release, the ramp starts again from the last pulse sent. `ServoRamp` = 0 turns the ramp off; with `power full` or in normal mode, the servos jump as before. Each release is logged (`Servo rotate Z released`).
+- **Dart cannon** (`GunType` darts, the canonlolo3 cannon): each gun holds a top and a bottom dart, each on a spring held by a latch. A cam on the gun servo releases them: `GunTopDeg` (−19°), `GunBottomDeg` (+13°) or `GunBothDeg` (+21°) from `GunNeutral`, for the left wing, the right wing turning the other way; never beyond ±24°. The cam stays there `GunFireMs` (150 ms) once the pulse is sent, then goes back to the neutral and the springs close the latches again. `guns extend` only sets the neutral in this mode. Darts are loaded by hand; `fire` / `reload` keep count of them.
 - **Wings**: speed ±475 µs around `1500 + WingTrim`. A movement ends when the Hall sensor passes the threshold, or after a 2 s timeout (counted once the servo is attached).
 - **Hall sensors** (IO8 left, IO9 right, 3.3 V, 12-bit ADC): thresholds `HallOpenL/R`, `HallCloseL/R`. If the open threshold is below the closed one, the comparisons are reversed (magnet mounted the other way). A sensor stuck at a rail (≤ 15 or ≥ 4080 for 1 s) or not changing during a whole movement sets red LED code 5.
 
@@ -234,7 +238,7 @@ MAX98357A on I2S (BCLK IO11, LRCLK IO12, DIN IO10), 44.1 kHz, 16-bit, mono (the 
 
 ### Lights (`light/*`)
 
-WS2812 through the SN74AHCT125 level shifter: ring on IO14 (9 LEDs, GRB; the last one has red and green swapped), left gun IO15 and right gun IO16 (2 LEDs each, RGB). The ring shows red, the guns a flickering fire colour; `LedEffect` = 1 is a turning rainbow, `LedEffect` = 2 a *living eye* that follows the state machine (breathing red at rest, steady red on acquisition, blinking during a burst, cold white while searching). `LedBright`, `LedMaxmA`, test colours from the console or page.
+WS2812 through the SN74AHCT125 level shifter: ring on IO14 (9 LEDs, GRB; the upstream ring had its last LED with red and green swapped, which `LedRingSwap` undoes: run `led ring FF0000` and set it to false if LED 9 shows green), left gun IO15 and right gun IO16 (2 LEDs each, RGB). The ring shows red, the guns a flickering fire colour; `LedEffect` = 1 is a turning rainbow, `LedEffect` = 2 a *living eye* that follows the state machine (breathing red at rest, steady red on acquisition, blinking during a burst, cold white while searching). `LedBright`, `LedMaxmA`, test colours from the console or page.
 
 ### Settings (`settings/*`)
 
@@ -369,13 +373,23 @@ All settings are listed, with their limits, in the *Settings* tab of the web pag
 | `ServoStagger` | Power | 250 | 50..1000 | ms between two servo attachments |
 | `ServoIdleMs` | Power | 5000 | 0..60000 | rotations released after this idle time (0 = never) |
 | `ServoRamp` | Power | 1000 | 0..20000 | speed of the positional servos on a weak supply (debug mode without `power full`), µs per second; 0 = no ramp |
+| `ServoWarnHours` | Power | 0 | 0..10000 | servo wear: the page and the PC client warn once a servo has been attached longer than this (hours; 0 = never). Counters in `stats` and `/api/status` (`stats.servoMoves`, `servoSeconds`), kept in NVS |
 | `LedBright` | Lights | 255 | 0..255 | LED brightness |
 | `LedEffect` | Lights | 0 | 0..1 | outside a test: 0 red eye (ring red, guns glowing), 1 turning rainbow (ring, guns following LED 1) |
 | `FireMs` | Detection | 3000 | 500..20000 | length of one burst of fire (state `Firing`) |
 | `SearchMs` | Detection | 4000 | 0..30000 | after a burst, how long the turret looks for the target before retiring (state `Searching`); a target back in the zone fires again |
-| `AimZ` | Detection | false | | rotation Z follows the target while firing (±60°) and sweeps ±30° while searching. Off until the direction of the rotation has been checked on the turret (`aim` command, `AngleOffsetZ`, gear ratio) |
+| `AimZ` | Detection | false | | rotation Z follows the target while firing (±60°) and sweeps ±30° while searching. Off until the direction of the rotation has been checked on the turret (`aim test`, `AngleOffsetZ`) |
+| `AimZInvert` | Detection | false | | the rotation Z servo turns the other way than the radar x axis; set by `aim test` (the turret turns 20° and reads the target angle again; the radar must be on the turning head) |
+| `MaxCycles10Min` | Detection | 0 | 0..100 | cycle limiter: once this many cycles started in the last ten minutes the turret rests in `Idle` (0 = no limit) |
 | `MaxSpeedCms` | Detection | 0 | 0..2000 | a target whose radial speed (cm/s, either way) is above this is not a target (reflection, fan, curtain); 0 = no limit. A walking person reads under 200 |
+| `AimLeadMs` | Detection | 0 | 0..1000 | aim ahead of a moving target: its sideways move over the last radar frame (100 ms) extrapolated this far (0 = off) |
+| `FastCms` | Detection | 100 | 0..2000 | a target coming this fast (radial speed, either way) gets the *alarm* line instead of *activate* and the burst starts without waiting for the line (0 = off) |
+| `TiltNearDeg` | Detection | 0 | 0..45 | rotation X "aims low" on a close target: this many degrees on a target at the radar, 0 at `TiltNearMm` and beyond, linear in between (0 = off) |
+| `TiltNearMm` | Detection | 1500 | 300..6000 | distance beyond which rotation X stays centred |
+| `FriendMin` | Detection | 10 | 1..240 | how long the friend mode lasts (`friend` command, v2 remote button short press) |
+| `FriendVoice` | Detection | 3 | 0..7 | the greeting line of the friend mode (activate, collision, shutdown, pickup, retire, search, tipped, alarm) |
 | `LedEffect` = 2 | Lights | | | *Living eye*: ring breathing red at rest, steady red when a target is acquired, blinking red during a burst, cold white while searching; the guns glow as usual (see Lights) |
+| `LedRingSwap` | Lights | true | true / false | swap red and green on the 9th LED of the ring (the upstream ring needed it); `led ring FF0000` shows whether yours does |
 | `LedMaxmA` | Power | 500 | 100..1500 | LED current limit (mA) |
 | `GreenLedMode` | Status LEDs | 0 | 0..3 | green LED after boot: 0 breathing, 1 heartbeat, 2 steady, 3 off |
 | `GreenLedPeriod` | Status LEDs | 4000 | 1000..10000 | one breath, or one heartbeat (ms) |
@@ -393,13 +407,21 @@ All settings are listed, with their limits, in the *Settings* tab of the web pag
 | `SleepWifi` | Sleep | 0 | 0..2 | WiFi while asleep: 0 unchanged, 1 home network only (access point off), 2 off |
 | `PatrolPeriodS` | Sleep | 0 | 0..3600 | deep sleep: wake up every this many seconds to look with the radar (0 = never) |
 | `PatrolOnS` | Sleep | 3 | 1..60 | deep sleep: how long a patrol looks |
+| `PatrolNightS` | Sleep | 0 | 0..3600 | deep sleep: patrol period during the night window (`NightStart`..`NightEnd`), 0 = the same as `PatrolPeriodS` |
 | `WakeImu` | Sleep | true | true / false | deep sleep: wake up when the turret is moved |
 | `WakeImuLevel` | Sleep | 1 | 0..2 | movement needed: 0 firm knock (375 mg), 1 nudge (156 mg), 2 light touch (62 mg) |
 | `HallPower` | Sleep | 1 | 0..1 | v2: Hall sensors always powered (0) or only while a wing moves (1); always on in debug mode |
+| `GunType` | Guns | 0 | 0..1 | 0 barrels (upstream: the gun servo slides the barrels out), 1 darts (canonlolo3 cannon: a cam on the gun servo releases the top or bottom dart; `guns extend` then only sets the cam to its neutral) |
+| `GunNeutral` | Guns | 90 | 30..150 | darts: gun servo angle where the cam touches no latch (left wing; the right wing mirrors it) |
+| `GunTopDeg` | Guns | -19 | -24..24 | darts: cam angle from the neutral that fires the top dart (left wing, the right one turns the other way) |
+| `GunBottomDeg` | Guns | 13 | -24..24 | darts: cam angle that fires the bottom dart |
+| `GunBothDeg` | Guns | 21 | -24..24 | darts: cam angle that fires both darts (the bottom one near +10, the top one near +18.5) |
+| `GunFireMs` | Guns | 150 | 50..1000 | darts: time at the fire angle, counted once the pulse is there, before going back to the neutral |
 | `OledFlip` | Display | false | true / false | picture turned by 180° |
 | `OledContrast` | Display | 255 | 0..255 | screen contrast |
 | `OledSleepS` | Display | 300 | 0..3600 | screen off after this many seconds without activity (0 = never) |
 | `LabMarkers` | Lab | false | true / false | green LED toggles at each boot step / servo attachment instead of its status pattern (lab aid) |
+| `LogTimestamps` | Lab | false | true / false | every log line starts with the uptime `[  123.456] ` (eats 11 of the 21 columns of the OLED log page) |
 | `ApSsid` | WiFi | Portal Turret | 1..32 chars | name of the turret's network |
 | `ApPassword` | WiFi | stillalive | 8..63 chars | turret network password (WPA2 needs at least 8 characters) |
 | `WebUser` | WiFi | Admin | 1..32 chars, no `:` | web page user name |
@@ -408,7 +430,7 @@ All settings are listed, with their limits, in the *Settings* tab of the web pag
 | `StaPassword` | WiFi | (empty) | empty or 8..63 | home network password |
 | `Timezone` | WiFi | `CET-1CEST,M3.5.0,M10.5.0/3` | POSIX TZ | time zone (Paris, with daylight saving time) |
 
-Passwords are never sent back by the API nor printed by `get`.
+Passwords are never sent back by the API nor printed by `get`. NVS only stores the settings that differ from their default: a value set back to its default frees its key, `reset-settings` erases the whole namespace at once, and a default changed in a later firmware applies to every turret that never changed that setting.
 
 ## 9. WiFi, first setup, time
 
@@ -429,7 +451,7 @@ The header shows the Aperture logo (inline SVG, follows the light / dark theme),
 | Method and path | Role |
 |---|---|
 | `GET /` | the page |
-| `GET /api/status` | JSON: version, uptime, state, reset reason, counters, PWR_FLT, modes, active faults, radar, IMU, Hall, wings, servo pulses (`null` = released), amplifier, WiFi (access point, home network), time, free heap |
+| `GET /api/status` | JSON: version, uptime, state, reset reason, counters, PWR_FLT, modes, active faults, radar (with `list`: the targets), IMU, Hall, wings (`blocked`: a wing did not reach its open threshold), servo pulses (`null` = released), amplifier, WiFi (access point, home network, `defaultWebPassword`, `friendLeftS`), time, `script` (scenario running, line), `update` (result of the last `update check`), `stats` (`cycles10Min` for the limiter, servo wear), free heap |
 | `GET /api/settings` | the setting table (key, label, group, type, value, default, min, max, `options` for a choice, `reboot`, `secret`) |
 | `GET /api/meta` | the lists the page needs, in the screen language (`Language`): fault names by number, IMU axes, voice names, servo aliases and names, command categories (for `help <category>`), the page texts (`text`, from `web/PageText.h`: the page is in English or French like the OLED), board, version. The page keeps no copy of these lists |
 | `POST /api/settings` | form fields `key=value`; each becomes a `set` command (answer in the log) |
@@ -439,13 +461,24 @@ The header shows the Aperture logo (inline SVG, follows the light / dark theme),
 | `GET /api/screen` | the debug screen: `{"present":bool,"menu":bool,"on":bool,"graphic":n,"highlight":n,"lines":[6 strings]}` (`graphic` ≠ 0: the OLED shows a drawing, the lines are its text version) |
 | `GET /api/selftest` | self-test summary and one line per check |
 | `GET /api/log` | last 4 kB of the log |
+| `GET /api/scripts` | `["demo", ...]`: the scenarios of `/scripts` on LittleFS (`script run <name>`) |
+| `GET /api/scripts/file?name=` | the text of one scenario (the PC client's editor) |
+| `POST /api/scripts/upload?name=` | multipart field `file`: the scenario text saved as `/scripts/<name>.txt` (credentials and origin checked in the upload handler) |
+| `POST /api/scripts/delete` | field `name`: removes that scenario |
+| `GET /api/profiles` | `["salon", ...]`: the settings profiles of `/profiles` (`profile` command) |
+| `GET /api/history` | the firing cycle history as CSV (`time,uptime_s,x_mm,y_mm,distance_mm,angle_deg`), 404 before the first cycle |
+| `GET /api/faults` | the faults that appeared, as CSV (`time,uptime_s,fault,name`), 404 before the first one |
+| `GET /api/voices` | the voice folders and their MP3 files (`{"folders":[{"voice","folder","files":[{"name","size"}]}],"used","total"}`) |
+| `GET /api/voices/file?path=/01_activate/x.mp3` | one voice file (to listen to it) |
+| `POST /api/voices/upload?folder=01_activate` | multipart field `file`: an MP3 added to that folder (credentials and origin checked in the upload handler, like `/update`); then `voice rescan` |
+| `POST /api/voices/delete` | field `path`: removes that MP3 |
 | `GET /api/crashlog` | log tail of the previous run |
 | `GET /api/coredump` | the core dump (`coredump.elf`), 404 if none |
 | `POST /api/coredump/erase` | erase the core dump |
 | `POST /api/reboot` | reboot with the shutdown sequence |
 | `POST /update` | firmware upload (section 12) |
 
-Every route needs the credentials, except the captive portal checks (`/generate_204`, `/hotspot-detect.html`…), which only redirect to the page. Commands are queued and executed by `loop()`: `POST` answers `202 {"queued":n}` and the result appears in the log.
+Every route needs the credentials, except the captive portal checks (`/generate_204`, `/hotspot-detect.html`…), which only redirect to the page. A `POST` whose `Origin` header is not the turret's own address is refused (403): another page opened on the phone cannot drive the turret with the browser's remembered credentials; `curl` sends no `Origin` and passes. Commands are queued and executed by `loop()`: `POST` answers `202 {"queued":n}` and the result appears in the log.
 
 ## 11. Serial console
 
@@ -454,7 +487,10 @@ USB, 115200 baud. Type `help`.
 | Command | Does |
 |---|---|
 | `help [category]` | the commands by category (Status, Settings, Mechanics, Lights, Audio, Network, Debug, System, Lab), with their usage; one category at a time fits the log tail of the web page. Generated from the command table `control/CommandTable.h` (pure data, tested natively); `scripts/check_commands.py` checks this section against it in the CI |
-| `aim` | what `AimZ` would do, without moving anything: each radar target with its x / y, speed, angle from the radar axis, which side, the rotation Z servo angle it maps to, and whether it is in the zone. Walk to one side of the radar and check the sign before `set AimZ true` |
+| `aim [test]` | what `AimZ` would do, without moving anything: each radar target with its x / y, speed, angle from the radar axis, which side, the rotation Z servo angle it maps to, and whether it is in the zone. `aim test` (test mode, a target in front): measures the target angle, turns rotation Z by +20° and measures again; the angle must go down, otherwise `AimZInvert` is flipped and saved; a change under 8° decides nothing (target moved, or the radar is not on the turning head) |
+| `radar [sim <x> <y> [cm/s] \| sim off \| raw [on\|off]]` | radar report (bytes, frames, targets); `sim`: one simulated target at x / y mm delivered as a frame every 100 ms, the real bytes still counted but ignored, so the whole firing cycle runs without a radar; `raw`: the received bytes in hexadecimal for 5 s (fault 4: a wrong baud rate shows garbage, a dead line nothing) |
+| `history` | the last firing cycles of this session (age, distance, angle); the whole CSV: `GET /api/history` |
+| `faults` | the active faults and the last ones recorded in `/faults.csv` (every fault that appeared, with the time and the uptime; `GET /api/faults`; cleared by the factory reset) |
 | `status` | the status JSON (`radar.bytes` / `frames` / `badFrames` tell a silent radar from a wrong baud rate) |
 | `scan` | I2C scan |
 | `imu` | gravity, dominant axis, upright, gyro, temperature |
@@ -467,10 +503,11 @@ USB, 115200 baud. Type `help`.
 | `servo <0-5\|rotz\|rotx\|gunl\|gunr\|wingl\|wingr> <angle 0-180 \| µs 500-2400 \| off>` | drive one servo |
 | `wings open\|close`, `guns extend\|retract` | move the mechanics (both sides; refused while limited to one servo) |
 | `wing left\|right open\|close`, `gun left\|right extend\|retract` | one side only |
+| `fire [top\|bottom\|both [left\|right\|both] [force]]`, `reload [left\|right]` | dart cannon (`GunType` darts): the cam goes to `GunTopDeg` / `GunBottomDeg` / `GunBothDeg`, holds `GunFireMs`, then back to `GunNeutral`; refused while the wing is not open unless `force` (cannon on the bench), and on both wings while limited to one servo. No sensor: the four darts are counted in NVS, a fired one is gone until `reload` (both wings or one). `fire` alone lists them; `/api/status` gives them in `darts` |
 | `servos off` | release every servo |
 | `shot` | gunshot sound for 1 s |
 | `power [full\|limited]` | debug mode: all servos allowed (3 A supply) / one at a time (default) |
-| `cal hall left\|right open\|closed`, `cal hall save`, `cal imu` | calibration without the web page |
+| `cal hall left\|right open\|closed`, `cal hall save`, `cal hall auto left\|right`, `cal imu` | calibration without the web page. `auto` (test mode): the wing runs towards open until its Hall value stops changing (the mechanical end, 3 s at most), then towards closed the same way, and the thresholds are computed and saved as with `save` |
 | `key a\|al\|b\|bl\|cw\|ccw\|push\|hold`, `screen` | debug menu: press A, A long, B, B long, or turn / push the rotary encoder (works without one) / print the screen |
 | `volume [0-100\|+n\|-n]` | volume at once, saved 2 s after the last change |
 | `inputs` | raw levels of PROG, SW1, buttons A and B (v0.1; bring-up step C) |
@@ -478,14 +515,18 @@ USB, 115200 baud. Type `help`.
 | `rails` | v2: rails as read back from the expander (servos, LEDs, radar, Hall) and its port 0 registers |
 | `rail <servo\|led\|radar\|hall> on\|off` | v2: switches one rail; what it feeds is stopped first (servos released, LEDs disabled, radar UART ended) and started again after |
 | `factory-reset` | everything back to factory state (settings, statistics, counters, core dump), then a restart; same as SW1 closed + PROG held 5 s |
-| `selftest [quick\|report\|stop]` | self-test: full, passive checks only, last report, stop |
-| `stats` | boots, cycles (total and since boot), targets seen, last cycle |
+| `selftest [quick\|report\|stop]` | self-test: full, passive checks only, last report, stop. On the v2 the first active step is the *energy profile*: every rail off, then LEDs, Hall, radar and servos on one by one, 400 ms apart, PWR_FLT watched (the rail that trips the eFuse is named). Each servo is then tested one by one the same way: the report names the step that tripped the eFuse (`FAIL  servo gun left (eFuse tripped)`) and a wing that ended on its timeout |
+| `stats` | boots, cycles (total and since boot), targets seen, last cycle, servo wear (moves and hours attached per servo) |
 | `sleep [radar\|deep\|off]` | sleep state (JSON), or radar sleep / deep sleep now / wake up |
 | `trim left\|right <µs>` | runs a wing at its stop point with this trim for 2 s (not saved) |
 | `led ring\|left\|right\|all <RRGGBB\|rainbow\|off>`, `led rainbow` | test colours; `rainbow`: a rainbow turning around the ring (one turn every ~2 s), the guns following LED 1 |
 | `tone <Hz> [ms]`, `gain 9\|12\|15`, `mute [on\|off]` | audio tests (gain not saved) |
-| `voice [activate\|collision\|shutdown\|pickup\|retire\|search\|tipped\|alarm\|stop]` | a random line of that folder; without a name, the folders and their file counts |
-| `wifi [on\|off\|scan\|join\|forget]`, `time` | WiFi state and control (`forget` drops the home network), local time |
+| `voice [activate\|collision\|shutdown\|pickup\|retire\|search\|tipped\|alarm\|stop\|rescan]` | a random line of that folder; without a name, the folders and their file counts; `rescan` counts the files again (after an upload or a deletion through `/api/voices`) |
+| `wifi [on\|off\|scan\|join\|forget]`, `time` | WiFi state and control (`forget` drops the home network), local time. `join` is refused while `WebPassword` is still `1234`: on the home network anyone could reach the page and flash a firmware (the page and the PC client show a warning too) |
+| `update [check\|now]` | firmware from GitHub (section 12): `check` reads the manifest of the latest release and compares its version with this firmware; `now` installs the binary of this board found by the last check, then reboots |
+| `friend [minutes\|off]` | friend mode for `FriendMin` minutes (or the given number): a target in the zone gets the `FriendVoice` line instead of a cycle, the ring breathes green; the v2 remote button toggles it with a short press |
+| `profile [save <name>\|load <name>\|delete <name>]` | settings profiles on LittleFS (`/profiles/<name>.txt`, every setting but the passwords): without argument the list; `load` applies and saves every value like `set` |
+| `script [run <name>\|stop]` | scenarios: without argument the files of `/scripts` on LittleFS; `run` executes `/scripts/<name>.txt` line by line from `loop()` (one console command per line, `wait <ms>` pauses, `#` comments; 500 lines at most); `stop`, a power fault or `resume` ends it. `data/scripts/demo.txt` is an example (`pio run -t uploadfs`) |
 | `demo` | one activation cycle (from `Idle`) |
 | `resume` | leaves the tests: homing, then `Idle` |
 | `reboot` | restart with the shutdown sequence |
@@ -522,6 +563,8 @@ If `portal-turret.local` does not resolve on the computer, use the IP address sh
 
 The credentials are checked on the first block of the upload. The turret then stops (servos detached, amplifier off, I2S stopped, LEDs off) **before** accepting the data, and reboots afterwards whether the update succeeded or not.
 
+**Update from GitHub.** `.github/workflows/release.yml` builds both boards on every tag `v*` and publishes a release with `turret2.bin`, `turret2_v2.bin` and `manifest.json` (`{"version":"v1.2","turret2":"<url>","turret2_v2":"<url>"}`). On the turret, `update check` (console, page *Maintenance*, PC client) fetches the manifest of the latest release (`UPDATE_MANIFEST_URL` in `platformio.ini`) through the home network and compares its version with `FIRMWARE_VERSION` (`git describe`, so a build at the tag matches); `update now` shuts the turret down (plan §3.3), downloads the binary of its board with `HTTPUpdate` and reboots, whether the install succeeded or not. TLS runs without certificate check (the turret cannot keep a root bundle up to date for years; the binary comes from this project's own releases). To publish: `git tag v1.0 && git push origin v1.0`.
+
 ## 13. Hardware safety rules
 
 These rules protect the board; the code follows them and any change must too (details: plan §2). They are written for the **v0.1**; on the **v2** (docs/carte-v2-etat.md §4) the gain pins are **IO40 / IO41**, the amplifier SD pin is **IO42**, IO21 is PWR_FLT and IO47 the red LED, and the v2 build must never run on a v0.1 (board check, section 3).
@@ -557,16 +600,37 @@ Extra console commands of the simulator: `sim fault on|off`, `sim radar on|off`,
 
 The **debug menu can be tried in the browser**: Tests → *Debug screen*, buttons A, A long, B, B long. The simulator walks through the real tree of `src/ui/MenuTree.h`; the information pages show fake values.
 
-**Native tests**: `pio test -e native` compiles `test/test_logic` on the computer with the pure logic of `src/logic/` (radar decoding, compared with the upstream formula on all 65 536 values; radar frame parser: nominal frame, footer bytes inside the data, resync after an acknowledgement, a truncated frame and a stray byte; detection zone; firing cycle: aim angle, burst end across the millis() wrap-around, search decision, search sweep; Hall thresholds in both polarities; button debounce, short and long press; LED fault code; amplifier gain; voice upsampling, file choice, ID3 tag size, "tipped over" watch; sleep; debug menu; the command table of `control/CommandTable.h` and the page texts of `web/PageText.h`: unique keys, usage starting with the name, contiguous categories). It needs a host `gcc` / `g++`: present on Linux and in the CI; on Windows install MinGW-w64 first (for example `winget install BrechtSanders.WinLibs.POSIX.UCRT`).
+**Native tests**: `pio test -e native` compiles `test/test_logic` on the computer with the pure logic of `src/logic/` (radar decoding, compared with the upstream formula on all 65 536 values; radar frame parser: nominal frame, footer bytes inside the data, resync after an acknowledgement, a truncated frame and a stray byte; detection zone; firing cycle: aim angle, burst end across the millis() wrap-around, search decision, search sweep; Hall thresholds in both polarities; button debounce, short and long press; LED fault code; amplifier gain; voice upsampling, file choice, ID3 tag size, "tipped over" watch; sleep; debug menu; the command table of `control/CommandTable.h` and the page texts of `web/PageText.h`: unique keys, usage starting with the name, contiguous categories; the JSON writer of `logic/Json.h` (commas, escaping), the gunshot loop of `audio/AudioLoop`, and the state bench of `logic/StateLogic.h`: boot with a servo that never attaches, idle rest / limiter / wrap-around, deployment with a blocked wing or an endless voice line, retraction with a wing that never stops, power fault recovery with a dip). It needs a host `gcc` / `g++`: present on Linux and in the CI; on Windows install MinGW-w64 first (for example `winget install BrechtSanders.WinLibs.POSIX.UCRT`).
 
-`tools/check_web.py` runs the simulator and checks the API the page relies on (credentials, settings listed and clamped, passwords never sent, NVS key length, status fields, captive portal, WiFi scan, `/api/meta` voices against the firmware and no copy of the lists in the page, an MP3 in every voice folder of `data/`, every debug menu command in the command table) and the JavaScript syntax with Node.js, on the source and on the compacted page that `scripts/embed_page.py` embeds. The CI runs it too.
+`scripts/check_settings.py` checks section 8 of this README against the setting table (every key, its group and its default), and the CI runs `pio check` (cppcheck, high severity only) on `turret2`. `tools/check_web.py` runs the simulator and checks the API the page relies on (credentials, a cross-site `POST` refused, settings listed and clamped, passwords never sent, NVS key length, status fields, captive portal, WiFi scan, `/api/meta` voices against the firmware and no copy of the lists in the page, every text key of the page served by `/api/meta` and the other way round, an MP3 in every voice folder of `data/`, every debug menu command in the command table) and the JavaScript syntax with Node.js, on the source and on the compacted page that `scripts/embed_page.py` embeds. The CI runs it too.
 
 ## 16. Known limits
 
 - Nothing has run on a board: every timing, threshold and default is a starting point.
 - Aiming (`AimZ`) is off by default: the direction of rotation Z against the radar axis has not been checked on a turret (section 5).
-- The web page is in English only; `/api/meta` already gives the fault names in the screen language, the rest of the text does not follow `Language`.
 - The voice lines have not been heard on a board yet: decoding is checked on the computer, the I2S timing and the loudness are not.
 - The web page uses HTTP Basic over plain HTTP: fine on a home network, not on an open one.
 - On iOS the captive portal window may not handle the password prompt: open Safari on `192.168.4.1` instead.
-- The reboot-loop counter also counts three presses of RESET within a minute.
+- The reboot-loop counter also counts three presses of RESET within a minute (the EN pin reports a power-on reset and the RTC memory is lost, so the two cannot be told apart); the counter clears itself after one minute of uptime.
+- `Power::On()` (v2 rails) waits up to 25 ms with `delay()`; it is called from `loop()` only when a rail comes back (wake-up, Hall sensors): to measure on a v2 board.
+- `aim test` assumes the radar turns with the head (as on the V4, where the eye and the radar sit on the rotating body); `cal hall auto` runs a wing against its mechanical end for up to 3 s per direction.
+- `update now` blocks `loop()` during the download (the loop watchdog is disabled for it) and trusts the server without a certificate.
+- `AimLeadMs` extrapolates the sideways move between two radar frames, which are noisy: keep it small (100 to 300 ms) and smoothed by `AimZ`. The radar gives no height: `TiltNearDeg` is a guess from the distance only.
+
+## 17. PC client
+
+Full guide (French): [../docs/client-pc.md](../docs/client-pc.md). The desktop application connects either through the network or through the **COM port** (USB cable): the console answers `api get <id> <route>` and `api cmd <id> <command>` with frames `\x1e@API <id> <status> <length>\n<body>\n` written in one locked block (control/ActionsApi.cpp), and everything else it prints is the live log. Uploads, voice files and the core dump stay on the network. Two tools in `tools/` talk to the turret's API from a computer, on the turret network or the home network (same login as the page, `Admin` / `1234`).
+
+**`tools/turret.py`** (Python 3, standard library only): a command line client.
+
+```
+python tools/turret.py --host 192.168.4.1 status            # the status JSON, or one field: status radar.alive
+python tools/turret.py cmd "wings open"                       # any console command, answer from the log
+python tools/turret.py get [Key] | set Key value             # settings
+python tools/turret.py export settings.json | import settings.json   # backup / restore (passwords excluded)
+python tools/turret.py log [--follow] | screen | history history.csv | upload firmware.bin
+```
+
+`--host`, `--user` and `--password` default to `192.168.4.1`, `Admin`, `1234` (or the environment variables `TURRET_HOST`, `TURRET_USER`, `TURRET_PASSWORD`).
+
+**`tools/turret_app/`** (PySide6 + pyqtgraph + pyserial, `pip install -r tools/turret_app/requirements.txt`; `--host COM3` for the USB cable, then `python -m tools.turret_app` or `python tools/turret_app/app.py`): a desktop application with everything the web page does, plus live graphs: status, faults and sleep; Hall values, free heap and radar targets over time; a top view of the radar with the detection zone and the targets; the IMU gravity; the settings by group (save, defaults); calibration (Hall capture and automatic, IMU, trims); every test button, the radar simulation, the scenarios and a command line with the help; the debug screen with its keys; the log with auto refresh; maintenance (firmware upload, update from GitHub, crash report, core dump, history CSV, reboot, factory reset). A **Voices** tab lists the MP3 files of the turret (listen, delete, upload); the Tests tab has a scenario editor (load, edit, save to the turret, delete); the Settings tab loads and saves settings profiles; the Graphs tab has a presence clock (cycles per hour of the day, from the history), a session recorder (the status at 1 Hz into a CSV) and the replay of such a file; the Screen tab saves the debug screen as a PNG. A **Fire** tab drives the dart cannon (`GunType` darts): the open turret seen from the front (Fusion render) with its four darts in colour while loaded, fire buttons (top, bottom or both darts × right, both or left wing; a click on a tube fires that dart), reload, wings, and a radar view framed on the detection zone. Light and dark themes follow the system. Both tools work against `tools/mock_server.py` (`--host 127.0.0.1:8080`). `tools/turret_app/turret_app.spec` builds a `TurretApp` folder with PyInstaller (no Python needed on the PC); the release workflow attaches `TurretApp-windows.zip` to every release.

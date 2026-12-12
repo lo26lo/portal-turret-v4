@@ -279,6 +279,14 @@ void Display::DrawLogo(const logic::MenuScreen &screen) {
   u8g2->setBitmapMode(1); // transparent: only the lit pixels are drawn
   u8g2->drawXBM((128 - ui::APERTURE_LOGO_SIZE) / 2, 0, ui::APERTURE_LOGO_SIZE, ui::APERTURE_LOGO_SIZE,
                 ui::APERTURE_LOGO);
+  // A target in front: a pupil in the middle of the logo follows it
+  // (value[0] = horizontal offset in pixels). XOR, so it shows on lit and
+  // dark pixels alike.
+  if (screen.value[1]) {
+    u8g2->setDrawColor(2);
+    u8g2->drawDisc(64 + screen.value[0], ui::APERTURE_LOGO_SIZE / 2, 3);
+    u8g2->setDrawColor(1);
+  }
   // Subtitles, centred.
   for (uint8_t i = 4; i < logic::SCREEN_LINES; i++) {
     int width = u8g2->getUTF8Width(screen.line[i]);

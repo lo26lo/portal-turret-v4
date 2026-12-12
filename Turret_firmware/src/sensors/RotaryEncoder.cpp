@@ -1,5 +1,6 @@
 #include "RotaryEncoder.h"
 
+#include "board/I2cBus.h"
 #include "board/Log.h"
 #include <Wire.h>
 
@@ -49,11 +50,6 @@ bool IsSeesawChip(uint8_t id) {
   // SAMD09, ATtiny806/807/816/817/1616/1617
   return id == 0x55 || (id >= 0x84 && id <= 0x89);
 }
-
-bool Probe(uint8_t address) {
-  Wire.beginTransmission(address);
-  return Wire.endTransmission() == 0;
-}
 } // namespace
 
 const char *RotaryEncoder::ModelName() const {
@@ -94,7 +90,7 @@ bool RotaryEncoder::SeesawRead(uint8_t module, uint8_t reg, uint8_t *data, uint8
 }
 
 bool RotaryEncoder::BeginSeesaw(uint8_t addressIn, uint16_t product, uint8_t buttonPin) {
-  if (!Probe(addressIn)) {
+  if (!I2cBus::Probe(addressIn)) {
     return false; // nothing there: no message, the I2C scan already shows it
   }
   address = addressIn;
@@ -144,7 +140,7 @@ bool RotaryEncoder::UpdateSeesaw(ulong now) {
 // ------------------------------------------------------------------ Soldered
 
 bool RotaryEncoder::BeginSoldered() {
-  if (!Probe(ADDRESS_SOLDERED)) {
+  if (!I2cBus::Probe(ADDRESS_SOLDERED)) {
     return false;
   }
   // No identification register: a device at 0x30 that returns 5 bytes is taken for it.

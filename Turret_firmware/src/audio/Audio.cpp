@@ -26,9 +26,8 @@ size_t ReadFile(void *context, uint8_t *buffer, size_t size) {
 }
 } // namespace
 
-Audio::Audio()
-    : // sizeof on the array itself (not a pointer): 16-bit samples, 2 bytes each
-      ShootAudio(samples, sizeof(samples) / 2, 1537, 10102) {}
+// Loop points of the gunshot (samples 1537 to 10102 repeat while firing).
+Audio::Audio() : ShootAudio(GUNSHOT_SAMPLES, (int)GUNSHOT_SAMPLE_COUNT, 1537, 10102) {}
 
 void Audio::Initialize(Settings &settingsIn, bool reducedModeIn) {
   settings = &settingsIn;
@@ -149,6 +148,10 @@ void Audio::Update(ulong deltaTime) {
 
 // ---------------------------------------------------------------- voice lines
 
+const char *Audio::VoiceFolder(Voice voice) {
+  return (int)voice < (int)Voice::Count ? VOICE_FOLDERS[(int)voice] : "";
+}
+
 const char *Audio::VoiceName(Voice voice) {
   return (int)voice < (int)Voice::Count ? VOICE_NAMES[(int)voice] : "?";
 }
@@ -232,10 +235,11 @@ bool Audio::PlayVoice(Voice voice) {
 void Audio::StopVoice() {
   if (voicePlaying && i2sRunning && voiceBlockSent > 0) {
     // Rest of a block the driver took in part (it takes whole DMA buffers, so
-    // this is only a safety net): it stays aligned on its buffers.
+    // this is only a safety net): it stays aligned on its buffers. Bounded
+    // wait: the DMA drains a buffer every 11.6 ms, 100 ms covers the queue.
     size_t written = 0;
     i2s_write(I2S_PORT, (const uint8_t *)voiceBlock + voiceBlockSent, sizeof(voiceBlock) - voiceBlockSent, &written,
-              portMAX_DELAY);
+              pdMS_TO_TICKS(100));
   }
   voicePlaying = false;
   voiceDecoder.End();

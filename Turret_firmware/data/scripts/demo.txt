@@ -1,0 +1,10 @@
+# Demo scenario: script run demo (console or web page). One command per line,
+# "wait <ms>" pauses; "#" starts a comment. Files: /scripts/<name>.txt on LittleFS.
+led all 0000FF
+tone 880 300
+wait 500
+led all FF0000
+voice activate
+wait 2000
+led off
+demo

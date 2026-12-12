@@ -79,6 +79,12 @@ jobs:
       - name: README lists every console command
         run: python scripts/check_commands.py
 
+      - name: README lists every setting (group and default)
+        run: python scripts/check_settings.py
+
+      - name: Static analysis (cppcheck through pio check, high severity only)
+        run: pio check -e turret2 --skip-packages --fail-on-defect high
+
       - name: Code style (clang-format, .clang-format at the project root)
         run: |
           pip install clang-format==19.1.7

@@ -57,9 +57,11 @@ inline SearchStep SearchDecision(bool targetInZone, uint32_t now, uint32_t start
 }
 
 // Search sweep: the rotation Z goes from -sweepDeg to +sweepDeg and back,
-// one full round every periodMs, starting at 0 and going to the positive side
-// first (a triangle wave, like the lab servo sweep).
-inline float SearchSweepDeg(uint32_t now, uint32_t startedAt, uint32_t periodMs, float sweepDeg) {
+// one full round every periodMs, starting at 0 and going first to the side
+// where the target was last seen (towardsPositive), a triangle wave like the
+// lab servo sweep.
+inline float SearchSweepDeg(uint32_t now, uint32_t startedAt, uint32_t periodMs, float sweepDeg,
+                            bool towardsPositive = true) {
   if (periodMs == 0 || sweepDeg <= 0) {
     return 0;
   }
@@ -67,7 +69,38 @@ inline float SearchSweepDeg(uint32_t now, uint32_t startedAt, uint32_t periodMs,
   float p = (float)t / (float)periodMs; // 0..1
   // 0 -> +1 at 1/4 -> 0 at 1/2 -> -1 at 3/4 -> 0 at 1.
   float tri = p < 0.25f ? 4.0f * p : (p < 0.75f ? 2.0f - 4.0f * p : 4.0f * p - 4.0f);
-  return tri * sweepDeg;
+  return (towardsPositive ? tri : -tri) * sweepDeg;
+}
+
+// Aiming ahead (AimLeadMs): the sideways position extrapolated from the move
+// seen over the last radar frame (frameMs apart), leadMs into the future.
+inline int16_t LeadX(int16_t x, int16_t previousX, uint32_t leadMs, uint32_t frameMs) {
+  if (leadMs == 0 || frameMs == 0) {
+    return x;
+  }
+  float lead = (float)x + (float)(x - previousX) * (float)leadMs / (float)frameMs;
+  return (int16_t)(lead > 32000 ? 32000 : (lead < -32000 ? -32000 : lead));
+}
+
+// Rotation X by distance (TiltNearDeg / TiltNearMm): nearDeg on a target at
+// the radar, 0 at nearMm and beyond, linear in between.
+inline float TiltForDistance(float distanceMm, int32_t nearMm, int32_t nearDeg) {
+  if (nearDeg <= 0 || nearMm <= 0 || distanceMm >= (float)nearMm) {
+    return 0;
+  }
+  if (distanceMm < 0) {
+    distanceMm = 0;
+  }
+  return (float)nearDeg * (1.0f - distanceMm / (float)nearMm);
+}
+
+// FastCms: a target whose radial speed (either way) reaches fastCms is "fast".
+inline bool IsFastTarget(int16_t speedCms, int32_t fastCms) {
+  if (fastCms <= 0) {
+    return false;
+  }
+  int32_t magnitude = speedCms < 0 ? -(int32_t)speedCms : speedCms;
+  return magnitude >= fastCms;
 }
 
 } // namespace logic

@@ -64,8 +64,7 @@ def parse_settings():
         entry = {"key": key, "label": label, "group": group, "type": kind.lower().replace("str", "string")}
 
         def num(text):
-            text = re.sub(r"\(\w+\)", "", text).rstrip("f")
-            return float(text) if kind == "Float" else int(text)
+            return int(re.sub(r"\(\w+\)", "", text))
 
         if kind == "Str":
             entry["default"] = values[0].strip('"')
@@ -92,6 +91,12 @@ state = {
     "wifiOn": True, "joinAt": None, "timeSet": False, "scanUntil": 0, "crash": False,
     "debug": True, "fullPower": False, "oled": True, "selftest": "", "cycles": 0,
     "sleep": "awake",
+    "simTarget": None, "script": None, "scriptLine": 0, "updateResult": "", "updateAvailable": False,
+    "history": [], "faults": [], "voices": {}, "profiles": {}, "friendUntil": 0, "scripts": {}, "servoMoves": [120, 95, 300, 298, 1500, 1480],
+    "servoSeconds": [3600, 2900, 400, 410, 7200, 7300],
+    # Dart cannon: leftTop, leftBottom, rightTop, rightBottom loaded; shot in progress until (left, right).
+    "darts": {"leftTop": True, "leftBottom": True, "rightTop": True, "rightBottom": False}, "dartsFired": 7,
+    "firingUntil": [0.0, 0.0],
 }
 
 
@@ -232,8 +237,11 @@ def simulate():
 def page_texts():
     text = open(os.path.join(ROOT, "src", "web", "PageText.h"), encoding="utf-8").read()
     french = int(setting("Language")["value"]) == 1
-    rows = re.findall(r'\{"([^"]+)",\s*"((?:[^"\\]|\\.)*)",\s*"((?:[^"\\]|\\.)*)"\}', text, re.S)
-    return {key: (fr if french else en) for key, en, fr in rows}
+    # A text may be several adjacent literals ("..." "..."), as clang-format breaks long lines.
+    literal = r'(?:"(?:[^"\\]|\\.)*"\s*)+'
+    rows = re.findall(r'\{"([^"]+)",\s*(' + literal + r'),\s*(' + literal + r')\}', text, re.S)
+    join = lambda group: "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', group))
+    return {key: join(fr if french else en) for key, en, fr in rows}
 
 
 def meta():
@@ -257,6 +265,20 @@ def meta():
     }
 
 
+def radar_targets(count):
+    """Plausible moving targets for the radar views (the simulated one first)."""
+    if state["simTarget"]:
+        x, y = state["simTarget"]
+        return [{"x": x, "y": y, "speed": 0, "inZone": abs(x) < y}]
+    t = time.time()
+    rows = []
+    for i in range(count):
+        x = int(1500 * math.sin(t / (4 + i)))
+        y = 1500 + 1200 * i + int(400 * math.cos(t / 3))
+        rows.append({"x": x, "y": y, "speed": int(30 * math.cos(t / 2)), "inZone": i == 0})
+    return rows
+
+
 def status():
     uptime = int((time.time() - start) * 1000)
     faults = []
@@ -267,7 +289,7 @@ def status():
     if not state["radar"]:
         faults.append(4)
     axis = setting("ImuUpAxis")["value"]
-    targets = int(time.time() / 7) % 3 if state["radar"] else 0
+    targets = 1 if state["simTarget"] else int(time.time() / 7) % 3 if state["radar"] else 0
     return {
         "version": "mock " + time.strftime("%b %d %Y"),
         "uptimeMs": uptime,
@@ -276,7 +298,10 @@ def status():
         "bootLoopCount": 1, "brownouts": 0, "powerFaults": state["powerFaults"],
         "pwrFlt": state["pwrFlt"], "benchMode": False, "reducedMode": False,
         "faults": faults,
-        "radar": {"alive": state["radar"], "targets": targets, "bytes": 123456 if state["radar"] else 0,
+        "radar": {"alive": state["radar"] or state["simTarget"] is not None, "targets": targets,
+                  "simulated": state["simTarget"] is not None,
+                  "list": radar_targets(targets),
+                  "bytes": 123456 if state["radar"] else 0,
                   "frames": 4115 if state["radar"] else 0, "badFrames": 0},
         "imu": {"available": state["imu"], "gravity": [0.12, -9.78, 0.35] if state["imu"] else [0, 0, 0],
                 "dominantAxis": 4 if state["imu"] else 0, "upright": state["imu"] and axis == 4,
@@ -284,10 +309,14 @@ def status():
         "hall": {"left": hall("L"), "right": hall("R"), "fault": False, "powered": True},
         "wings": {"leftOpen": state["wingPos"] > 0.9, "rightOpen": state["wingPos"] > 0.9,
                   "moving": abs(state["wingTarget"] - state["wingPos"]) > 0.01},
+        "darts": {"enabled": int(setting("GunType")["value"]) == 1, "loaded": dict(state["darts"]),
+                  "firing": [time.time() < t for t in state["firingUntil"]], "fired": state["dartsFired"]},
         "servos": dict(state["servos"]),
         "amp": {"gainDb": state["gain"], "running": not state["muted"], "muted": state["muted"]},
         "wifi": {"on": state["wifiOn"], "ssid": setting("ApSsid")["value"], "clients": 1,
                  "defaultPassword": password() == "stillalive",
+                 "defaultWebPassword": setting("WebPassword")["value"] == "1234",
+                 "friendLeftS": max(0, int(state["friendUntil"] - time.time())),
                  "sta": {"enabled": bool(setting("StaSsid")["value"]),
                          "connected": sta_connected(),
                          "ssid": setting("StaSsid")["value"],
@@ -297,8 +326,13 @@ def status():
         "crash": {"previousLog": state["crash"], "coredump": 24576 if state["crash"] else 0,
                   "summary": "task loopTask, PC 0x42012345, backtrace 0x42012345 0x42009876 0x4200abcd"
                   if state["crash"] else ""},
-        "stats": {"boots": 12, "cycles": 345 + state["cycles"], "sessionCycles": state["cycles"],
+        "stats": {"cycles10Min": len([h for h in state["history"] if time.time() - h["at"] < 600]),
+                  "servoMoves": state["servoMoves"], "servoSeconds": state["servoSeconds"],
+                  "servoWarnHours": int(setting("ServoWarnHours")["value"]),
+                  "boots": 12, "cycles": 345 + state["cycles"], "sessionCycles": state["cycles"],
                   "sessionTargets": 7, "lastCycleAgoS": None},
+        "script": {"running": state["script"] is not None, "line": state["scriptLine"]},
+        "update": {"available": state["updateAvailable"], "result": state["updateResult"]},
         "selfTest": {"run": bool(state["selftest"]), "running": False,
                      "summary": state["selftest"].split("\n")[0] if state["selftest"] else ""},
         "freeHeap": 181234,
@@ -345,6 +379,45 @@ def set_value(key, text):
     return f'{entry["key"]} = {shown}' + (" (applied at the next boot)" if entry["reboot"] else "")
 
 
+VOICE_FOLDERS = {"activate": "/01_activate", "collision": "/02_collision", "shutdown": "/04_shutdown",
+                 "pickup": "/05_pickup", "retire": "/06_retire", "search": "/07_search", "tipped": "/08_tipped",
+                 "alarm": "/09"}
+
+
+def voices():
+    """GET /api/voices: the MP3 files of data/<folder> (what LittleFS would hold), plus the uploaded ones."""
+    folders = []
+    used = 0
+    for voice, folder in VOICE_FOLDERS.items():
+        path = os.path.join(ROOT, "data", folder.strip("/"))
+        files = []
+        if os.path.isdir(path):
+            for name in sorted(os.listdir(path)):
+                if name.lower().endswith(".mp3"):
+                    size = os.path.getsize(os.path.join(path, name))
+                    files.append({"name": name, "size": size})
+                    used += size
+        for name, size in state["voices"].get(folder, {}).items():
+            files.append({"name": name, "size": size})
+            used += size
+        folders.append({"voice": voice, "folder": folder, "files": files})
+    return {"folders": folders, "used": used, "total": 1507328}
+
+
+def scripts():
+    """Names of the scenario files of data/scripts (what LittleFS would hold), plus the uploaded ones."""
+    folder = os.path.join(ROOT, "data", "scripts")
+    names = [n[:-4] for n in os.listdir(folder) if n.endswith(".txt")] if os.path.isdir(folder) else []
+    return sorted(set(names) | set(state["scripts"]))
+
+
+def script_text(name):
+    if name in state["scripts"]:
+        return state["scripts"][name]
+    path = os.path.join(ROOT, "data", "scripts", name + ".txt")
+    return open(path, encoding="utf-8").read() if os.path.isfile(path) else None
+
+
 def execute(line):
     global login
     words = line.split()
@@ -358,6 +431,8 @@ def execute(line):
             state["pwrFlt"] = on
             if on:
                 state["powerFaults"] += 1
+                state["faults"].append({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "uptime": int(time.time() - start),
+                                        "fault": 2, "name": "eFuse (PWR_FLT)"})
                 state["state"] = "Fault"
                 state["servos"] = {n: None for n in SERVO_NAMES}
                 return "Fault: load shed (servos detached, amp muted, LEDs off)"
@@ -372,6 +447,82 @@ def execute(line):
         if args[0] in ("radar", "imu"):
             state[args[0]] = on
             return f"sim {args[0]} {'on' if on else 'off'}"
+    if cmd == "radar":
+        if args[:1] == ["sim"]:
+            if args[1:2] == ["off"]:
+                state["simTarget"] = None
+                return "radar simulation off"
+            if len(args) < 3:
+                return "usage: radar sim <x mm> <y mm> [cm/s] | radar sim off"
+            state["simTarget"] = (int(args[1]), int(args[2]))
+            return f"radar: simulated target at x {args[1]}, y {args[2]} mm, 0 cm/s (a frame every 100 ms; radar sim off to stop)"
+        if args[:1] == ["raw"]:
+            return "radar raw dump on (5 s, see the log)\nradar raw: AA FF 03 00 " + "00 " * 24 + "55 CC"
+        sim = "; SIMULATED target" if state["simTarget"] else ""
+        return f"radar running, {'alive' if state['radar'] else 'SILENT'}; bytes 123456, frames 4115, bad 0{sim}; targets 1"
+    if cmd == "friend":
+        if arg == "off":
+            state["friendUntil"] = 0
+            return "friend mode off: targets are targets again"
+        minutes = int(arg) if arg.isdigit() else int(setting("FriendMin")["value"])
+        state["friendUntil"] = time.time() + minutes * 60
+        return f"friend mode for {minutes} min: a target gets the greeting line instead of a cycle"
+    if cmd == "profile":
+        if not args:
+            return "profiles on LittleFS: " + (json.dumps(sorted(state["profiles"])) if state["profiles"] else "none")
+        what, name = args[0], args[1] if len(args) > 1 else ""
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,24}", name):
+            return "usage: profile save|load|delete <name> (letters, digits, - and _)"
+        if what == "save":
+            state["profiles"][name] = {s["key"]: s["value"] for s in settings if not s.get("secret")}
+            return f"profile {name} saved"
+        if what == "load":
+            if name not in state["profiles"]:
+                return f"profile: no /profiles/{name}.txt"
+            for s in settings:
+                if s["key"] in state["profiles"][name]:
+                    s["value"] = state["profiles"][name][s["key"]]
+            return f"profile {name} loaded: {len(state['profiles'][name])} settings applied, 0 refused; WiFi settings apply at the next boot"
+        if what == "delete":
+            return f"profile {name} deleted" if state["profiles"].pop(name, None) is not None else f"profile: no /profiles/{name}.txt"
+    if cmd == "faults":
+        active = " ".join(f"{n} ({FAULT_NAMES[n]})" for n in status()["faults"]) or "none"
+        if not state["faults"]:
+            return f"active: {active}\nno fault recorded yet (GET /api/faults)"
+        return f"active: {active}\nrecorded (time, uptime s, fault, name), last ones:\n" + "".join(
+            f"{f['time']},{f['uptime']},{f['fault']},{f['name']}\n" for f in state["faults"][-10:])
+    if cmd == "history":
+        lines = [f"  {int(time.time() - h['at'])} s ago: {h['mm']} mm, {h['deg']} deg" for h in reversed(state["history"][-10:])]
+        return (f"cycles this session: {state['cycles']}, total {345 + state['cycles']}; history file "
+                f"{len(state['history']) * 40} bytes (GET /api/history)\n" + ("\n".join(lines) if lines else "  none since boot"))
+    if cmd == "wifi" and arg == "join" and setting("WebPassword")["value"] == "1234":
+        return "refused: change the web password first (set WebPassword <4..63 chars>): on the home network anyone can reach the page"
+    if cmd == "script":
+        if args[:1] == ["stop"]:
+            was = state["script"] is not None
+            state["script"] = None
+            return "script stopped" if was else "no script running"
+        if args[:1] == ["run"]:
+            name = args[1] if len(args) > 1 else ""
+            if name not in scripts():
+                return f"script: no /scripts/{name}.txt on LittleFS (pio run -t uploadfs)"
+            state["script"], state["scriptLine"] = name, 1
+            return f"script {name}: running (script stop to end it)"
+        return "scripts on LittleFS: " + json.dumps(scripts())
+    if cmd == "update":
+        if args[:1] == ["now"]:
+            if not state["updateAvailable"]:
+                return 'refused: run "update check" first'
+            return "Update: installing v9.9 (simulated), restarting"
+        if sta_connected():
+            state["updateAvailable"], state["updateResult"] = True, "update available: v9.9 (this firmware: mock; update now)"
+        else:
+            state["updateAvailable"], state["updateResult"] = False, "cannot check: home network not connected (StaSsid, wifi join)"
+        return state["updateResult"]
+    if cmd == "aim" and args[:1] == ["test"]:
+        return "aim test: measuring, then turning 20 deg (result in the log)"
+    if cmd == "cal" and args[:2] == ["hall", "auto"]:
+        return f"cal hall auto {args[2] if len(args) > 2 else '?'}: opening until the value settles, then closing (result in the log)"
     if cmd == "help":
         return "Commands: status | scan | imu | hall | flt | get [key] | set <key> <value> | servo ... | wings open|close | ..."
     if cmd == "status":
@@ -401,6 +552,8 @@ def execute(line):
         return f"gain {state['gain']} dB (not saved)"
     if cmd == "tone":
         return f"tone {args[0] if args else '?'} Hz, {args[1] if len(args) > 1 else 500} ms"
+    if cmd == "voice" and arg == "rescan":
+        return "voice lines rescanned"
     if cmd == "voice":
         if not arg:
             return ("voice lines " + ("on" if setting("Voices")["value"] else "off (set Voices true)") + ":"
@@ -482,6 +635,13 @@ def execute(line):
         return "all servos released"
     if cmd == "shot":
         return "gunshot, 1 s"
+    if cmd == "reload" and arg in ("", "left", "right"):
+        for side in ("left", "right"):
+            if arg in ("", side):
+                state["darts"][side + "Top"] = state["darts"][side + "Bottom"] = True
+        return darts_report()
+    if cmd == "fire":
+        return fire(args)
     if cmd == "cal":
         if arg == "imu":
             setting("ImuUpAxis")["value"] = 4
@@ -503,6 +663,7 @@ def execute(line):
         state["wingTarget"] = 0.0
         return "resuming (homing, then Idle)"
     if cmd == "demo":
+        state["history"].append({"at": time.time(), "x": 300, "y": 2000, "mm": 2022, "deg": 8.5})
         return "demo cycle"
     state["state"] = "Manual"
     if cmd == "wings" and arg in ("open", "close"):
@@ -530,6 +691,44 @@ def execute(line):
     if cmd == "trim" and len(args) == 2:
         return f"wing {args[0]} at 1500 {args[1]} us for 2 s (not saved: set WingTrimL/R)"
     return f'unknown command "{cmd}" (help)'
+
+
+def darts_report():
+    labels = {"leftTop": "left top", "leftBottom": "left bottom", "rightTop": "right top", "rightBottom": "right bottom"}
+    names = [labels[n] for n in labels if state["darts"][n]]
+    kind = "darts" if int(setting("GunType")["value"]) == 1 else "barrels"
+    return (f"darts (GunType {kind}): loaded " + (", ".join(names) or "none") +
+            f" ({len(names)}/4), fired in all {state['dartsFired']}")
+
+
+def fire(args):
+    """fire [top|bottom|both [left|right|both] [force]], as control/ActionsHardware.cpp."""
+    usage = "usage: fire [top|bottom|both [left|right|both] [force]]"
+    if not args:
+        return darts_report()
+    what, side = args[0], args[1] if len(args) > 1 and args[1] != "force" else "both"
+    force = "force" in args[1:]
+    if what not in ("top", "bottom", "both") or side not in ("left", "right", "both"):
+        return usage
+    if int(setting("GunType")["value"]) != 1:
+        return "refused: the guns are barrels (set GunType darts)"
+    if state["state"] == "Fault":
+        return "refused: power fault"
+    if side == "both" and state["debug"] and not state["fullPower"]:
+        return "refused: one servo at a time (power full first, or fire one wing)"
+    if not force and state["wingPos"] < 0.9:
+        closed = " left right" if side == "both" else " " + side
+        return f"refused: wing{closed} not open (wings open first, or add force)"
+    state["state"] = "Manual"
+    hold = int(setting("GunFireMs")["value"]) / 1000 + 0.3
+    for i, name in enumerate(("left", "right")):
+        if side in (name, "both"):
+            state["firingUntil"][i] = time.time() + hold
+            for level in ("Top", "Bottom"):
+                if what in (level.lower(), "both") and state["darts"][name + level]:
+                    state["darts"][name + level] = False
+                    state["dartsFired"] += 1
+    return f"fire {what} {side}. " + darts_report()
 
 
 def menu_execute(command):
@@ -626,6 +825,46 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, b"\x7fELF" + bytes(24572), "application/octet-stream")
             else:
                 self.reply(404, "no core dump", "text/plain")
+        elif self.path == "/api/voices":
+            with lock:
+                self.reply(200, json.dumps(voices()))
+        elif self.path.startswith("/api/voices/file?"):
+            from urllib.parse import unquote
+            rel = unquote(self.path.split("path=", 1)[1]).strip("/")
+            real = os.path.join(ROOT, "data", *rel.split("/"))
+            if os.path.isfile(real):
+                self.reply(200, open(real, "rb").read(), "audio/mpeg")
+            else:
+                self.reply(404, "no such voice file", "text/plain")
+        elif self.path == "/api/faults":
+            with lock:
+                rows = state["faults"]
+            if not rows:
+                self.reply(404, "no fault recorded", "text/plain")
+            else:
+                self.reply(200, "time,uptime_s,fault,name\n" + "".join(
+                    f"{f['time']},{f['uptime']},{f['fault']},{f['name']}\n" for f in rows), "text/csv")
+        elif self.path == "/api/scripts":
+            self.reply(200, json.dumps(scripts()))
+        elif self.path.startswith("/api/scripts/file?"):
+            name = self.path.split("name=", 1)[1].split("&")[0]
+            text = script_text(name)
+            if text is None:
+                self.reply(404, "no such scenario", "text/plain")
+            else:
+                self.reply(200, text, "text/plain")
+        elif self.path == "/api/profiles":
+            self.reply(200, json.dumps(sorted(state["profiles"])))
+        elif self.path == "/api/history":
+            with lock:
+                rows = state["history"]
+            if not rows:
+                self.reply(404, "no cycle yet", "text/plain")
+            else:
+                text = "time,uptime_s,x_mm,y_mm,distance_mm,angle_deg\n" + "".join(
+                    f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(h['at']))},{int(h['at'] - start)},{h['x']},{h['y']},{h['mm']},{h['deg']}\n"
+                    for h in rows)
+                self.reply(200, text, "text/csv")
         elif self.path == "/api/wifi/scan":
             with lock:
                 scanning = time.time() < state["scanUntil"]
@@ -648,19 +887,74 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.reply(404, "not found", "text/plain")
 
+    def origin_allowed(self):
+        """Like TurretWebServer::OriginAllowed: no Origin (curl), or the page's own origin."""
+        origin = self.headers.get("Origin")
+        if origin is None or origin.lower() == ("http://" + self.headers.get("Host", "")).lower():
+            return True
+        self.reply(403, "cross-site request refused", "text/plain")
+        return False
+
     def do_POST(self):
         if self.path == "/update":
             length = int(self.headers.get("Content-Length", 0))
             self.rfile.read(length)
-            if not self.authorized():
+            if not self.authorized() or not self.origin_allowed():
                 return
             log(f"OTA start ({length} bytes)\nOTA done (simulated), rebooting")
             self.reply(200, "Update OK, rebooting (simulated)", "text/plain")
             return
-        if not self.authorized():
+        if self.path.startswith("/api/voices/upload"):
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            if not self.authorized() or not self.origin_allowed():
+                return
+            folder = "/" + self.path.split("folder=", 1)[1].split("&")[0] if "folder=" in self.path else ""
+            match = re.search(rb'filename="([^"]+)"', body)
+            name = match.group(1).decode("utf-8", "replace") if match else ""
+            if folder not in VOICE_FOLDERS.values() or not name.lower().endswith(".mp3"):
+                self.reply(400, "bad folder or file name (an .mp3 in a voice folder)", "text/plain")
+                return
+            with lock:
+                state["voices"].setdefault(folder, {})[name] = length
+            log(f"voice upload: {folder}/{name} ({length} bytes, simulated)")
+            self.reply(200, "uploaded", "text/plain")
+            return
+        if self.path.startswith("/api/scripts/upload"):
+            length = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(length)
+            if not self.authorized() or not self.origin_allowed():
+                return
+            name = self.path.split("name=", 1)[1].split("&")[0] if "name=" in self.path else ""
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,24}", name):
+                self.reply(400, "bad scenario name (letters, digits, - and _, 24 at most)", "text/plain")
+                return
+            parts = body.split(b"\r\n\r\n", 1)
+            text = parts[1].rsplit(b"\r\n--", 1)[0].decode("utf-8", "replace") if len(parts) > 1 else ""
+            with lock:
+                state["scripts"][name] = text
+            self.reply(200, "uploaded", "text/plain")
+            return
+        if not self.authorized() or not self.origin_allowed():
             return
         data = self.form()
-        if self.path == "/api/settings":
+        if self.path == "/api/scripts/delete":
+            name = data.get("name", "")
+            with lock:
+                known = name in state["scripts"]
+                state["scripts"].pop(name, None)
+            self.reply(200 if known else 404, "deleted" if known else "no such scenario (the simulator only deletes uploaded ones)", "text/plain")
+        elif self.path == "/api/voices/delete":
+            path = data.get("path", "")
+            folder, _, name = path.rpartition("/")
+            with lock:
+                known = state["voices"].get(folder, {})
+                if name in known:
+                    del known[name]
+                    self.reply(200, "deleted", "text/plain")
+                else:
+                    self.reply(404, "no such voice file (the simulator only deletes uploaded ones)", "text/plain")
+        elif self.path == "/api/settings":
             for key, value in data.items():
                 self.queue(f"set {key} {value}")
             self.reply(202, json.dumps({"queued": len(data), "refused": 0}))

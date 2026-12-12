@@ -111,7 +111,7 @@ String Actions::PinReport(uint8_t pin) const {
   }
   delayMicroseconds(200);
   uint32_t showStart = micros();
-  turret->light.Update(0);
+  turret->light.Update();
   uint32_t showUs = micros() - showStart;
   uint32_t outSelAfter = REG_READ(GPIO_FUNC0_OUT_SEL_CFG_REG + 4 * pin) & 0x1FF;
   while (!probe.done) {
@@ -373,7 +373,8 @@ void Actions::UpdateLoadTest(ulong now) {
 }
 
 void Actions::CancelLabTests() {
-  if (sweepChannel >= 0 || loadPhase != LoadPhase::Off) {
+  if (sweepChannel >= 0 || loadPhase != LoadPhase::Off || aimTestPhase != AimTestPhase::Off ||
+      hallAutoPhase != HallAutoPhase::Off) {
     Log.println("lab test cancelled");
   }
   sweepChannel = -1;
@@ -381,4 +382,10 @@ void Actions::CancelLabTests() {
     turret->gantry.SetStaggerOverride(0);
     loadPhase = LoadPhase::Off;
   }
+  aimTestPhase = AimTestPhase::Off;
+  if (hallAutoPhase != HallAutoPhase::Off) {
+    (hallAutoLeft ? turret->gantry.GetWingLeft() : turret->gantry.GetWingRight()).StopJog(false);
+    hallAutoPhase = HallAutoPhase::Off;
+  }
+  StopScript("cancelled");
 }

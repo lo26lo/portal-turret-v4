@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include <qrcode.h> // QR code generator of the ESP32 SDK (esp_qrcode_generate)
 
 #include "Turret.h"
 #include "logic/MenuLogic.h"
@@ -28,6 +29,7 @@ class StateMachine;
 // page shows its text lines (GET /api/screen), with or without a real screen.
 class DebugUi {
 public:
+  DebugUi();
   // After I2cBus::Begin() and the settings: looks for the OLED.
   void Initialize(Turret &turret, StateMachine &stateMachine, Actions &actions, AccessPoint &accessPoint,
                   Station &station, SelfTest &selfTest);
@@ -54,14 +56,22 @@ private:
   static int32_t ValueHook(void *context, const char *key);
   static void InfoHook(void *context, int16_t page, uint8_t line, logic::Lang lang, char *text, size_t size);
   static void GraphicHook(void *context, int16_t page, logic::MenuScreen &screen);
+  static void QrCallback(esp_qrcode_handle_t qrcode);
 
+  // One line of an information page, by theme (ui/MenuTree.h pages).
   void InfoLine(int16_t page, uint8_t line, bool french, char *text, size_t size);
+  void InfoBoard(int16_t page, uint8_t line, bool french, char *text, size_t size);
+  void InfoSensors(int16_t page, uint8_t line, bool french, char *text, size_t size);
+  void InfoOutputs(int16_t page, uint8_t line, bool french, char *text, size_t size);
+  void InfoNetwork(int16_t page, uint8_t line, bool french, char *text, size_t size);
+  void InfoSystem(int16_t page, uint8_t line, bool french, char *text, size_t size);
   void InfoGraphic(int16_t page, logic::MenuScreen &screen);
   void RenderStatus(logic::MenuScreen &screen, bool french);
   void RenderFace(logic::MenuScreen &screen, bool french, ulong now);
   void FillQr(logic::MenuScreen &screen, const char *text);
   void SampleHall(ulong now);
   void UpdateSleep(ulong now, bool moving);
+  void UpdateSubtitle(StateId state, ulong now);
   void Wake(ulong now);
   logic::Lang Language() const;
 
@@ -73,7 +83,7 @@ private:
   SelfTest *selfTest = nullptr;
 
   Display display;
-  logic::MenuNav *nav = nullptr;
+  logic::MenuNav nav; // the real tree (ui/MenuTree.h) with this object's hooks
   logic::MenuScreen shown = {};
   ulong lastRender = 0;
   bool dirty = true;
@@ -103,6 +113,9 @@ private:
   uint8_t hallHead = 0;
   ulong lastSample = 0;
 
-  // QR code cache (generated once per text)
+  // QR code cache (generated once per text). The SDK callback carries no
+  // context, hence the static bitmap: one QR code is drawn at a time.
   char qrText[160] = "";
+  static uint8_t qrModules[logic::SCREEN_DATA_BYTES];
+  static int qrSize;
 };

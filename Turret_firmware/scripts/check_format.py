@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SKIP = {"GunShotAudio.h", "page_gz.h", "version_gen.h"}
+SKIP = {"GunShotAudio.h", "GunShotAudio.cpp", "page_gz.h", "version_gen.h"}
 
 
 def binary():

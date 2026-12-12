@@ -11,8 +11,27 @@ const ulong RAMP_PERIOD_MS = 20; // one step per servo period
 
 void ServoChannel::Send(int us, ulong now) {
   servo.writeMicroseconds(us);
+  if (us != sentUs) {
+    moves++;
+  }
   sentUs = us;
   lastActivityAt = now;
+}
+
+uint32_t ServoChannel::TakeMoves() {
+  uint32_t taken = moves;
+  moves = 0;
+  return taken;
+}
+
+uint32_t ServoChannel::TakeAttachedMs(ulong now) {
+  if (attached) {
+    attachedMs += (uint32_t)(now - attachedAt);
+    attachedAt = now;
+  }
+  uint32_t taken = attachedMs;
+  attachedMs = 0;
+  return taken;
 }
 
 void ServoChannel::SetMicroseconds(int us) {
@@ -35,6 +54,7 @@ void ServoChannel::SetAngle(int degrees) {
 
 void ServoChannel::Release(const char *reason) {
   if (attached) {
+    attachedMs += (uint32_t)(millis() - attachedAt);
     servo.detach();
     Log.printf("Servo %s released (%s)\n", name, reason);
   }
@@ -52,6 +72,7 @@ void ServoChannel::AttachNow() {
   bool ramp = rampUsPerSecond > 0 && sentUs >= 0;
   Send(ramp ? sentUs : targetUs, now);
   lastStepAt = now;
+  attachedAt = now;
   attached = true;
   pending = false;
 }

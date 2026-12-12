@@ -87,8 +87,12 @@ public:
   uint32_t GetBrownoutCount() const { return brownoutCount; }
   uint8_t GetFaults() const { return faults; } // bit n-1 = Fault n
 
+  // A fault that appears is also appended to /faults.csv on LittleFS
+  // (GET /api/faults, "faults" command), with the time and the uptime.
   void SetFault(Fault fault, bool active);
   bool HasFault(Fault fault) const;
+  static const char *FAULTS_FILE;
+  static const char *FaultName(Fault fault);
 
   // Factory reset gesture (logic::ResetGesture): SW1 closed + PROG held 5 s.
   // While held the red LED blinks fast; once accepted the green one does,
@@ -108,6 +112,8 @@ public:
   void SetLabMarkers(bool enabled);
   bool HasLabMarkers() const { return labMarkers; }
   static void Mark(const char *label);
+  // Diagnostic ("pins" command): what the firmware believes about the green LED.
+  bool IsGreenModulated() const { return greenModulated; }
 
   // v0.1 only: on the v2 (PIN_ABSENT) they never report an event.
   Button buttonA;
@@ -119,6 +125,14 @@ public:
   // Any press of PROG (SW1 open) or of the remote button since the last call
   // (wakes the radar sleep up).
   bool TakeUserPress();
+  // v2 remote button (J20) short press, once (the "friend" toggle in main).
+  ButtonEvent TakeExtPress();
+
+  // Friend mode ("friend" command, remote button): for a while the turret
+  // greets a target instead of firing (IdleState, Light mood Friend).
+  void SetFriend(uint32_t forMs);
+  bool IsFriend() const;
+  uint32_t FriendLeftMs() const;
 
 private:
   void UpdateGreenLed(ulong now);
@@ -149,11 +163,6 @@ private:
   bool markerLevel = false;
   bool greenModulated = false; // pin routed to the sigma-delta modulator
 
-public:
-  // Diagnostic ("pins" command): what the firmware believes about the green LED.
-  bool IsGreenModulated() const { return greenModulated; }
-
-private:
   logic::GreenLedMode greenMode = logic::GreenLedMode::Breathing;
   uint32_t greenPeriodMs = 4000;
   uint8_t greenPercent = 100;
@@ -166,6 +175,10 @@ private:
   bool userPress = false;
   bool resetRequested = false;
   bool resetAccepted = false;
+
+  ButtonEvent extPending = ButtonEvent::None;
+  ulong friendUntil = 0;
+  bool friendOn = false;
 
   uint8_t faults = 0; // bit n-1 = Fault n
   uint8_t redCode = 0;

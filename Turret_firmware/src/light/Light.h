@@ -11,7 +11,8 @@ public:
   // random colours latched while the AHCT125 inputs floated, and caps the power.
   // v2: after the LED rail is on (board/Power).
   void Initialize();
-  void Update(ulong deltaTime);
+  // Draws and sends the frame of the moment (effect, mood, test).
+  void Update();
 
   // FastLED power cap on the 5 V rail (13 LEDs at full white draw ~0.8 A).
   void SetMaxMilliamps(uint32_t milliamps);
@@ -25,10 +26,10 @@ public:
   // Effect::Eye (B6): what the turret is doing, set by main from the state
   // machine every loop. Idle = breathing red, Acquired = steady red, Firing =
   // blinking red, Searching = cold white.
-  enum class Mood : uint8_t { Idle, Acquired, Firing, Searching };
+  enum class Mood : uint8_t { Idle, Acquired, Firing, Searching, Friend };
   void SetMood(Mood moodIn) { mood = moodIn; }
 
-  // LedBright, LedMaxmA and LedEffect; 10 % in reduced mode (D5).
+  // LedBright, LedMaxmA, LedEffect and LedRingSwap; 10 % in reduced mode (D5).
   void ApplySettings(Settings &settings, bool reducedMode);
 
   // Test mode (console / web page): fixed colour on the selected strips
@@ -44,21 +45,27 @@ public:
   // are sent exactly. Leaving it restores the brightness.
   void SetBitPattern(bool enabled);
 
+  static const uint8_t RING_LEDS = 9;
+  static const uint8_t GUN_LEDS = 2;
+
 private:
   void Show();
   void DrawRainbow(uint8_t stripMask);
   void DrawEye();
   void DrawGunsGlow(uint8_t t);
 
-  CRGB centerLeds[9];
-  CRGB leftLeds[2];
-  CRGB rightLeds[2];
+  CRGB centerLeds[RING_LEDS];
+  CRGB leftLeds[GUN_LEDS];
+  CRGB rightLeds[GUN_LEDS];
   bool enabled = true;
   bool testMode = false;
   bool rainbow = false;
   Effect effect = Effect::RedEye;
   Mood mood = Mood::Idle;
   bool bitPattern = false;
+  // Setting LedRingSwap: the upstream ring had its last LED with red and
+  // green swapped; Show() swaps them back. Off for a normal ring.
+  bool ringLastSwapped = true;
   uint8_t savedBrightness = 255;
   uint8_t testMask = 0;
   CRGB testColor;

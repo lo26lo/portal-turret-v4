@@ -1,0 +1,120 @@
+# Client PC de la tourelle — ligne de commande et application de bureau
+
+> Créé le 16.11.2026. Deux outils dans `Turret_firmware/tools/` parlent à l'API web de la tourelle depuis un ordinateur : **`turret.py`** (ligne de commande, sans dépendance) et **`turret_app/`** (application de bureau Qt avec graphiques en direct). Ils font tout ce que la page web fait, et plus. Ni l'un ni l'autre n'a encore été essayé contre une vraie carte : ils ont été mis au point contre le simulateur `tools/mock_server.py`, qui reproduit l'API du firmware.
+
+## 1. Avant de commencer
+
+- **Câble USB ou réseau** : l'application se connecte au choix par le **port COM** de la carte (câble USB, sans WiFi) ou par le réseau. Le champ « Turret » de la barre du haut accepte une adresse ou un port, et sa liste propose les ports COM détectés (la tourelle, VID 303A, en premier) puis `192.168.4.1` et `portal-turret.local`.
+- **Réseau** : le PC doit joindre la tourelle. Soit sur son propre réseau WiFi (« Portal Turret », mot de passe `ApPassword`, défaut `stillalive`) à l'adresse `192.168.4.1`, soit sur le réseau de la maison une fois `StaSsid` réglé, à l'adresse affichée dans l'onglet État ou par le nom `portal-turret.local`.
+- **Identifiants** : ceux de la page web, `WebUser` / `WebPassword` (défaut `Admin` / `1234`). Changez `WebPassword` dès que la tourelle est sur le réseau de la maison.
+- **Python** : 3.10 ou plus récent. Le client en ligne de commande n'a besoin de rien d'autre. L'application a besoin de trois bibliothèques (`pyserial` pour le port COM) :
+
+```
+cd Turret_firmware
+pip install -r tools/turret_app/requirements.txt      # PySide6-Essentials, pyqtgraph, pyserial
+```
+
+- **Variables d'environnement** facultatives, pour ne pas répéter les options : `TURRET_HOST`, `TURRET_USER`, `TURRET_PASSWORD`.
+- **Sans carte** : lancez `python tools/mock_server.py` dans un autre terminal et utilisez `--host 127.0.0.1:8080`. Le simulateur a de fausses valeurs qui bougent, le vrai arbre de menus de l'écran, les scénarios de `data/scripts/`.
+
+Les deux outils envoient l'en-tête `Origin` de la tourelle avec chaque écriture : c'est ce que le firmware exige depuis la garde anti-CSRF du 16.11.2026 (un `POST` venu d'une autre origine est refusé avec 403).
+
+## 2. `turret.py` — ligne de commande
+
+```
+python tools/turret.py [--host 192.168.4.1] [--user Admin] [--password 1234] <commande> [arguments]
+```
+
+| Commande | Fait |
+|---|---|
+| `status [champ]` | le JSON de `/api/status`, ou un seul champ : `status radar.alive`, `status stats.cycles10Min` |
+| `meta` | les listes de la page (`/api/meta`) : défauts, voix, servos, catégories d'aide, textes |
+| `cmd "<ligne>"` | exécute une commande console (`cmd "wings open"`, `cmd "radar sim 0 2000"`) et affiche sa réponse, lue dans le journal après 0,5 s |
+| `get [Clé]` | un réglage ou tous, comme la console (`Clé = valeur`) |
+| `set Clé valeur` | change un réglage (enregistré dans la tourelle, même réponse que la console) |
+| `settings` | la table des réglages en JSON (clé, libellé, groupe, type, valeur, défaut, bornes, options) |
+| `export fichier.json` | sauvegarde tous les réglages sauf les mots de passe |
+| `import fichier.json` | renvoie les réglages d'un tel fichier (les clés inconnues sont ignorées, les mots de passe jamais envoyés) |
+| `log [--follow]` | les 4 Ko de fin du journal ; avec `--follow`, affiche les nouvelles lignes chaque seconde (Ctrl-C pour sortir) |
+| `screen [touche ...]` | les six lignes de l'écran de debug, après avoir envoyé les touches données : `a`, `al`, `b`, `bl`, `cw`, `ccw`, `push`, `hold` |
+| `history [fichier.csv]` | l'historique des cycles de tir (affiché, ou enregistré dans le fichier) |
+| `coredump [fichier.elf]` | télécharge le core dump (`coredump.elf` par défaut) |
+| `crashlog` | le journal de la session précédente (après un plantage ou un redémarrage) |
+| `scripts` | les scénarios présents sur la tourelle |
+| `upload firmware.bin` | mise à jour du firmware par la page `/update` (la tourelle s'arrête, flashe et redémarre) |
+| `reboot` | redémarrage avec la séquence d'arrêt |
+
+Exemples utiles :
+
+```
+python tools/turret.py --host portal-turret.local export sauvegarde-$(date +%F).json
+python tools/turret.py cmd "radar sim 300 2000" && python tools/turret.py log --follow
+python tools/turret.py set MaxCycles10Min 5
+python tools/turret.py upload .pio/build/turret2/firmware.bin
+```
+
+Codes de sortie : 0 si tout va bien ; message et code 1 si la tourelle est injoignable, si les identifiants sont faux (401) ou si une commande est inconnue.
+
+## 3. `turret_app` — application de bureau
+
+```
+python -m tools.turret_app [--host 192.168.4.1] [--user Admin] [--password 1234]
+python tools/turret_app/app.py ...                    # équivalent
+```
+
+La barre du haut porte l'adresse, l'utilisateur et le mot de passe (bouton **Connect** pour changer de tourelle sans relancer), puis l'état de la machine (`Idle`, `Firing`…) et les défauts actifs en rouge. La barre d'état en bas montre la dernière réponse ou erreur. L'API est interrogée chaque seconde depuis un fil d'exécution séparé : la fenêtre ne se fige jamais, même tourelle injoignable (elle affiche `offline` et réessaie).
+
+Thème : l'application suit le thème clair ou sombre du système, avec l'orange Aperture pour les accents.
+
+### Onglets
+
+| Onglet | Contenu |
+|---|---|
+| **Status** | boutons du **mode ami** (la tourelle salue au lieu de tirer, temps restant dans la case *Friend mode*) et alerte rouge si le mot de passe web vaut encore `1234` alors que le réseau maison est réglé ; à gauche, un dessin de la tourelle (ailes qui s'ouvrent avec l'état, œil orange au repos, rouge pulsé sur une cible ; images dans `assets/`) ; les mêmes cases que la page web (uptime, reset, PWR_FLT, mode, brownouts, eFuse, radar, IMU, Hall, ailes, ampli, WiFi, réseau maison, heure, mémoire, cycles, firmware, servos), plus la veille, le scénario en cours et l'**usure des servos** (mouvements et heures attachés par servo, en rouge au-delà de `ServoWarnHours`). Boutons de veille (radar, profonde, réveil). Carte **Home WiFi** : scan des réseaux, choix dans la liste, mot de passe, Connect (règle `StaSsid` / `StaPassword` puis `wifi join`) |
+| **Fire** | le **canon à fléchettes** (canonlolo3, réglage `GunType` = darts ; un bouton le règle s'il vaut encore *barrels*), en trois colonnes. **À gauche**, la tourelle **ouverte vue de face** (rendu Fusion du modèle, ailes écartées de 3 cm, même dessin en traits que l'onglet Status ; l'aile **gauche** de la tourelle est à **droite** de l'image, c'est écrit sous chaque canon) avec ses quatre fléchettes dans la bouche de leur tube : **orange si chargée**, disque gris pointillé si le tube est vide, éclair au tir ; un clic sur un tube tire cette fléchette ; l'œil s'allume comme sur l'onglet Status. **Au milieu**, les commandes : grille **Fire** (fléchette haute, basse ou les deux × aile droite, les deux ailes ou aile gauche, disposée comme l'image : `fire top\|bottom\|both left\|right\|both` ; *Fire all* demande confirmation), case *force* (tir aile fermée, canon sur l'établi), compte (chargées / tirées en tout, ailes) ; **Reload** (toutes, aile droite, aile gauche) après avoir armé les fléchettes à la main ; ailes (ouvrir, fermer), `power full`, retour à Idle. **À droite**, le **radar** : vue de dessus cadrée sur la zone de détection (`DetectMaxMm`, `DetectAngle`), cibles et visée, la cible la plus proche (distance, angle), une cible simulée à 1,5 m et son arrêt. Pas de capteur de présence : le firmware compte les fléchettes (NVS), une fléchette tirée est vide jusqu'au Reload |
+| **Graphs** | (en plus de ce qui suit) **horloge de présence** : cycles par heure de la journée depuis l'historique (bouton *Refresh presence*) ; **enregistreur** : *Record session…* écrit le statut à 1 Hz dans un CSV (état, Hall, mémoire, cibles, trames/s, IMU, PWR_FLT, défauts, positions des cibles), *Replay a recording…* l'affiche dans les courbes (le direct reprend au bout d'une minute) ; puis : |
+| **Graphs (suite)** | **vue radar de dessus** : la tourelle à l'origine, l'arc et les deux rayons de la zone de détection (`DetectMaxMm`, `DetectAngle`, lus dans les réglages), les cibles en direct (disque rouge dans la zone, cercle gris dehors) et la direction de visée en pointillé quand `AimZ` est actif ; courbes des deux dernières minutes : valeurs Hall gauche / droite, gravité IMU x / y / z, mémoire libre, nombre de cibles et trames radar par seconde |
+| **Settings** | en haut, les **profils** de la tourelle (charger, supprimer, enregistrer les réglages actuels sous un nom) ; puis la table des réglages, un cadre par groupe, le bon contrôle selon le type (liste déroulante pour un choix, case pour un booléen, compteur borné pour un entier, champ texte, champ masqué « unchanged » pour un mot de passe), la clé, le défaut, les bornes et « applied at the next boot » sous chaque champ ; **Save** n'envoie que ce qui a changé ; **Defaults for …** remet le groupe à zéro après confirmation |
+| **Calibration** | Hall : valeurs en direct, captures ouvert / fermé par aile, **Compute and save thresholds** (25 % / 75 % entre les deux), et la calibration **automatique** par aile (`cal hall auto`) ; IMU : axe dominant, debout, capture, désactivation du contrôle ; trims des ailes : deux curseurs (la tourelle fait tourner l'aile 2 s au relâchement), **Save trims** ; visée : `aim` et `aim test` |
+| **Tests** | l'**éditeur de scénarios** (choisir un scénario, *Edit* le charge dans l'éditeur, *Save to the turret* l'enregistre sous un nom, *Delete* le supprime) ; mécanique (ailes, canons, servos, un servo au choix avec angle ou µs, démo, resume, `power full` / `limited`), audio (tonalité, tir, muet, gains, voix), LEDs (couleurs, arc-en-ciel, normal), **simulation radar** (x, y, Simulate, Stop, octets bruts, rapport), **scénarios** (liste, Run, Stop), divers (scan I²C, IMU, Hall, entrées, auto-test rapide / complet / rapport) et une ligne de commande avec l'aide par catégorie |
+| **Voices** | les répliques vocales stockées sur la tourelle, un dossier par situation : arbre des fichiers avec leur taille, **Listen** (le MP3 est téléchargé et ouvert dans le lecteur du PC), **Delete**, **Upload MP3 into…** (choix du dossier puis du fichier), espace libre de LittleFS ; `voice rescan` pour que le firmware recompte les fichiers |
+| **Screen** | *Save screenshot (PNG)…* enregistre l'écran ; les six lignes de l'écran de debug comme sur l'OLED (titre et ligne sélectionnée inversés), rafraîchies chaque seconde, et les touches : tourner, appui, appui long, A, A long, B, B long. Fonctionne sans OLED (écran virtuel du firmware) |
+| **Log** | le journal avec rafraîchissement automatique (case à cocher), bouton Refresh, effacement de l'affichage ; les réponses des commandes lancées depuis l'application s'y ajoutent aussi |
+| **Maintenance** | envoi d'un `firmware.bin` (choix du fichier, confirmation), **mise à jour depuis GitHub** (Check, Install, état de la dernière vérification), **historique des cycles** (affichage, enregistrement en CSV, résumé console), **journal des défauts** (chaque défaut apparu avec l'heure), rapport de plantage (journal précédent, téléchargement et effacement du core dump), système (reboot, remise à zéro des réglages, **export** et **import** des réglages en JSON) |
+
+Toute action dangereuse (auto-test complet, veille profonde, mise à jour, reboot, remise à zéro, effacement du core dump, défauts d'un groupe) demande confirmation.
+
+### Ce que l'application ne fait pas
+
+- Elle ne modifie pas la tourelle d'elle-même : chaque bouton est une commande console ou une route de l'API, les mêmes que la page web, avec les mêmes garde-fous côté firmware (mode test, un servo à la fois, refus en défaut).
+- Elle n'a pas de mode hors ligne : sans tourelle (ni simulateur), les cases restent à « – ».
+- Les positions des cibles viennent de `radar.list` dans `/api/status` (ajouté le 16.11.2026) : un firmware plus ancien montre la zone sans cibles.
+
+### Connexion par le port COM
+
+```
+python -m tools.turret_app --host COM3        # ou choisir COM3 dans la liste du champ « Turret », puis Connect
+```
+
+- Le firmware (depuis le 19.11.2026) répond sur sa console USB à `api get <id> <route>` (le corps de la route web : statut, méta, réglages, écran, scénarios, profils, voix, journal, historique, défauts, scan WiFi) et à `api cmd <id> <commande>` (une commande console et sa réponse). Chaque réponse est une trame `\x1e@API <id> <statut> <longueur>` suivie du corps, écrite d'un bloc : les lignes du journal ne la coupent jamais, et tout ce qui n'est pas une trame est le **journal en direct**, affiché dans l'onglet Log.
+- Pas d'identifiants : le câble suffit (comme pour la console).
+- Ce qui ne passe pas par le port COM, faute de route binaire sur la console : envoi d'un firmware, envoi et écoute d'un MP3, envoi et suppression d'un scénario, téléchargement du core dump. L'application l'indique dans la barre d'état ; utiliser le WiFi pour ces actions (ou `pio run -t upload` pour le firmware).
+- Une commande fait au plus 126 caractères (tampon de la console).
+- Le port est réservé tant que l'application est ouverte : fermer le moniteur série de PlatformIO avant, et l'application avant de flasher.
+
+## 4. Exécutable sans Python
+
+`tools/turret_app/turret_app.spec` est une recette PyInstaller : `pip install pyinstaller -r tools/turret_app/requirements.txt`, puis `pyinstaller tools/turret_app/turret_app.spec` depuis `Turret_firmware/` donne `dist/TurretApp/TurretApp.exe` (dossier à copier tel quel, images comprises). Le workflow `release.yml` fait la même chose sous Windows à chaque tag `v*` et attache `TurretApp-windows.zip` à la release GitHub, à côté des binaires du firmware.
+
+## 5. Mise au point et tests
+
+- `python -m tools.turret_app --host 127.0.0.1:8080 --smoke` ouvre la fenêtre, attend un statut, passe sur chaque onglet et quitte avec le code 0 (1 si aucun statut n'est arrivé). C'est le test utilisé le 16.11.2026, hors écran (`QT_QPA_PLATFORM=offscreen`), contre le simulateur.
+- Le code est en deux fichiers : `client.py` (l'API : requêtes, authentification, en-tête `Origin`, lecture d'une réponse de commande dans le journal) et `app.py` (la fenêtre : un `Poller` dans un `QThread`, les onglets, les graphiques `pyqtgraph`). Le client en ligne de commande `turret.py` a sa propre petite classe `Turret`, sans dépendance, pour rester un fichier unique.
+- Sous Windows, `turret.py` force la sortie en UTF-8 (textes français de l'écran).
+
+## 6. Pièges connus
+
+- `portal-turret.local` demande que le PC résolve mDNS (Windows 10+ et macOS le font ; sous Linux, Avahi). Sinon, l'adresse IP affichée dans l'onglet État ou sur la page WiFi de l'OLED.
+- Un `POST` fait avec un autre outil (`curl` sans `Origin`) passe ; avec un `Origin` différent de l'adresse de la tourelle il est refusé (403).
+- Les réponses des commandes sont lues dans le journal 0,5 s après l'envoi : une commande longue (auto-test, calibration automatique) poursuit ses messages dans l'onglet Log.
+- Le simulateur refuse `demo`, `wings` et `guns` tant que `power full` n'a pas été donné, comme la tourelle en mode debug.

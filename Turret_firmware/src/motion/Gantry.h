@@ -33,6 +33,11 @@ public:
   bool HasPendingAttach();
   void DetachAll();
   bool HasHallFault() const;
+  // Both wings at their open threshold; any wing still moving; a wing whose
+  // last movement ended on its timeout short of its threshold (Wing::IsBlocked).
+  bool WingsOpen();
+  bool WingsMoving() const;
+  bool WingBlocked() const;
   // L4 (loadtest): attach gap imposed in RAM; 0 = back to ServoStagger.
   void SetStaggerOverride(ulong ms) { staggerOverrideMs = ms; }
   // Speed ramp (setting ServoRamp) on the positional servos (rotations and
@@ -61,10 +66,13 @@ private:
   void ApplyRamp();
   void UpdateHallPower(ulong now);
 
-  float X_AXIS_GEAR_RATIO = 75.0 / 17.0;
-  float Z_AXIS_GEAR_RATIO = 30.0 / 15.0;
-  float ANGLE_OFFSET_X = -3.4;
-  float ANGLE_OFFSET_Z = 0;
+  // Servo degrees per turret degree (the upstream V4 mechanics).
+  static constexpr float X_AXIS_GEAR_RATIO = 75.0f / 17.0f;
+  static constexpr float Z_AXIS_GEAR_RATIO = 30.0f / 15.0f;
+  // Settings AngleOffsetX / AngleOffsetZ (degrees, before the gear ratio).
+  float angleOffsetX = 0;
+  float angleOffsetZ = 0;
+  bool aimInvertZ = false; // setting AimZInvert: the Z servo turns the other way than the radar x axis
   ulong servoStaggerMs = 250;
   ulong staggerOverrideMs = 0;
   ulong servoIdleMs = 5000;
@@ -79,5 +87,5 @@ private:
   Wing wingRight;
   ServoChannel rotateX;
   ServoChannel rotateZ;
-  Settings *settings;
+  Settings *settings = nullptr;
 };

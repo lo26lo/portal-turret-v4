@@ -1,43 +1,43 @@
 #include "ActivateState.h"
 #include "StateMachine.h"
-
-namespace {
-// The deploy voice line (01_activate, up to 3.2 s) ends before the first shot,
-// but never holds the turret back longer than this from the activation.
-const ulong VOICE_WAIT_MAX_MS = 3500;
-} // namespace
-
-void ActivateRoutine::Initialize(Turret &_turret) {
-  turret = &_turret;
-}
-
-int ActivateRoutine::runCoroutine() {
-  COROUTINE_BEGIN();
-  startedAt = millis();
-  turret->audio.PlayVoice(Voice::Activate);
-  turret->gantry.OpenWings();
-  COROUTINE_AWAIT(turret->gantry.GetWingLeft().IsOpen() && turret->gantry.GetWingRight().IsOpen());
-  turret->gantry.GetWingLeft().GetGun().Extend();
-  turret->gantry.GetWingRight().GetGun().Extend();
-  COROUTINE_DELAY(500);
-  COROUTINE_AWAIT(!turret->audio.IsVoicePlaying() || millis() - startedAt >= VOICE_WAIT_MAX_MS);
-  COROUTINE_END();
-}
-
-void ActivateState::Initialize(StateMachine *stateMachine, Turret &turret) {
-  BaseState::Initialize(stateMachine, turret);
-  activateRoutine.Initialize(turret);
-}
+#include "board/Log.h"
+#include "logic/CycleLogic.h"
 
 void ActivateState::OnActivate() {
   BaseState::OnActivate();
-  turret->stats.CountCycle(); // one cycle = one deployment, however many bursts follow
-  activateRoutine.reset();
+  // One cycle = one deployment, however many bursts follow; the history keeps
+  // the target that started it (none for a demo cycle).
+  int8_t target = turret->radar.FirstTargetInZone();
+  const RadarTarget *t = target >= 0 ? &turret->radar.GetTarget(target) : nullptr;
+  turret->stats.CountCycle(t ? t->x : 0, t ? t->y : 0);
+  sequence.Begin(millis());
+  // FastCms: a target coming fast gets the alarm line, and the burst does not
+  // wait for the line to end (the turret is "angry").
+  fast = t != nullptr && logic::IsFastTarget(t->speed, turret->settings.GetInt(SettingId::FastCms));
+  if (fast) {
+    Log.printf("Activate: fast target (%d cm/s), alarm\n", t->speed);
+  }
+  turret->audio.PlayVoice(fast ? Voice::Alarm : Voice::Activate);
+  turret->gantry.OpenWings();
 }
 
 void ActivateState::Update(ulong deltaTime) {
-  activateRoutine.runCoroutine();
-  if (activateRoutine.isDone()) {
-    stateMachine->GoToState(StateId::FiringState);
+  Gantry &gantry = turret->gantry;
+  logic::ActivateInputs in;
+  in.wingsOpen = gantry.WingsOpen();
+  in.wingBlocked = gantry.WingBlocked();
+  in.voicePlaying = !fast && turret->audio.IsVoicePlaying();
+  in.now = millis();
+  switch (sequence.Step(in)) {
+  case logic::ActivateAction::ExtendGuns:
+    gantry.GetWingLeft().GetGun().Extend();
+    gantry.GetWingRight().GetGun().Extend();
+    break;
+  case logic::ActivateAction::StartFiring: stateMachine->GoToState(StateId::FiringState); break;
+  case logic::ActivateAction::Retire:
+    Log.println("Activate: a wing did not open, retiring");
+    stateMachine->GoToState(StateId::Disengage);
+    break;
+  case logic::ActivateAction::Wait: break;
   }
 }

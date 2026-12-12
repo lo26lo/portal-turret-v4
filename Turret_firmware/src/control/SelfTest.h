@@ -18,7 +18,7 @@ class SelfTest {
 public:
   enum class Result : uint8_t { Pending, Ok, Fail, Skip, Check };
 
-  static const uint8_t ENTRY_COUNT = 19;
+  static const uint8_t ENTRY_COUNT = 20;
 
   void Initialize(Turret &turret, StateMachine &stateMachine, Actions &actions);
   // Starts a test and returns a one-line answer. `displayPresent`: an OLED answered at boot.
@@ -40,7 +40,7 @@ public:
 
 private:
   void RunPassiveChecks(bool displayPresent);
-  void Set(uint8_t entry, Result result) { results[entry] = result; }
+  void Set(uint8_t entry, Result result, const char *note = nullptr);
   void Next(ulong now);
   void Finish(const char *reason);
   String Run(const char *command);
@@ -50,6 +50,8 @@ private:
   Actions *actions = nullptr;
 
   Result results[ENTRY_COUNT] = {};
+  // Why an entry failed, when the firmware knows ("eFuse tripped", "timeout").
+  char notes[ENTRY_COUNT][28] = {};
   bool running = false;
   bool hasRun = false;
   uint8_t entry = 0; // active entry being tested

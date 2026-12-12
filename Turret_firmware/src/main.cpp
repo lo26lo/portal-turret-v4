@@ -57,6 +57,8 @@ Turret turret{gantry, motion, radar, audio, light, server, settings, board, stat
 // Voice line when the turret is knocked over (IMU, ImuUpAxis calibrated).
 logic::TipWatch tipWatch;
 
+bool MenuDrivesInputs();
+
 // A3: after a crash, the core dump summary and the last lines logged before the reset.
 void PrintCrashReport() {
   CoreDump::Begin();
@@ -171,8 +173,9 @@ void setup() {
   actions.SetDebugUi([](logic::MenuKey key) { debugUi.Key(key); }, []() { return debugUi.ScreenText(); },
                      []() { return debugUi.HasDisplay(); });
   actions.SetSettingsListener([]() { debugUi.ApplySettings(); });
+  actions.SetScreenJson([]() { return debugUi.ScreenJson(); });
   server.SetScreenProvider([]() { return debugUi.ScreenJson(); });
-  board.SetNavigationButtons(debugUi.IsMenuActive() && debugUi.HasDisplay());
+  board.SetNavigationButtons(MenuDrivesInputs());
   accessPoint.Start(settings);
   station.Start(settings); // home network + NTP, if StaSsid is set
   server.Initialize(settings, actions, station);
@@ -205,6 +208,21 @@ void setup() {
   prevTime = millis();
 }
 
+// Debug mode with a screen: the buttons and the knob drive the menu instead
+// of their normal functions (ui/DebugUi).
+bool MenuDrivesInputs() {
+  return debugUi.IsMenuActive() && debugUi.HasDisplay();
+}
+
+// A key for the menu, or its normal-mode command (empty: nothing).
+void MenuKeyOrCommand(logic::MenuKey key, const char *command) {
+  if (MenuDrivesInputs()) {
+    debugUi.Key(key);
+  } else if (command[0] != '\0') {
+    Log.println(actions.Execute(command));
+  }
+}
+
 // D3: A = demo cycle, B short = mute / unmute, B long = WiFi on / off (v0.1).
 // F2.5, both boards: PROG held 3 s (SW1 open) = WiFi on / off; v2: also the
 // remote button (J20) held 3 s.
@@ -213,14 +231,19 @@ void HandleButtons() {
   if (board.TakeUserPress()) {
     sleepControl.NoteActivity();
   }
+  // v2 remote button, short press: friend mode on / off (greets instead of firing).
+  if (board.TakeExtPress() == ButtonEvent::ShortPress) {
+    Log.println(actions.Execute(board.IsFriend() ? "friend off" : "friend"));
+  }
   if (board.TakeProgEvent() == ButtonEvent::LongPress) {
     Log.println(actions.Execute(accessPoint.IsOn() ? "wifi off" : "wifi on"));
   }
   ButtonEvent a = board.buttonA.TakeEvent();
   ButtonEvent b = board.buttonB.TakeEvent();
-  if (a != ButtonEvent::None || b != ButtonEvent::None) {
-    sleepControl.NoteActivity();
+  if (a == ButtonEvent::None && b == ButtonEvent::None) {
+    return;
   }
+  sleepControl.NoteActivity();
 #ifdef TURRET_BRINGUP
   if (a != ButtonEvent::None) {
     Log.printf("Button A: %s\n", a == ButtonEvent::LongPress ? "long" : "short");
@@ -229,32 +252,23 @@ void HandleButtons() {
     Log.printf("Button B: %s\n", b == ButtonEvent::LongPress ? "long" : "short");
   }
 #endif
-  // Debug mode with a screen: A and B drive the menu (A next / previous,
-  // B enter / back) instead of their normal functions.
-  if (debugUi.IsMenuActive() && debugUi.HasDisplay()) {
-    if (a != ButtonEvent::None) {
-      debugUi.Key(a == ButtonEvent::LongPress ? logic::MenuKey::ALong : logic::MenuKey::A);
-    }
-    if (b != ButtonEvent::None) {
-      debugUi.Key(b == ButtonEvent::LongPress ? logic::MenuKey::BLong : logic::MenuKey::B);
-    }
-    return;
-  }
-  if (a == ButtonEvent::ShortPress && stateMachine.GetCurrentStateId() == StateId::Idle) {
-    Log.println(actions.Execute("demo"));
+  // Menu: A next / previous, B enter / back. Normal mode: A short = demo
+  // (from Idle only), B short = mute, B long = WiFi.
+  if (a == ButtonEvent::ShortPress) {
+    MenuKeyOrCommand(logic::MenuKey::A, stateMachine.GetCurrentStateId() == StateId::Idle ? "demo" : "");
+  } else if (a == ButtonEvent::LongPress) {
+    MenuKeyOrCommand(logic::MenuKey::ALong, "");
   }
   if (b == ButtonEvent::ShortPress) {
-    Log.println(actions.Execute("mute"));
-  }
-  if (b == ButtonEvent::LongPress) {
-    Log.println(actions.Execute(accessPoint.IsOn() ? "wifi off" : "wifi on"));
+    MenuKeyOrCommand(logic::MenuKey::B, "mute");
+  } else if (b == ButtonEvent::LongPress) {
+    MenuKeyOrCommand(logic::MenuKey::BLong, accessPoint.IsOn() ? "wifi off" : "wifi on");
   }
 }
 
-// Rotary encoder. Debug mode with a screen: it drives the menu like the
-// buttons (turn = next / previous or value -/+, push = enter, push held =
-// back). Otherwise: turn = volume, push = mute / unmute, shown on the screen,
-// push held = demo cycle (F2.5: the v2 has no button A).
+// Rotary encoder. Menu: turn = next / previous or value -/+, push = enter,
+// push held = back. Normal mode: turn = volume, push = mute / unmute, shown
+// on the screen, push held = demo cycle (F2.5: the v2 has no button A).
 void HandleEncoder() {
   int32_t steps = encoder.TakeSteps();
   ButtonEvent push = encoder.TakeEvent();
@@ -262,7 +276,7 @@ void HandleEncoder() {
     return;
   }
   sleepControl.NoteActivity();
-  if (debugUi.IsMenuActive() && debugUi.HasDisplay()) {
+  if (MenuDrivesInputs()) {
     for (; steps > 0; steps--) {
       debugUi.Key(logic::MenuKey::Clockwise);
     }
@@ -289,22 +303,25 @@ void HandleEncoder() {
   debugUi.ShowVolume(audio.GetVolume(), audio.amp.IsMuted());
 }
 
-void UpdateFaults() {
-  // Statistics: a target that appears on the radar.
+// Statistics: a target that appears on the radar.
+void CountRadarTargets() {
   static uint8_t lastTargetCount = 0;
   uint8_t targetCount = radar.GetTargetCount();
   if (targetCount > lastTargetCount) {
     stats.CountTarget();
   }
   lastTargetCount = targetCount;
+}
 
+// Red LED codes 4 and 5 (radar, Hall), and the power fault (plan §4).
+void UpdateFaults() {
   // Counted from the start of the radar (v2: its rail may go off and on).
   bool radarDown =
       radar.IsRunning() && millis() - radar.GetStartedAt() > RADAR_TIMEOUT_MS && !radar.IsAlive(RADAR_TIMEOUT_MS);
   board.SetFault(Fault::Radar, radarDown);
   board.SetFault(Fault::Hall, gantry.HasHallFault());
 
-  // Plan §4: PWR_FLT low, even briefly (interrupt) -> shed the load at once.
+  // PWR_FLT low, even briefly (interrupt) -> shed the load at once.
   bool powerFaultEvent = board.TakePowerFaultEvent();
   if (powerFaultEvent) {
     // L5: timestamped, with what was running, before the load is shed.
@@ -326,6 +343,17 @@ void UpdateFaults() {
 #endif
 }
 
+// B6, LedEffect "living eye": the ring follows the state machine.
+Light::Mood MoodOf(StateId state) {
+  switch (state) {
+  case StateId::Activate: return Light::Mood::Acquired;
+  case StateId::FiringState: return Light::Mood::Firing;
+  case StateId::Searching: return Light::Mood::Searching;
+  case StateId::Idle: return board.IsFriend() ? Light::Mood::Friend : Light::Mood::Idle;
+  default: return Light::Mood::Idle;
+  }
+}
+
 void loop() {
   ulong currentTime = millis();
   ulong deltaTime = currentTime - prevTime;
@@ -340,6 +368,7 @@ void loop() {
   HandleButtons();
   encoder.Update(currentTime);
   HandleEncoder();
+  CountRadarTargets();
   UpdateFaults();
   actions.Update(); // console, web commands, OTA shutdown, reboot
   station.Update();
@@ -358,14 +387,13 @@ void loop() {
     gantry.SetHallPower(Gantry::HallPower::WhileMoving);
   }
   gantry.Update(deltaTime);
-  // B6, LedEffect "living eye": the ring follows the state machine.
-  switch (stateMachine.GetCurrentStateId()) {
-  case StateId::Activate: light.SetMood(Light::Mood::Acquired); break;
-  case StateId::FiringState: light.SetMood(Light::Mood::Firing); break;
-  case StateId::Searching: light.SetMood(Light::Mood::Searching); break;
-  default: light.SetMood(Light::Mood::Idle); break;
+  // Servo wear counters (statistics): what each channel did this loop.
+  for (uint8_t i = 0; i < Gantry::CHANNEL_COUNT; i++) {
+    ServoChannel &channel = gantry.GetChannel(i);
+    stats.AddServoUse(i, channel.TakeMoves(), channel.TakeAttachedMs(currentTime), currentTime);
   }
-  light.Update(deltaTime);
+  light.SetMood(MoodOf(stateMachine.GetCurrentStateId()));
+  light.Update();
   motion.Update(deltaTime);
   if (tipWatch.Update(motion.CanCheckUpright(), motion.IsUpright(), currentTime)) {
     audio.PlayVoice(Voice::Tipped);

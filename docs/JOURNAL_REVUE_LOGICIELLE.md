@@ -2,6 +2,23 @@
 
 **12 décembre 2026 · Première revue · `main` à `cb4970e44b36629ad83c15d209489b829cc0ff23`**
 
+## 13 décembre 2026 · Quatrième passe sur l’architecture PC
+
+**Avis.** Le journal et les champs locaux se testent maintenant sans lancer la fenêtre principale. Leur architecture obtient **4/5**. La [note du client pour son architecture globale](QUALITY_REVIEW.md) reste à **3/5**. `MainWindow` conserve 68 méthodes et son assemblage reste peu couvert.
+
+**Vérifications.** La révision `2815f1b` passe les contrôles PC sur [Ubuntu](https://github.com/lo26lo/portal-turret-v4/actions/runs/49157650040/job/151218826291) et [Windows](https://github.com/lo26lo/portal-turret-v4/actions/runs/49157650040/job/151218826094). Sous Linux, 92 tests réussissent, dont 11 nouveaux. Les cinq modules locaux suivis par le seuil de 98 % atteignent ensemble 100 %. L’ensemble du client reste à 43 % en arrondi. La [matrice des essais](TEST_MATRIX.md) rapporte séparément le statut de la construction générale.
+
+| Point | Observation | Décision et preuve |
+|---|---|---|
+| P24 | Une actualisation pendant le choix du fichier modifiait les totaux du bilan demandé. | Le test d’abord en échec vérifie que l’export correspond au moment du clic pendant que la vue continue de recevoir de nouvelles lignes. |
+| R05 · Journal | L’affichage Qt gérait aussi l’historique, les filtres et les fichiers. | `LogBuffer` garde les 4 096 lignes et filtre sans Qt. `LogPanel` affiche le résultat. Les dialogues traitent les chemins et les erreurs. Les tests vérifient les imports dans deux interpréteurs isolés. |
+| R05 · Champs | La construction des champs dépendait de la fenêtre entière. | `form_fields.py` regroupe la présentation des champs. `app.py` passe de 1 787 à 1 733 lignes. En comptant les champs extraits, la couverture passe de 15,26 à 15,58 %. |
+| P25 · Fermeture | Les objets suivis disparaissaient, mais la connexion du bouton Actualiser conservait de petites allocations Python. | Le signal Qt est désormais relié directement. Entre les cycles 50 et 550, la médiane des allocations nettes attribuées à cette ligne passe de 523 à 0 sur trois essais. La mémoire résidente du processus augmente encore de 304 Kio en médiane. |
+
+[Architecture et reproduction](architecture-client-pc.md) · [Mesures](mesures/pc-2815f1b.json) · [Défauts](BUG_TRACKER.md) · [Feuille de route](ROADMAP.md)
+
+---
+
 ## 13 décembre 2026 · Troisième passe sur le client PC
 
 **Avis.** Le défaut le plus important concernait les aperçus audio. Le nettoyage du dossier pouvait effacer un fichier qui n’appartenait pas à la session. La suppression porte désormais sur chaque aperçu identifié. Le test conserve un fichier témoin. La [grille](QUALITY_REVIEW.md) maintient les deux 5/5 des opérations locales JSON et CSV et relève l’affichage Qt de 3 à **4/5**. Les contrôles automatisés ne suffisent pas à juger du confort de lecture sur écran physique.
@@ -285,6 +302,8 @@ Dans l’environnement cloud préparé, depuis `/workspace/portal-turret-v4/Turr
 | 13/12/2026 | P20, R01 et R07 · `5625d38` | Nettoyage des aperçus et récupération sans liens physiques | Lecteur externe, fichier témoin et destination concurrente | Vérifié sous Ubuntu et Windows, limites R01b et R07 |
 | 13/12/2026 | P21–P23 · `e5cc3c6` | Contraste et mise en page du journal | Deux échecs Windows suivis de deux travaux PC réussis, contrôle sous X11 virtuel | Vérifié à 100 et 200 % |
 | 13/12/2026 | R06 · `e5cc3c6` | Trois courbes de 100 000 points | Cinq paires de mesures avec contrôle de chaque point | Baisse du pic mémoire confirmée sous Linux |
+| 13/12/2026 | P24 · `6a43ee6` | Figer le bilan avant le choix du chemin | Échec reproduit, puis test avec filtre et actualisation | Vérifié sur Ubuntu et Windows |
+| 13/12/2026 | R05 et P25 · `2815f1b` | Modèle du journal, dialogues, champs et fermeture | Deux tests d’import isolés, signaux Qt et fermeture | Cinq cycles sous Ubuntu et Windows, essais prolongés de 50 et 550 cycles sous Linux |
 | À compléter | Identifiant et commit | Correction retenue ou justification du report | Résultat daté et plateforme | À vérifier |
 
 Pour clôturer un point, ajouter une ligne avec la révision corrigée et le résultat obtenu. Garder l’entrée initiale afin de conserver l’historique des décisions.

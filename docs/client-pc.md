@@ -124,7 +124,7 @@ Le texte d’origine du journal reste inchangé. Dans cet exemple, le filtre ang
 
 ![Même journal filtré avec les commandes en anglais et un résultat sur sept](img/journal-pc-en.png)
 
-**Exporter le bilan anonyme…** crée un fichier JSON local. Il contient la version du format et le nombre de lignes par niveau, tous filtres confondus. Aucun message, chemin, nom de clé ou contenu de sauvegarde n’est inclus. Le masquage de certains messages dans l’interface reste partiel. Conserver les journaux bruts et les captures d’écran dans un espace privé.
+**Exporter le bilan anonyme…** crée un fichier JSON local. Il contient la version du format et le nombre de lignes par niveau au moment du clic, tous filtres confondus. Une actualisation pendant le choix du fichier ne change plus le bilan en cours. Aucun message, chemin, nom de clé ou contenu de sauvegarde n’est inclus. Le masquage de certains messages dans l’interface reste partiel. Conserver les journaux bruts et les captures d’écran dans un espace privé.
 
 **Comparer deux sauvegardes…** ouvre successivement une ancienne copie puis une plus récente. Le panneau indique combien de clés ont été ajoutées, supprimées ou modifiées. Les fichiers restent intacts. Un changement de type compte comme une modification.
 
@@ -161,7 +161,7 @@ La [matrice des essais](TEST_MATRIX.md) indique les versions testées, les comma
 ### Autres essais
 
 - `python -m tools.turret_app --host 127.0.0.1:8080 --smoke` ouvre la fenêtre, attend un statut, passe sur chaque onglet et quitte avec le code 0 (1 si aucun statut n'est arrivé). C'est le test utilisé le 16.11.2026, hors écran (`QT_QPA_PLATFORM=offscreen`), contre le simulateur.
-- `turret_app/client.py` gère les échanges et `worker.py` le travail en arrière-plan. `app.py` assemble la fenêtre. `widgets.py`, `theme.py` et `log_tab.py` regroupent les vues. `file_dialogs.py` gère les dialogues de fichiers. `recording.py` et `reports.py` traitent les CSV et les bilans locaux. La CLI et Qt partagent les fonctions de sauvegarde de `turret.py`, qui reste utilisable seul.
+- `turret_app/app.py` assemble la fenêtre. Les [responsabilités des composants locaux](architecture-client-pc.md) sont séparées entre les vues Qt, les dialogues et le traitement des données. La CLI `turret.py` reste autonome. Les dialogues JSON réutilisent son lecteur et son écriture de fichiers.
 - Sous Windows, `turret.py` force la sortie en UTF-8 (textes français de l'écran).
 
 ## 6. Pièges connus

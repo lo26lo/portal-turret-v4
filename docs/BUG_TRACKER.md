@@ -1,8 +1,18 @@
 # Suivi des défauts logiciels
 
-**13 décembre 2026 · Client PC · Base `b9e5d39` · Corrections de `eae3842` à `e5cc3c6`**
+**13 décembre 2026 · Client PC · Base `b9e5d39` · Corrections de `eae3842` à `2815f1b`**
 
 [Journal des revues](JOURNAL_REVUE_LOGICIELLE.md) · [Notes](QUALITY_REVIEW.md) · [Essais](TEST_MATRIX.md) · [Suites proposées](ROADMAP.md)
+
+## Quatrième passe · `6a43ee6` et `2815f1b`
+
+Les [tests d’architecture](../Turret_firmware/tools/tests/test_local_architecture.py) et le [test d’export](../Turret_firmware/tools/tests/test_dialogs.py) passent sur [Ubuntu](https://github.com/lo26lo/portal-turret-v4/actions/runs/49157650040/job/151218826291) et [Windows](https://github.com/lo26lo/portal-turret-v4/actions/runs/49157650040/job/151218826094).
+
+| ID | État | Reproduction et dernier résultat |
+|---|---|---|
+| P24 | Corrigé | Avec une information et une erreur au clic, une actualisation pendant le dialogue remplaçait les deux compteurs par un avertissement. `test_report_describes_log_at_click_even_if_dialog_processes_a_refresh` échouait avant la correction. Le fichier décrit désormais les deux lignes initiales et la vue montre la mise à jour. |
+| R05 | Séparation vérifiée pour le journal et les champs | `test_log_model_works_with_only_the_standard_library` exerce le modèle sans Qt. `test_local_views_load_without_window_cli_or_transport` vérifie les imports des vues dans un processus neuf. Le test de fermeture vérifie cinq clics dans cinq fenêtres successives. |
+| P25 | Corrigé pour la connexion Qt | Le relais du signal par `.emit` laissait entre 509 et 529 allocations Python nettes attribuées à cette ligne sur 500 cycles mesurés. La connexion directe dans `2815f1b` ramène ce résultat à zéro dans les trois essais. [Limites de la mesure](architecture-client-pc.md) |
 
 ## Troisième passe · `e5cc3c6`
 
@@ -55,14 +65,14 @@ Les tests cités se trouvent dans [test_local_files.py](../Turret_firmware/tools
 
 ## Limites et risques ouverts
 
-Les points ci-dessous restent ouverts après la troisième passe. Les résultats des essais antérieurs sont conservés dans [la première version du suivi](https://github.com/lo26lo/portal-turret-v4/blob/aa470b9/docs/BUG_TRACKER.md).
+Les points ci-dessous restent ouverts après la quatrième passe. Les résultats des essais antérieurs sont conservés dans [la première version du suivi](https://github.com/lo26lo/portal-turret-v4/blob/aa470b9/docs/BUG_TRACKER.md).
 
 | ID | État et conséquence | Critère de clôture |
 |---|---|---|
 | P07 | Limite déjà documentée. Deux lectures successives identiques sont ambiguës quand un journal tourne. | Distinguer une répétition réelle d’une seconde lecture des mêmes lignes dans un essai sur journal synthétique. |
 | R01b | Un arrêt forcé avant la création du marqueur ou un cache non inscriptible peut laisser un aperçu. | Vérifier la gestion de ces fichiers sans confondre une session active et une session arrêtée. Les copies sans marqueur sont actuellement conservées. |
 | R04 | Le masquage de l’affichage dépend de motifs connus. | Tester les nouveaux formats de journal et un corpus de sauvegardes utilisateur anonymisées. Continuer à exclure le texte libre des bilans. |
-| R05 | La fenêtre possède encore 70 méthodes et trois avertissements Ruff `E741` persistent. | Tester d’autres dialogues indépendants dans de petites fenêtres et suivre la dette de style séparément. |
+| R05 | La fenêtre conserve 68 méthodes. La couverture de `app.py` seul atteint 12,76 %. Trois avertissements Ruff `E741` persistent. | Étendre les essais de composition locale et de fermeture aux deux plateformes. Suivre la couverture à périmètre comparable après extraction de modules. |
 | R07 | Les essais simulent l’absence de liens physiques. La compatibilité FAT et exFAT reste à établir. | Répéter la récupération, la création concurrente et le refus d’écriture sur de vrais volumes. |
 
 Pour chaque nouvelle clôture, indiquer la date, la révision, le système, le scénario et le résultat obtenu. Garder la ligne de départ dans l’historique.

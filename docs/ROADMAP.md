@@ -24,6 +24,12 @@
 - Deux défauts de largeur observés sous Windows sont corrigés. Les actions du journal tiennent sur plusieurs lignes et le contraste du texte sélectionné atteint 6,11 pour 1. L’affichage Qt passe à 4/5.
 - Pour trois courbes de 100 000 points, le pic médian du processus baisse de 10,38 Mio. Les [mesures](mesures/pc-e5cc3c6.json) conservent les dix essais et la couverture de 43 % du client PC.
 
+## Livré de `6a43ee6` à `2815f1b`
+
+- Le [modèle de journal](architecture-client-pc.md) fonctionne sans Qt. Les formulaires et le panneau se créent sans la fenêtre principale. Les tests vérifient ces dépendances dans des interpréteurs neufs.
+- Le bilan correspond aux lignes présentes au clic, même si l’utilisateur prend le temps de choisir un fichier et que la vue change entre-temps.
+- Les 92 essais Linux comprennent 11 nouveaux cas. Les cinq modules locaux soumis au seuil de 98 % atteignent ensemble 100 %. La couverture de `app.py` et des champs extraits passe de 15,26 à 15,58 %.
+
 ## Ordre recommandé
 
 | Priorité | Travail proposé | Preuve pour décider que c’est terminé |
@@ -32,7 +38,7 @@
 | 2 · Sauvegardes et journaux | Compléter les essais de comparaison par un corpus utilisateur anonymisé. | Les totaux correspondent à des résultats déterminés à l’avance. Le bilan exporté omet les noms de clés et les messages. [R04](BUG_TRACKER.md) |
 | 3 · Interface | Vérifier la lisibilité et les parcours au clavier sur des écrans physiques Windows et Linux. | Consigner la résolution, le facteur d’échelle, les parcours en français et en anglais et les éventuels libellés tronqués. Vérifier aussi la lecture des noms accessibles. |
 | 4 · Compatibilité | Répéter les scénarios de récupération sur FAT et exFAT. | Comparer les octets des copies récupérées. En cas d’échec ou de création concurrente, conserver la source et tout fichier préexistant. [R07](BUG_TRACKER.md) |
-| 5 · Maintenance | Poursuivre la séparation des vues locales et de la fenêtre principale. | Tester les dialogues isolément et suivre la couverture de `app.py`, actuellement de 15 %. [R05](BUG_TRACKER.md) |
+| 5 · Architecture | Étendre le contrôle de fermeture des vues locales aux dialogues natifs et aux deux systèmes. | Rejouer les [cycles de fermeture](architecture-client-pc.md) avec les dialogues natifs sur les deux systèmes. Comparer les objets retenus et la mémoire du processus. Mesurer la couverture des modules avant et après chaque extraction. [R05](BUG_TRACKER.md) |
 
 ## Règle de réévaluation proposée
 

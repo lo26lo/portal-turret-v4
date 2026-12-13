@@ -1,0 +1,377 @@
+{
+  "revision": "2815f1b9cfb4328cf36880d6062fa67c8f4cc6af",
+  "baseline": "92dfcc8593dacd2c7d0fe0d8e44620e932d42a5b",
+  "test_date": "2026-12-13",
+  "local_environment": "Linux x86_64, Python 3.12.14, Qt offscreen",
+  "python_tests_passed": 92,
+  "windows_skips": [
+    "test_public_cache_is_rejected",
+    "test_old_libc_fails_closed"
+  ],
+  "pc_ci": [
+    {
+      "completedAt": "2026-12-13T20:09:17Z",
+      "conclusion": "success",
+      "id": 151218826094,
+      "name": "offline (windows-latest)",
+      "status": "completed",
+      "url": "https://github.com/lo26lo/portal-turret-v4/actions/runs/49157650040/job/151218826094"
+    },
+    {
+      "completedAt": "2026-12-13T20:09:10Z",
+      "conclusion": "success",
+      "id": 151218826291,
+      "name": "offline (ubuntu-latest)",
+      "status": "completed",
+      "url": "https://github.com/lo26lo/portal-turret-v4/actions/runs/49157650040/job/151218826291"
+    }
+  ],
+  "separate_build": {
+    "url": "https://github.com/lo26lo/portal-turret-v4/actions/runs/49157650040/job/151218826231"
+  },
+  "local_coverage": {
+    "client": {
+      "num_statements": 2831,
+      "covered_lines": 1255,
+      "num_branches": 758,
+      "covered_branches": 291,
+      "percent": 43.08
+    },
+    "subsets": [
+      {
+        "ci_threshold_percent": 98,
+        "module_names": [
+          "file_dialogs.py",
+          "form_fields.py",
+          "log_tab.py",
+          "recording.py",
+          "reports.py"
+        ],
+        "num_statements": 509,
+        "covered_lines": 509,
+        "num_branches": 118,
+        "covered_branches": 118,
+        "percent": 100.0
+      },
+      {
+        "ci_threshold_percent": 80,
+        "module_names": [
+          "previews.py",
+          "publish.py"
+        ],
+        "num_statements": 115,
+        "covered_lines": 112,
+        "num_branches": 32,
+        "covered_branches": 30,
+        "percent": 96.6
+      }
+    ],
+    "modules_percent": {
+      "tools/turret.py": 55.89,
+      "tools/turret_app/__init__.py": 100.0,
+      "tools/turret_app/__main__.py": 0.0,
+      "tools/turret_app/app.py": 12.76,
+      "tools/turret_app/client.py": 27.11,
+      "tools/turret_app/file_dialogs.py": 100.0,
+      "tools/turret_app/form_fields.py": 100.0,
+      "tools/turret_app/log_tab.py": 100.0,
+      "tools/turret_app/previews.py": 100.0,
+      "tools/turret_app/publish.py": 87.8,
+      "tools/turret_app/recording.py": 100.0,
+      "tools/turret_app/reports.py": 100.0,
+      "tools/turret_app/theme.py": 100.0,
+      "tools/turret_app/widgets.py": 96.3,
+      "tools/turret_app/worker.py": 61.04
+    }
+  },
+  "architecture": {
+    "92dfcc8": {
+      "app_py_lines": 1787,
+      "main_window_methods": 70,
+      "coverage_measured_on": "e5cc3c6",
+      "app_and_fields": {
+        "module_names": [
+          "app.py"
+        ],
+        "num_statements": 1480,
+        "covered_lines": 244,
+        "num_branches": 342,
+        "covered_branches": 34,
+        "percent": 15.26
+      }
+    },
+    "2815f1b": {
+      "app_py_lines": 1733,
+      "main_window_methods": 68,
+      "app_alone": {
+        "module_names": [
+          "app.py"
+        ],
+        "num_statements": 1436,
+        "covered_lines": 203,
+        "num_branches": 328,
+        "covered_branches": 22,
+        "percent": 12.76
+      },
+      "app_and_fields": {
+        "module_names": [
+          "app.py",
+          "form_fields.py"
+        ],
+        "num_statements": 1483,
+        "covered_lines": 250,
+        "num_branches": 340,
+        "covered_branches": 34,
+        "percent": 15.58
+      }
+    }
+  },
+  "qt_scale_2": {
+    "offscreen_tests": 11,
+    "x11_virtual_tests": 12
+  },
+  "log_stress": {
+    "rows": 100000,
+    "scale_factor": 2,
+    "first_retained_id": 95904,
+    "last_retained_id": 99999,
+    "retained": 4096
+  },
+  "local_lifetime": {
+    "cycles": 50,
+    "tracked_weakrefs": 150,
+    "remaining_after_collection": 0,
+    "platform": "Linux, Qt offscreen"
+  },
+  "log_benchmark": {
+    "batches_per_trial": 200,
+    "rows_per_batch": 50,
+    "retained": 4096,
+    "92dfcc8": {
+      "full_render_ms": [
+        9.12,
+        9.11,
+        9.04
+      ],
+      "incremental_ms": [
+        1.47,
+        1.4,
+        1.43
+      ],
+      "median_incremental_ms": 1.43
+    },
+    "2815f1b": {
+      "full_render_ms": [
+        9.24,
+        9.15,
+        9.03
+      ],
+      "incremental_ms": [
+        1.36,
+        1.29,
+        1.33
+      ],
+      "median_incremental_ms": 1.33
+    }
+  },
+  "lifecycle_comparison": {
+    "platform": "Linux offscreen, 3 processes per revision per metric",
+    "cycles": [
+      50,
+      550
+    ],
+    "tracemalloc_line": "tools/turret_app/log_tab.py:132",
+    "net_allocations": [
+      {
+        "revision": "6a43ee6",
+        "deltas": [
+          {
+            "net_count": 509,
+            "net_bytes": 22941
+          },
+          {
+            "net_count": 523,
+            "net_bytes": 23627
+          },
+          {
+            "net_count": 529,
+            "net_bytes": 23921
+          }
+        ]
+      },
+      {
+        "revision": "2815f1b",
+        "deltas": [
+          {
+            "net_count": 0,
+            "net_bytes": 0
+          },
+          {
+            "net_count": 0,
+            "net_bytes": 0
+          },
+          {
+            "net_count": 0,
+            "net_bytes": 0
+          }
+        ]
+      }
+    ],
+    "rss_kib_samples_every_50_cycles": {
+      "92dfcc8": [
+        [
+          64276,
+          64452,
+          64524,
+          64568,
+          64608,
+          64664,
+          64696,
+          64736,
+          64776,
+          64808,
+          64848
+        ],
+        [
+          64344,
+          64508,
+          64588,
+          64628,
+          64672,
+          64728,
+          64764,
+          64804,
+          64840,
+          64880,
+          64920
+        ],
+        [
+          64112,
+          64284,
+          64360,
+          64404,
+          64444,
+          64504,
+          64536,
+          64580,
+          64616,
+          64648,
+          64684
+        ]
+      ],
+      "6a43ee6": [
+        [
+          60796,
+          60844,
+          60864,
+          60896,
+          60936,
+          60980,
+          61024,
+          61060,
+          61096,
+          61136,
+          61172
+        ],
+        [
+          60520,
+          60552,
+          60568,
+          60608,
+          60648,
+          60692,
+          60736,
+          60776,
+          60812,
+          60844,
+          60884
+        ],
+        [
+          60880,
+          60940,
+          60952,
+          60996,
+          61044,
+          61084,
+          61120,
+          61156,
+          61192,
+          61228,
+          61268
+        ]
+      ],
+      "2815f1b": [
+        [
+          60792,
+          60808,
+          60828,
+          60832,
+          60876,
+          60916,
+          60948,
+          60984,
+          61020,
+          61056,
+          61096
+        ],
+        [
+          60936,
+          60952,
+          60968,
+          60976,
+          61008,
+          61056,
+          61092,
+          61132,
+          61172,
+          61204,
+          61240
+        ],
+        [
+          60900,
+          60916,
+          60932,
+          60932,
+          60964,
+          61020,
+          61052,
+          61092,
+          61128,
+          61164,
+          61200
+        ]
+      ]
+    }
+  },
+  "intermediate_ci": {
+    "conclusion": "failure",
+    "headSha": "6a43ee60ba3d4c877def79edfa330c36c25dce3f",
+    "jobs": [
+      {
+        "completedAt": "2026-12-13T20:03:06Z",
+        "conclusion": "success",
+        "id": 151216613830,
+        "name": "offline (windows-latest)",
+        "status": "completed",
+        "url": "https://github.com/lo26lo/portal-turret-v4/actions/runs/49156952194/job/151216613830"
+      },
+      {
+        "completedAt": "2026-12-13T20:02:39Z",
+        "conclusion": "success",
+        "id": 151216614069,
+        "name": "offline (ubuntu-latest)",
+        "status": "completed",
+        "url": "https://github.com/lo26lo/portal-turret-v4/actions/runs/49156952194/job/151216614069"
+      },
+      {
+        "completedAt": "2026-12-13T20:07:20Z",
+        "conclusion": "failure",
+        "id": 151216614270,
+        "name": "build",
+        "status": "completed",
+        "url": "https://github.com/lo26lo/portal-turret-v4/actions/runs/49156952194/job/151216614270"
+      }
+    ],
+    "status": "completed"
+  }
+}

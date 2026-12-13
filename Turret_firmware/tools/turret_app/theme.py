@@ -17,4 +17,6 @@ def apply_theme(app):
         antialias=True, background="#1f1f23" if dark else "w", foreground="#ececef" if dark else "k"
     )
     palette.setColor(QPalette.Highlight, QColor(ACCENT))
+    # The fixed orange accent needs a dark selection foreground on both themes.
+    palette.setColor(QPalette.HighlightedText, QColor("#141414"))
     app.setPalette(palette)

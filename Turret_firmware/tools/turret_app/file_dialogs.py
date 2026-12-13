@@ -102,8 +102,8 @@ def recover_csv_dialog(parent: QWidget, tr: Translate) -> str | None:
         )
     except OSError:
         return tr(
-            "Récupération impossible. Vérifiez les droits et la prise en charge des liens physiques.",
-            "Recovery failed. Check permissions and hard link support.",
+            "Récupération impossible. Vérifiez les droits ou choisissez un autre dossier local.",
+            "Recovery failed. Check permissions or choose another local folder.",
         )
     if rows == 1:
         message = tr("Une ligne récupérée. Original conservé.", "Recovered one row. Original preserved.")

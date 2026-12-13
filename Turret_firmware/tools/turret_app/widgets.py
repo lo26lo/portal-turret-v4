@@ -2,6 +2,7 @@
 import collections
 import math
 
+import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
@@ -26,7 +27,6 @@ class KeyValueGrid(QWidget):
         for i, (key, title) in enumerate(keys):
             box = QVBoxLayout()
             caption = QLabel(title)
-            caption.setStyleSheet("color: gray; font-size: 11px")
             value = QLabel("–")
             value.setTextFormat(Qt.TextFormat.PlainText)
             value.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -79,9 +79,15 @@ class TimeSeries(pg.PlotWidget):
         self.replaying = True
         self.setXRange(-span, 0)
         end = rows[-1][0]
+        # Dense curves can share the same numeric time axis. A sparse series
+        # must still skip both coordinates of each missing sample.
+        offsets = np.fromiter((t - end for t, _ in rows), dtype=np.float64, count=len(rows))
         for name in names:
-            points = [(t - end, values[name]) for t, values in rows if name in values]
-            self.curves[name].setData([p[0] for p in points], [p[1] for p in points])
+            values = np.fromiter((v[name] for _, v in rows if name in v), dtype=np.float64)
+            times = offsets
+            if len(values) != len(rows):
+                times = np.fromiter((t - end for t, v in rows if name in v), dtype=np.float64, count=len(values))
+            self.curves[name].setData(times, values)
 
 
 class ScreenView(QLabel):

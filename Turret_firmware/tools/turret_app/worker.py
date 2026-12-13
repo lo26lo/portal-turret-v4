@@ -1,15 +1,17 @@
 """Qt worker for the desktop application."""
 import json
 import os
-import tempfile
 import time
+from pathlib import Path
 
-from PySide6.QtCore import QObject, Signal, Slot
+from PySide6.QtCore import QObject, QStandardPaths, Signal, Slot
 
 if __package__:
     from .client import ApiError
+    from .previews import PreviewFiles
 else:
     from client import ApiError
+    from previews import PreviewFiles
 
 if __package__ and "." in __package__:
     from .. import turret as backup
@@ -28,13 +30,23 @@ class Poller(QObject):
     snapshot = Signal(int, str, object, object)  # session, operation, path or imported values, fresh rows
     answer = Signal(str, str)  # (what, text) for one-off requests
 
-    def __init__(self, api):
+    def __init__(self, api, preview_dir=None):
         super().__init__()
         self.api = api
-        self.previews = None
+        if preview_dir is None:
+            cache = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericCacheLocation)
+            preview_dir = Path(cache) / "portal-turret-previews" if cache else None
+        self.previews = PreviewFiles(preview_dir) if preview_dir else None
         self.want_log = False
         self.want_screen = False
         self.online = False
+
+    @classmethod
+    def for_desktop(cls, api, preview_dir=None):
+        worker = cls(api, preview_dir)
+        if worker.previews is not None:
+            worker.previews.retry()
+        return worker
 
     @Slot()
     def tick(self):
@@ -145,12 +157,9 @@ class Poller(QObject):
                 if data is None:
                     self.answer.emit(what, "")
                 else:
-                    # Never use a remote filename for a file opened by the OS.
                     if self.previews is None:
-                        self.previews = tempfile.TemporaryDirectory(prefix="voices-", ignore_cleanup_errors=True)
-                    with tempfile.NamedTemporaryFile(dir=self.previews.name, suffix=".mp3", delete=False) as file:
-                        file.write(data)
-                    self.answer.emit(what, file.name)
+                        raise OSError("no private audio cache available")
+                    self.answer.emit(what, str(self.previews.create(data)))
             elif what == "voicedelete":
                 self.api.delete_voice(argument)
                 self.answer.emit("voices", json.dumps(self.api.voices()))

@@ -76,7 +76,7 @@ class FileTests(unittest.TestCase):
     def test_voice_preview_names_are_unique(self):
         api = Mock()
         api.voice_file.return_value = b"example"
-        worker = app.Poller(api)
+        worker = app.Poller(api, self.path.parent / "cache")
         names = []
         worker.answer.connect(lambda _, name: names.append(Path(name)))
         worker.call("voiceplay", "/folder/private.mp3")

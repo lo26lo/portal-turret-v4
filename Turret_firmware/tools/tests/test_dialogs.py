@@ -88,12 +88,15 @@ class DialogTests(unittest.TestCase):
     def test_preview_file_open_in_another_process(self):
         api = Mock()
         api.voice_file.return_value = b"private-test-preview"
-        worker = app.Poller(api)
+        cache = self.part.parent / "cache"
+        worker = app.Poller(api, cache)
         names = []
         worker.answer.connect(lambda _, name: names.append(Path(name)))
         worker.call("voiceplay", "preview.mp3")
         (path,) = names
         self.addCleanup(worker.previews.cleanup)
+        witness = cache / "other.mp3"
+        witness.write_bytes(b"unchanged")
         code = """
 import sys
 with open(sys.argv[1], "rb") as stream:
@@ -111,8 +114,12 @@ with open(sys.argv[1], "rb") as stream:
             finally:
                 data, _ = reader.communicate(b"close\n", timeout=10)
         self.assertEqual(data, api.voice_file.return_value)
-        worker.previews.cleanup()
+        # Starting a new instance should finish deferred cleanup without another
+        # explicit call on the old worker.
+        app.Poller.for_desktop(api, cache)
         self.assertFalse(path.exists())
+        self.assertEqual(witness.read_bytes(), b"unchanged")
+        self.assertEqual(list(cache.iterdir()), [witness])
 
     def test_keyboard_navigation_and_language(self):
         self.panel.setFixedSize(820, 350)

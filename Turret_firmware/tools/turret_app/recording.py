@@ -10,7 +10,12 @@ from array import array
 from collections.abc import Iterable, Iterator, Sequence
 from operator import itemgetter
 from pathlib import Path
-from typing import BinaryIO, overload
+from typing import TYPE_CHECKING, BinaryIO, overload
+
+if TYPE_CHECKING or __package__:
+    from .publish import publish_new
+else:
+    from publish import publish_new
 
 
 class CsvRecording:
@@ -170,13 +175,15 @@ def recover_recording(source: str | Path, destination: str | Path) -> tuple[int,
     if part.suffix.lower() != ".part" or target.suffix.lower() != ".csv":
         raise ValueError("select a .part file and a new .csv name")
     fd, name = tempfile.mkstemp(dir=target.parent)
+    staged_path = Path(name)
+    moved = False
     try:
         with os.fdopen(fd, "wb") as staged, part.open("rb") as stream:
             result = _copy_verified(stream, staged)
             staged.flush()
             os.fsync(staged.fileno())
-        # Atomic create-if-absent on NTFS and POSIX, including a race after the dialog.
-        os.link(name, target)
+        moved = publish_new(staged_path, target)
         return result
     finally:
-        Path(name).unlink(missing_ok=True)
+        if not moved:
+            staged_path.unlink(missing_ok=True)

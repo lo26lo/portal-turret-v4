@@ -512,7 +512,7 @@ class MainWindow(QMainWindow):
     # ---------------------------------------------------------- worker wiring
     def start_worker(self):
         self.thread = QThread(self)
-        self.poller = Poller(self.api)
+        self.poller = Poller.for_desktop(self.api)
         self.poller.moveToThread(self.thread)
         self.poller.status.connect(self.on_status)
         self.poller.meta.connect(self.on_meta)

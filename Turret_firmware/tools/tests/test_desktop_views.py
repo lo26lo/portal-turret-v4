@@ -71,7 +71,13 @@ class DesktopViewTests(unittest.TestCase):
         panel.resize(760, 420)
         panel.show()
         self.qt.processEvents()
-        self.assertEqual(panel.width(), 760)
+        self.assertEqual(
+            panel.width(),
+            760,
+            [panel.layout().itemAt(i).minimumSize().width() for i in range(panel.layout().count())],
+        )
+        for button in (panel.auto, panel.refresh, panel.clear, panel.language):
+            self.assertLess(button.geometry().bottom(), panel.view.y())
         self.assertGreater(panel.recover.y(), panel.export.y())
         self.assertLess(panel.recover.geometry().bottom(), panel.result.y())
         self.assertTrue(panel.rect().contains(panel.recover.geometry()))
@@ -82,6 +88,23 @@ class DesktopViewTests(unittest.TestCase):
         item = panel.actions.takeAt(2)
         self.assertEqual(item.widget(), panel.recover)
         panel.actions.addItem(item)
+
+    def test_top_and_bottom_actions_share_a_narrow_panel(self):
+        panel = LogPanel()
+        self.addCleanup(panel.close)
+        panel.language.setCurrentIndex(0)
+        # Exercise wrapping independently of the font metrics of each system.
+        panel.auto.setMinimumWidth(430)
+        panel.clear.setMinimumWidth(300)
+        panel.export.setMinimumWidth(460)
+        panel.recover.setMinimumWidth(480)
+        panel.resize(760, 330)
+        panel.show()
+        self.qt.processEvents()
+        self.assertGreater(panel.clear.y(), panel.auto.y())
+        self.assertLess(panel.clear.geometry().bottom(), panel.view.y())
+        self.assertGreater(panel.recover.y(), panel.export.y())
+        self.assertLess(panel.recover.geometry().bottom(), panel.result.y())
 
     def test_sparse_and_dense_series_keep_times_and_values(self):
         names = ("Documents", "Cache", "Images")

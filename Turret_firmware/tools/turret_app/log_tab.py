@@ -1,6 +1,6 @@
 """Local log viewer and file comparison. No API or device access."""
 
-from PySide6.QtCore import QLocale, QPoint, QRect, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QLocale, QPoint, QRect, QSize, Qt, Signal
 from PySide6.QtGui import QFontDatabase, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -32,8 +32,9 @@ else:
 class ActionRow(QLayout):
     """Lay out file actions at their full native width, wrapping as needed."""
 
-    def __init__(self):
+    def __init__(self, align_last=False):
         super().__init__()
+        self._align_last = align_last
         self._items = []
         self.setContentsMargins(0, 0, 0, 0)
         self.setSpacing(6)
@@ -78,6 +79,8 @@ class ActionRow(QLayout):
                 y += height + self.spacing()
                 x = height = 0
             if origin is not None:
+                if self._align_last and item is self._items[-1]:
+                    x = max(x, width - size.width())
                 item.setGeometry(QRect(origin + QPoint(x, y), size))
             x += size.width() + self.spacing()
             height = max(height, size.height())
@@ -120,12 +123,10 @@ class LogPanel(QWidget):
             filters.addWidget(widget)
         filters.setStretch(1, 1)
         layout.addLayout(filters)
-        controls = QHBoxLayout()
-        for widget in (self.auto, self.refresh, self.clear):
-            controls.addWidget(widget)
-        controls.addStretch()
-        controls.addWidget(self.language)
-        layout.addLayout(controls)
+        self.controls = ActionRow(align_last=True)
+        layout.addLayout(self.controls)
+        for widget in (self.auto, self.refresh, self.clear, self.language):
+            self.controls.addWidget(widget)
         layout.addWidget(self.view, 1)
         self.actions = ActionRow()
         layout.addLayout(self.actions)
@@ -144,6 +145,17 @@ class LogPanel(QWidget):
         self.find = QShortcut(QKeySequence.StandardKey.Find, self)
         self.find.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self.find.activated.connect(self.focus_search)
+
+    def event(self, event):
+        handled = super().event(event)
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
+            # Only the scrollable document may shrink when buttons or translated
+            # status text wrap. Recompute on resizing and content changes.
+            height = self.layout().totalHeightForWidth(self.width())
+            self.setMinimumHeight(
+                height - self.view.sizeHint().height() + self.view.minimumSizeHint().height()
+            )
+        return handled
 
     def focus_search(self):
         self.search.setFocus()

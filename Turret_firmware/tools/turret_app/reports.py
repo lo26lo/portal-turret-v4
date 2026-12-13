@@ -13,7 +13,9 @@ _LEVELS = ("info", "warning", "error")
 _ERROR = re.compile(r"\b(error|erreur|failed|failure|fatal|exception|refused|échec|refusé)\b", re.I)
 _WARNING = re.compile(r"\b(warn(?:ing)?|avertissement|attention|timeout|offline)\b", re.I)
 _SENSITIVE = re.compile(
-    r"password|mot de passe|authorization\s*:|passphrase|api[_ -]?key|secret|token\s*[:=]|\bset\s+\S+\s+.",
+    r"password|mot de passe|passphrase|secret|api[_ -]?key|"
+    r"""(?:authorization|token|pwd|cookie)["']?\s*[:=]|"""
+    r"\b(?:basic|bearer)\s+\S+|://[^/\s]+:[^/\s]+@|\bset\s+\S+\s+.",
     re.I,
 )
 

@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from tools import turret
 from tools.turret_app import app, client
+from tools.turret_app.reports import backup_name
 
 
 class FileTests(unittest.TestCase):
@@ -41,7 +42,7 @@ class FileTests(unittest.TestCase):
         window = Mock()
         window.screen_view.grab.return_value.save.return_value = False
         with patch.object(app.QFileDialog, "getSaveFileName", return_value=(str(self.path), "PNG")):
-            app.MainWindow.save_screenshot(window)
+            app.FileDialogs(window, Mock(), lambda fr, en: en).save_screenshot(window.screen_view)
         self.assertEqual(self.path.read_bytes(), b"original")
         self.assertNotIn("saved", window.statusBar().showMessage.call_args.args[0].lower())
         output = window.screen_view.grab.return_value.save.call_args.args[0]
@@ -195,7 +196,7 @@ class LogTests(unittest.TestCase):
         self.assertEqual(self.panel.view.document().blockCount(), 4096)
 
     def test_backup_name(self):
-        self.assertRegex(app.backup_name(), r"^turret-settings-\d{8}-\d{6}-\d{6}\.json$")
+        self.assertRegex(backup_name(), r"^turret-settings-\d{8}-\d{6}-\d{6}\.json$")
 
     def test_refresh_with_oversized_log_keeps_recent_lines(self):
         self.panel.replace("discard\n" + "item\n" * 4095 + "last")
@@ -238,7 +239,7 @@ class LogTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "test-é.png"
             with patch.object(app.QFileDialog, "getSaveFileName", return_value=(str(path), "PNG")):
-                app.MainWindow.save_screenshot(window)
+                app.FileDialogs(window, Mock(), lambda fr, en: en).save_screenshot(window.screen_view)
             self.assertFalse(app.QImage(str(path)).isNull())
             window.statusBar().showMessage.assert_called_once_with("Screen saved to " + str(path))
 

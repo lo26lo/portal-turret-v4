@@ -6,8 +6,11 @@ import csv
 import math
 import os
 import tempfile
-from collections.abc import Sequence
+from array import array
+from collections.abc import Iterable, Iterator, Sequence
+from operator import itemgetter
 from pathlib import Path
+from typing import BinaryIO, overload
 
 
 class CsvRecording:
@@ -16,7 +19,13 @@ class CsvRecording:
     def __init__(self, path: str | Path, fields: Sequence[str]) -> None:
         self.path = Path(path)
         self._stream = tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", newline="", dir=self.path.parent, suffix=".part", delete=False
+            mode="w",
+            encoding="utf-8",
+            newline="",
+            dir=self.path.parent,
+            prefix="session-",
+            suffix=".part",
+            delete=False,
         )
         self._writer = csv.writer(self._stream)
         self._rows = 0
@@ -36,8 +45,8 @@ class CsvRecording:
         try:
             self._writer.writerow(row)
             self._rows += 1
-            if self._rows % 10 == 0:
-                self._stream.flush()
+            # Completed rows should survive a process exit even in a short session.
+            self._stream.flush()
         except BaseException:
             self._discard()
             raise
@@ -58,29 +67,116 @@ class CsvRecording:
             raise
 
 
-def read_recording(path: str | Path) -> list[tuple[float, dict[str, float]]]:
-    """Parse the entire recording before replacing any graph."""
-    fields = ("time", "hallLeft", "hallRight", "heapKb", "imuX", "imuY", "imuZ", "targets", "framesPerS")
-    rows: list[tuple[float, dict[str, float]]] = []
+FIELDS = ("time", "hallLeft", "hallRight", "heapKb", "imuX", "imuY", "imuZ", "targets", "framesPerS")
+Sample = tuple[float, dict[str, float]]
+
+
+def _samples(lines: Iterable[str]) -> Iterator[tuple[float, ...]]:
+    """Validate whole rows, retaining only the numeric projection used by the reader."""
+    reader = csv.reader(lines, strict=True)
+    headers = next(reader, [])
+    if len(set(headers)) != len(headers) or any(not key.strip() for key in headers):
+        raise ValueError("empty or duplicate column in recording")
+    if not set(FIELDS).issubset(headers):
+        raise ValueError("missing column in recording")
+    select = itemgetter(*(headers.index(key) for key in FIELDS))
+    previous = -math.inf
+    for row in reader:
+        if not row:
+            continue
+        if len(row) != len(headers):
+            raise ValueError(f"line {reader.line_num}, incomplete or extra fields")
+        try:
+            values = tuple(map(float, select(row)))
+            if not all(map(math.isfinite, values)):
+                raise ValueError
+        except ValueError:
+            raise ValueError(f"line {reader.line_num}, missing or invalid number") from None
+        if values[0] < previous:
+            raise ValueError(f"line {reader.line_num}, decreasing timestamp")
+        previous = values[0]
+        yield values
+
+
+class Recording(Sequence[Sample]):
+    """Contiguous float64 values. Only materialize a mapping for a requested row."""
+
+    def __init__(self, lines: Iterable[str]) -> None:
+        self._data = array("d")
+        for sample in _samples(lines):
+            self._data.extend(sample)
+        if not self._data:
+            raise ValueError("no data rows")
+
+    def __len__(self) -> int:
+        return len(self._data) // len(FIELDS)
+
+    @overload
+    def __getitem__(self, index: int) -> Sample: ...
+    @overload
+    def __getitem__(self, index: slice) -> list[Sample]: ...
+
+    def __getitem__(self, index: int | slice) -> Sample | list[Sample]:
+        if isinstance(index, slice):
+            return [self[n] for n in range(*index.indices(len(self)))]
+        n = range(len(self))[index]
+        start = n * len(FIELDS)
+        values = self._data[start : start + len(FIELDS)]
+        return values[0], dict(zip(FIELDS, values))
+
+
+def read_recording(path: str | Path) -> Recording:
+    """Validate the entire recording before replacing any graph."""
     with open(path, newline="", encoding="utf-8-sig") as file:
-        reader = csv.DictReader(file, strict=True)
-        headers = reader.fieldnames or []
-        if len(set(headers)) != len(headers):
-            raise ValueError("duplicate column in recording")
-        for row in reader:
-            if None in row:
-                raise ValueError(f"line {reader.line_num}, extra fields")
-            values: dict[str, float] = {}
-            for key in fields:
-                try:
-                    values[key] = float(row[key])
-                    if not math.isfinite(values[key]):
-                        raise ValueError
-                except (KeyError, ValueError, TypeError):
-                    raise ValueError(f"line {reader.line_num}, missing or invalid {key}") from None
-            if rows and values["time"] < rows[-1][0]:
-                raise ValueError(f"line {reader.line_num}, decreasing timestamp")
-            rows.append((values["time"], values))
-    if not rows:
-        raise ValueError("no data rows")
-    return rows
+        return Recording(file)
+
+
+class _TornRecord(Exception):
+    """The writer stopped before the end of a logical CSV record."""
+
+
+def _copy_verified(source: BinaryIO, staged: BinaryIO) -> tuple[int, bool]:
+    # Preserve original bytes, including quoted newlines, BOM and line endings.
+    # Only the CSV parser knows when a complete logical record has been read.
+    complete = 0
+    count = 0
+    truncated = False
+
+    def lines() -> Iterator[str]:
+        for number, raw in enumerate(source):
+            if not raw.endswith(b"\n"):
+                raise _TornRecord
+            staged.write(raw)
+            yield raw.decode("utf-8" if number else "utf-8-sig")
+        if staged.tell() > complete:
+            # EOF inside a quoted field, or an otherwise unfinished record.
+            raise _TornRecord
+
+    try:
+        for _ in _samples(lines()):
+            count += 1
+            complete = staged.tell()
+    except _TornRecord:
+        truncated = True
+        staged.truncate(complete)
+    if not count:
+        raise ValueError("no complete data rows")
+    return count, truncated
+
+
+def recover_recording(source: str | Path, destination: str | Path) -> tuple[int, bool]:
+    """Recover a private snapshot into a new CSV. Never replace either input."""
+    part, target = Path(source), Path(destination)
+    if part.suffix.lower() != ".part" or target.suffix.lower() != ".csv":
+        raise ValueError("select a .part file and a new .csv name")
+    fd, name = tempfile.mkstemp(dir=target.parent)
+    try:
+        with os.fdopen(fd, "wb") as staged, part.open("rb") as stream:
+            result = _copy_verified(stream, staged)
+            staged.flush()
+            os.fsync(staged.fileno())
+        # Atomic create-if-absent on NTFS and POSIX, including a race after the dialog.
+        os.link(name, target)
+        return result
+    finally:
+        Path(name).unlink(missing_ok=True)

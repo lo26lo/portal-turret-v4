@@ -1,7 +1,7 @@
 """Local log viewer and file comparison. No API or device access."""
 
-from PySide6.QtCore import QLocale, Signal
-from PySide6.QtGui import QFontDatabase
+from PySide6.QtCore import QLocale, Qt, Signal
+from PySide6.QtGui import QFontDatabase, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -16,8 +16,10 @@ from PySide6.QtWidgets import (
 )
 
 if __package__:
+    from .file_dialogs import recover_csv_dialog
     from .reports import MAX_LINES, compare_counts, display_lines, summary
 else:
+    from file_dialogs import recover_csv_dialog
     from reports import MAX_LINES, compare_counts, display_lines, summary
 
 if __package__ and "." in __package__:
@@ -50,21 +52,30 @@ class LogPanel(QWidget):
         self.view.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         self.export = QPushButton()
         self.compare = QPushButton()
+        self.recover = QPushButton()
         self.result = QLabel()
         self.result.setWordWrap(True)
+        self.result.setTextFormat(Qt.TextFormat.PlainText)
+        self.view.setTabChangesFocus(True)
 
         layout = QVBoxLayout(self)
         filters = QHBoxLayout()
-        for widget in (self.level, self.search, self.count, self.auto, self.refresh, self.clear):
+        for widget in (self.level, self.search, self.count):
             filters.addWidget(widget)
         filters.setStretch(1, 1)
         layout.addLayout(filters)
+        controls = QHBoxLayout()
+        for widget in (self.auto, self.refresh, self.clear):
+            controls.addWidget(widget)
+        controls.addStretch()
+        controls.addWidget(self.language)
+        layout.addLayout(controls)
         layout.addWidget(self.view, 1)
         actions = QHBoxLayout()
         actions.addWidget(self.export)
         actions.addWidget(self.compare)
+        actions.addWidget(self.recover)
         actions.addStretch()
-        actions.addWidget(self.language)
         layout.addLayout(actions)
         layout.addWidget(self.result)
         self.translate()
@@ -75,6 +86,19 @@ class LogPanel(QWidget):
         self.level.currentIndexChanged.connect(self.render)
         self.export.clicked.connect(self.save_report)
         self.compare.clicked.connect(self.compare_files)
+        self.recover.clicked.connect(self.recover_session)
+        self.find = QShortcut(QKeySequence.StandardKey.Find, self)
+        self.find.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self.find.activated.connect(self.focus_search)
+
+    def focus_search(self):
+        self.search.setFocus()
+        self.search.selectAll()
+
+    def recover_session(self):
+        message = recover_csv_dialog(self, self.tr_local)
+        if message is not None:
+            self.result.setText(message)
 
     def tr_local(self, fr, en):
         return fr if self.language.currentIndex() == 0 else en
@@ -86,6 +110,11 @@ class LogPanel(QWidget):
         self.clear.setText(t("Effacer la vue", "Clear view"))
         self.export.setText(t("Exporter le bilan anonyme…", "Export anonymous summary…"))
         self.compare.setText(t("Comparer deux sauvegardes…", "Compare two backups…"))
+        self.recover.setText(t("Récupérer un CSV…", "Recover CSV…"))
+        self.level.setAccessibleName(t("Niveau du journal", "Log level"))
+        self.search.setAccessibleName(t("Recherche", "Search"))
+        self.language.setAccessibleName(t("Langue des dialogues", "Dialog language"))
+        self.view.setAccessibleName(t("Journal filtré", "Filtered log"))
         self.search.setPlaceholderText(t("Rechercher dans le journal", "Search log"))
         self.result.setText(
             t(

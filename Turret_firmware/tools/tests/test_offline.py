@@ -73,10 +73,11 @@ class BackupTests(unittest.TestCase):
         self.path = Path(folder.name) / "copy.json"
         self.path.write_text("old")
         self.window = Mock(session_id=2, _closing=False)
+        self.dialogs = app.MainWindow.file_dialogs(self.window)
 
     def test_export_requires_recent_snapshot(self):
         with patch.object(app.QFileDialog, "getSaveFileName", return_value=(str(self.path), "")):
-            app.MainWindow.export_settings(self.window)
+            self.dialogs.export_settings()
         self.window.call.emit.assert_called_once_with("export", (2, str(self.path)))
         for session, rows in [(1, ROWS), (2, []), (2, [{"key": "MissingValue"}])]:
             app.MainWindow.on_snapshot(self.window, session, "export", self.path, rows)
@@ -101,7 +102,7 @@ class BackupTests(unittest.TestCase):
         with patch.object(app.QFileDialog, "getOpenFileName", return_value=(str(self.path), "")):
             for text in ("[]", "{}", "{", "null"):
                 self.path.write_text(text)
-                app.MainWindow.import_settings(self.window)
+                self.dialogs.import_settings()
         self.window.call.emit.assert_not_called()
 
     def test_cli_export_import(self):

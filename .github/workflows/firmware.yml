@@ -52,11 +52,15 @@ jobs:
                       print("::error::" + line[:500].replace("%", "%25"))
               sys.exit(result.returncode)
       - run: python -m coverage report --skip-empty
-      - name: Check coverage of local recording and log modules
-        run: python -m coverage report --include="*/recording.py,*/reports.py,*/log_tab.py" --fail-under=90
+      - name: Check coverage of local dialogs, reports and CSV files
+        run: python -m coverage report --include="*/recording.py,*/reports.py,*/log_tab.py,*/file_dialogs.py" --fail-under=98
+      - name: Test keyboard navigation with 200 percent scaling
+        env:
+          QT_SCALE_FACTOR: "2"
+        run: python -m unittest tools.tests.test_dialogs.DialogTests.test_keyboard_navigation_and_language
       - run: python -m ruff check --ignore E741 tools/turret_app/app.py
       - run: python -m ruff check --exclude app.py tools/turret.py tools/turret_app tools/tests
-      - run: python -m ruff check --select C901 tools/turret_app/reports.py tools/turret_app/recording.py
+      - run: python -m ruff check --select C901 tools/turret_app/reports.py tools/turret_app/recording.py tools/turret_app/log_tab.py tools/turret_app/file_dialogs.py
       - run: python -m mypy --strict tools/turret_app/reports.py tools/turret_app/recording.py
       - name: Log privacy and MP3 storage
         if: runner.os == 'Linux'

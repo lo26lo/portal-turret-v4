@@ -18,7 +18,7 @@ import sys
 import time
 
 import pyqtgraph as pg
-from PySide6.QtCore import QIODevice, QSaveFile, QPointF, QRectF, QSize, QThread, QTimer, QUrl, Qt, Signal, Slot
+from PySide6.QtCore import QPointF, QRectF, QSize, QThread, QTimer, QUrl, Qt, Signal, Slot
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QIcon, QImage, QPainter, QPalette, QPen, QPixmap,
                            QRadialGradient)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout,
@@ -33,21 +33,23 @@ else:
     import turret as backup
 
 if __package__:
+    from .file_dialogs import FileDialogs
     from .log_tab import LogPanel
     from .recording import CsvRecording, read_recording
     from .theme import ACCENT, BAD, OK, apply_theme
     from .widgets import HISTORY_SECONDS as HISTORY_SECONDS, KeyValueGrid, ScreenView, TimeSeries
     from .worker import Poller
-    from .reports import backup_name, mask_line
+    from .reports import mask_line
     from .client import SerialTurretApi, TurretApi, find_turret_port, is_serial_port, list_serial_ports
 else:  # python tools/turret_app/app.py
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from file_dialogs import FileDialogs
     from log_tab import LogPanel
     from recording import CsvRecording, read_recording
     from theme import ACCENT, BAD, OK, apply_theme
     from widgets import HISTORY_SECONDS as HISTORY_SECONDS, KeyValueGrid, ScreenView, TimeSeries
     from worker import Poller
-    from reports import backup_name, mask_line
+    from reports import mask_line
     from client import (SerialTurretApi, TurretApi, find_turret_port, is_serial_port,  # type: ignore
                         list_serial_ports)
 
@@ -561,7 +563,14 @@ class MainWindow(QMainWindow):
         self.send_command.emit(line)
 
     # ---------------------------------------------------------- UI
+    def file_dialogs(self):
+        return FileDialogs(
+            self, lambda op, payload: self.call.emit(op, (self.session_id, payload)),
+            lambda fr, en: self.log_panel.tr_local(fr, en),
+        )
+
     def build_ui(self):
+        self.files = self.file_dialogs()
         central = QWidget()
         self.setCentralWidget(central)
         root = QVBoxLayout(central)
@@ -1155,23 +1164,6 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.voices_space)
         return page
 
-    def save_screenshot(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Save the screen", "turret-screen.png", "PNG (*.png)")
-        if path:
-            output = QSaveFile(path)
-            if not output.open(QIODevice.OpenModeFlag.WriteOnly):
-                self.statusBar().showMessage("Screenshot failed: " + output.errorString())
-                return
-            if not self.screen_view.grab().save(output, "PNG"):
-                output.cancelWriting()
-                output.commit()  # After cancellation, Qt closes and discards the temporary file.
-                self.statusBar().showMessage("Screenshot failed: PNG encoding error")
-                return
-            if not output.commit():
-                self.statusBar().showMessage("Screenshot failed: " + output.errorString())
-                return
-            self.statusBar().showMessage("Screen saved to " + path)
-
     def selected_voice_path(self):
         item = self.voices_tree.currentItem()
         return item.data(0, Qt.UserRole) if item else None
@@ -1237,7 +1229,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.screen_view)
         keys = QVBoxLayout()
         shot = QPushButton("Save screenshot (PNG)…")
-        shot.clicked.connect(self.save_screenshot)
+        shot.clicked.connect(lambda: self.files.save_screenshot(self.screen_view))
         keys.addWidget(shot)
         for label, key in (("↺ Turn", "ccw"), ("Turn ↻", "cw"), ("Push", "push"), ("Push held", "hold"),
                            ("A", "a"), ("A long", "al"), ("B", "b"), ("B long", "bl")):
@@ -1306,7 +1298,7 @@ class MainWindow(QMainWindow):
         crash.addWidget(self.crash_view)
         layout.addWidget(self.group("Crash report", crash))
         system = self.buttons_row([("Reboot", self.reboot), ("Reset all settings", self.factory_reset),
-                                   ("Export settings…", self.export_settings), ("Import settings…", self.import_settings)])
+                                   ("Export settings…", self.files.export_settings), ("Import settings…", self.files.import_settings)])
         layout.addWidget(self.group("System", system))
         layout.addStretch()
         return page
@@ -1392,23 +1384,6 @@ class MainWindow(QMainWindow):
         if path and self.confirm("Upload the firmware? The turret stops, flashes and reboots."):
             self.statusBar().showMessage("uploading…")
             self.call.emit("upload", path)
-
-    def export_settings(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Export settings", backup_name(), "JSON (*.json)")
-        if not path:
-            return
-        self.call.emit("export", (self.session_id, path))
-
-    def import_settings(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Import settings", "", "JSON (*.json)")
-        if not path:
-            return
-        try:
-            values = backup.read_backup(path)
-        except (OSError, ValueError) as error:
-            self.statusBar().showMessage(f"Import failed: {error}")
-            return
-        self.call.emit("import", (self.session_id, values))
 
     @Slot(int, str, object, object)
     def on_snapshot(self, session, operation, payload, rows):

@@ -166,8 +166,8 @@ class DesktopTests(unittest.TestCase):
                 release.tryAcquire(1, 5000)
 
         worker = BusyThread()
-        window = Mock(thread=worker, _closing=False, recording=(io.StringIO(), None))
-        file = window.recording[0]
+        window = Mock(thread=worker, _closing=False, recording=io.StringIO())
+        file = window.recording
         worker.start()
         try:
             self.assertTrue(started.tryAcquire(1, 2000))

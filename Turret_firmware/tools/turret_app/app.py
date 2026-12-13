@@ -5,25 +5,23 @@
 
 Works against the real turret (turret network 192.168.4.1, or
 portal-turret.local on the home network) and against tools/mock_server.py
-(--host 127.0.0.1:8080). The API is polled from a worker thread (client.py);
+(--host 127.0.0.1:8080). The API is polled from a worker thread (worker.py);
 the window only draws.
 """
 import argparse
-import collections
 import csv
 import datetime
 import json
 import math
 import os
 import sys
-import tempfile
 import time
 
 import pyqtgraph as pg
-from PySide6.QtCore import QObject, QPointF, QRectF, QSize, QThread, QTimer, QUrl, Qt, Signal, Slot
-from PySide6.QtGui import (QAction, QColor, QDesktopServices, QFont, QIcon, QImage, QPainter, QPalette, QPen, QPixmap,
+from PySide6.QtCore import QIODevice, QSaveFile, QPointF, QRectF, QSize, QThread, QTimer, QUrl, Qt, Signal, Slot
+from PySide6.QtGui import (QColor, QDesktopServices, QFont, QIcon, QImage, QPainter, QPalette, QPen, QPixmap,
                            QRadialGradient)
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout,
                                QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
                                QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QStatusBar,
                                QTabWidget, QTextEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
@@ -35,16 +33,24 @@ else:
     import turret as backup
 
 if __package__:
-    from .client import ApiError, SerialTurretApi, TurretApi, find_turret_port, is_serial_port, list_serial_ports
+    from .log_tab import LogPanel
+    from .recording import CsvRecording, read_recording
+    from .theme import ACCENT, BAD, OK, apply_theme
+    from .widgets import HISTORY_SECONDS as HISTORY_SECONDS, KeyValueGrid, ScreenView, TimeSeries
+    from .worker import Poller
+    from .reports import backup_name, mask_line
+    from .client import SerialTurretApi, TurretApi, find_turret_port, is_serial_port, list_serial_ports
 else:  # python tools/turret_app/app.py
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from client import (ApiError, SerialTurretApi, TurretApi, find_turret_port, is_serial_port,  # type: ignore
+    from log_tab import LogPanel
+    from recording import CsvRecording, read_recording
+    from theme import ACCENT, BAD, OK, apply_theme
+    from widgets import HISTORY_SECONDS as HISTORY_SECONDS, KeyValueGrid, ScreenView, TimeSeries
+    from worker import Poller
+    from reports import backup_name, mask_line
+    from client import (SerialTurretApi, TurretApi, find_turret_port, is_serial_port,  # type: ignore
                         list_serial_ports)
 
-ACCENT = "#e07a10"
-BAD = "#d32f2f"
-OK = "#2e7d32"
-HISTORY_SECONDS = 120
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 # Centre (x, y) and radius of the eye in the turret_xray_*.png pictures, as fractions of (width, height, height).
 EYE = (0.514, 0.4375, 0.029)
@@ -59,188 +65,7 @@ DART_COLOR = "#ffb300"
 FLASH_SECONDS = 0.7
 
 
-# ---------------------------------------------------------------- worker
-
-class Poller(QObject):
-    """Polls the status every second (and the log / screen on demand) from a thread."""
-    status = Signal(dict)
-    meta = Signal(dict)
-    log = Signal(str)
-    screen = Signal(dict)
-    error = Signal(str)
-    connected = Signal(bool)
-    snapshot = Signal(int, str, object, object)  # session, operation, path or imported values, fresh rows
-    answer = Signal(str, str)  # (what, text) for one-off requests
-
-    def __init__(self, api):
-        super().__init__()
-        self.api = api
-        self.want_log = False
-        self.want_screen = False
-        self.online = False
-
-    @Slot()
-    def tick(self):
-        try:
-            status = self.api.status()
-            if not self.online:
-                metadata = self.api.meta()
-                self.online = True
-                self.connected.emit(True)
-                self.meta.emit(metadata)
-            self.status.emit(status)
-            if self.want_log:
-                self.log.emit(self.api.log())
-            if self.want_screen:
-                screen = self.api.screen()
-                if screen:
-                    self.screen.emit(screen)
-        except ApiError as error:
-            if self.online or not hasattr(self, "_reported"):
-                self._reported = True
-                self.error.emit(str(error))
-            self.online = False
-            self.connected.emit(False)
-
-    @Slot(str)
-    def command(self, line):
-        try:
-            self.answer.emit("command", self.api.command_answer(line))
-        except ApiError as error:
-            self.error.emit(str(error))
-
-    @Slot(str, object)
-    def call(self, what, argument):
-        """One-off requests named by `what`; the result comes back through `answer`."""
-        try:
-            if what in ("export", "import"):
-                session, payload = argument
-                self.snapshot.emit(session, what, payload, self.api.settings())
-            elif what == "settings":
-                self.answer.emit(what, json.dumps(self.api.settings()))
-            elif what == "set":
-                self.api.set_settings(argument)
-                time.sleep(0.6)
-                rows = self.api.settings()
-                visible = {r["key"]: backup.setting_text(r["value"]) for r in rows
-                           if not r.get("secret") and r["key"] not in backup.SECRETS}
-                unconfirmed = [key for key, value in argument.items()
-                               if visible.get(key) != backup.setting_text(value)]
-                self.answer.emit(what, json.dumps({"rows": rows, "unconfirmed": unconfirmed}))
-            elif what == "reset":
-                self.api.reset_settings(argument)
-                time.sleep(0.6)
-                self.answer.emit("settings", json.dumps(self.api.settings()))
-            elif what == "scripts":
-                self.answer.emit(what, json.dumps(self.api.scripts()))
-            elif what == "selftest":
-                self.answer.emit(what, self.api.selftest())
-            elif what == "history":
-                self.answer.emit(what, self.api.history() or "")
-            elif what == "crashlog":
-                self.answer.emit(what, self.api.crashlog())
-            elif what == "coredump":
-                data = self.api.coredump()
-                if data is None:
-                    self.answer.emit(what, "")
-                else:
-                    with open(argument, "wb") as file:
-                        file.write(data)
-                    self.answer.emit(what, f"{len(data)} bytes saved to {argument}")
-            elif what == "erase":
-                self.api.erase_coredump()
-                self.answer.emit(what, "core dump erase queued")
-            elif what == "reboot":
-                self.api.reboot()
-                self.answer.emit(what, "rebooting")
-            elif what == "wifiscan":
-                self.answer.emit(what, json.dumps(self.api.wifi_scan()))
-            elif what == "upload":
-                with open(argument, "rb") as file:
-                    data = file.read()
-                self.answer.emit(what, self.api.upload_firmware(data))
-            elif what == "meta":
-                self.meta.emit(self.api.meta() or {})
-            elif what == "log":
-                self.log.emit(self.api.log())
-            elif what == "faults":
-                self.answer.emit(what, self.api.faults() or "")
-            elif what == "profiles":
-                self.answer.emit(what, json.dumps(self.api.profiles()))
-            elif what == "scripttext":
-                self.answer.emit(what, self.api.script_text(argument) or "")
-            elif what == "scriptsave":
-                name, text = argument
-                self.api.upload_script(name, text)
-                time.sleep(0.3)
-                self.answer.emit("scripts", json.dumps(self.api.scripts()))
-            elif what == "scriptdelete":
-                self.api.delete_script(argument)
-                time.sleep(0.3)
-                self.answer.emit("scripts", json.dumps(self.api.scripts()))
-            elif what == "voices":
-                self.answer.emit(what, json.dumps(self.api.voices()))
-            elif what == "voiceplay":
-                data = self.api.voice_file(argument)
-                if data is None:
-                    self.answer.emit(what, "")
-                else:
-                    path = os.path.join(tempfile.gettempdir(), "turret-" + argument.strip("/").replace("/", "-"))
-                    with open(path, "wb") as file:
-                        file.write(data)
-                    self.answer.emit(what, path)
-            elif what == "voicedelete":
-                self.api.delete_voice(argument)
-                self.answer.emit("voices", json.dumps(self.api.voices()))
-            elif what == "voiceupload":
-                folder, path = argument
-                with open(path, "rb") as file:
-                    data = file.read()
-                self.api.upload_voice(folder, os.path.basename(path), data)
-                time.sleep(0.5)
-                self.answer.emit("voices", json.dumps(self.api.voices()))
-        except ApiError as error:
-            self.error.emit(str(error))
-        except OSError as error:
-            self.error.emit(str(error))
-
-
 # ---------------------------------------------------------------- widgets
-
-def label_value(label):
-    value = QLabel("–")
-    value.setTextInteractionFlags(Qt.TextSelectableByMouse)
-    font = value.font()
-    font.setBold(True)
-    value.setFont(font)
-    return label, value
-
-
-class KeyValueGrid(QWidget):
-    """A grid of small titled values, like the status card of the page."""
-
-    def __init__(self, keys, columns=4):
-        super().__init__()
-        self.values = {}
-        grid = QGridLayout(self)
-        grid.setContentsMargins(0, 0, 0, 0)
-        for i, (key, title) in enumerate(keys):
-            box = QVBoxLayout()
-            caption = QLabel(title)
-            caption.setStyleSheet("color: gray; font-size: 11px")
-            value = QLabel("–")
-            value.setTextInteractionFlags(Qt.TextSelectableByMouse)
-            value.setStyleSheet("font-weight: bold")
-            box.addWidget(caption)
-            box.addWidget(value)
-            grid.addLayout(box, i // columns, i % columns)
-            self.values[key] = value
-
-    def set(self, key, text, bad=False):
-        value = self.values[key]
-        value.setText(str(text))
-        value.setStyleSheet("font-weight: bold; color: %s" % (BAD if bad else "palette(text)"))
-
 
 class RadarView(pg.PlotWidget):
     """Top view: the turret at the origin, the detection zone, the targets."""
@@ -289,89 +114,6 @@ class RadarView(pg.PlotWidget):
         else:
             a = math.radians(aim_deg)
             self.aim.setData([0, self.zone_mm * 1.2 * math.sin(a)], [0, self.zone_mm * 1.2 * math.cos(a)])
-
-
-def read_recording(path):
-    """Parse the entire recording before replacing any graph."""
-    fields = ("time", "hallLeft", "hallRight", "heapKb", "imuX", "imuY", "imuZ", "targets", "framesPerS")
-    rows = []
-    with open(path, newline="", encoding="utf-8-sig") as file:
-        reader = csv.DictReader(file, strict=True)
-        for row in reader:
-            for key in fields:
-                try:
-                    row[key] = float(row[key])
-                    if not math.isfinite(row[key]):
-                        raise ValueError
-                except (KeyError, ValueError, TypeError):
-                    raise ValueError(f"line {reader.line_num}, missing or invalid {key}") from None
-            rows.append((row["time"], row))
-    if not rows:
-        raise ValueError("no data rows")
-    return rows
-
-
-class TimeSeries(pg.PlotWidget):
-    """Rolling plot of a few named series over the last HISTORY_SECONDS."""
-
-    def __init__(self, title, unit, names, colors, y_range=None):
-        super().__init__(title=title)
-        self.setLabel("left", unit)
-        self.setLabel("bottom", "s ago")
-        self.showGrid(x=True, y=True, alpha=0.2)
-        self.addLegend(offset=(10, 10))
-        if y_range:
-            self.setYRange(*y_range)
-        self.setXRange(-HISTORY_SECONDS, 0)
-        self.curves = {}
-        self.data = {}
-        self.replaying = False
-        for name, color in zip(names, colors):
-            self.curves[name] = self.plot([], [], pen=pg.mkPen(color, width=2), name=name)
-            self.data[name] = collections.deque(maxlen=HISTORY_SECONDS + 5)
-
-    def push(self, now, values, window=None):
-        window = window or HISTORY_SECONDS
-        if self.replaying:
-            self.setXRange(-window, 0)
-            self.replaying = False
-        for name, value in values.items():
-            self.data[name].append((now, math.nan if value is None else value))
-            points = [(t - now, v) for t, v in self.data[name] if now - t <= window]
-            self.curves[name].setData([p[0] for p in points], [p[1] for p in points])
-
-    def replay(self, rows, names):
-        """rows: [(t, {name: value})] of a recording: shown over its whole length."""
-        if not rows:
-            return
-        span = max(1.0, rows[-1][0] - rows[0][0])
-        self.replaying = True
-        self.setXRange(-span, 0)
-        end = rows[-1][0]
-        for name in names:
-            points = [(t - end, values[name]) for t, values in rows if name in values]
-            self.curves[name].setData([p[0] for p in points], [p[1] for p in points])
-
-
-class ScreenView(QLabel):
-    """The six lines of the debug screen, like on the OLED."""
-
-    def __init__(self):
-        super().__init__()
-        self.setFont(QFont("Consolas, Menlo, monospace", 12))
-        self.setStyleSheet("background: #000; color: #9fe8ff; padding: 8px; border-radius: 6px")
-        self.setMinimumWidth(260)
-        self.set_lines(["" for _ in range(6)], -1)
-
-    def set_lines(self, lines, highlight):
-        rows = []
-        for i, line in enumerate(lines):
-            text = (line or " ").replace("&", "&amp;").replace("<", "&lt;").ljust(21)
-            if i == 0 or i == highlight:
-                rows.append(f'<span style="background:#9fe8ff;color:#000">{text}</span>')
-            else:
-                rows.append(text)
-        self.setText("<pre style='margin:0'>" + "\n".join(rows) + "</pre>")
 
 
 def tint_mask(mask, color, size, ratio):
@@ -798,9 +540,14 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("Waiting for the current request to finish…")
             return
         if self.recording:
-            self.recording[0].close()
+            try:
+                self.recording.close()
+            except (OSError, csv.Error) as error:
+                QMessageBox.warning(self, "Recording not saved", str(error))
             self.recording = None
         self.api.close()
+        if self.poller.previews is not None:
+            self.poller.previews.cleanup()
         event.accept()
 
     @Slot()
@@ -1103,7 +850,7 @@ class MainWindow(QMainWindow):
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
         self.last_frames = None
-        self.recording = None  # (file, csv writer) while recording
+        self.recording = None
         self.record_rows = 0
         return page
 
@@ -1112,18 +859,24 @@ class MainWindow(QMainWindow):
 
     def toggle_recording(self):
         if self.recording:
-            self.recording[0].close()
+            try:
+                self.recording.close()
+                message = f"Recording saved ({self.record_rows} rows)" if self.record_rows else "No data, file unchanged"
+            except (OSError, csv.Error) as error:
+                message = f"Recording not saved: {error}"
             self.recording = None
             self.record_button.setText("Record session…")
-            self.statusBar().showMessage(f"recording stopped ({self.record_rows} rows)")
+            self.record_label.setText(message)
+            self.statusBar().showMessage(message)
             return
         path, _ = QFileDialog.getSaveFileName(self, "Record the session", "turret-session.csv", "CSV (*.csv)")
         if not path:
             return
-        file = open(path, "w", newline="", encoding="utf-8")
-        writer = csv.writer(file)
-        writer.writerow(self.RECORD_FIELDS)
-        self.recording = (file, writer)
+        try:
+            self.recording = CsvRecording(path, self.RECORD_FIELDS)
+        except (OSError, csv.Error) as error:
+            self.statusBar().showMessage(f"Cannot start recording: {error}")
+            return
         self.record_rows = 0
         self.record_button.setText("Stop recording")
         self.record_label.setText("recording to " + os.path.basename(path))
@@ -1134,12 +887,18 @@ class MainWindow(QMainWindow):
         hall, imu, radar = st["hall"], st["imu"], st["radar"]
         gx, gy, gz = imu.get("gravity", [0, 0, 0])
         xy = ";".join(f"{t['x']}/{t['y']}" for t in radar.get("list", []))
-        self.recording[1].writerow([f"{now:.1f}", st["state"], hall["left"], hall["right"], st["freeHeap"] // 1024,
-                                    radar["targets"], rate, gx, gy, gz, int(st["pwrFlt"]),
-                                    " ".join(str(f) for f in st.get("faults", [])), xy])
+        try:
+            self.recording.writerow([f"{now:.1f}", st["state"], hall["left"], hall["right"], st["freeHeap"] // 1024,
+                                        radar["targets"], rate, gx, gy, gz, int(st["pwrFlt"]),
+                                        " ".join(str(f) for f in st.get("faults", [])), xy])
+        except (OSError, csv.Error, ValueError) as error:
+            self.recording = None
+            self.record_button.setText("Record session…")
+            self.record_label.setText("Recording not saved")
+            self.statusBar().showMessage(f"Recording failed: {error}")
+            return
         self.record_rows += 1
         if self.record_rows % 10 == 0:
-            self.recording[0].flush()
             self.record_label.setText(f"recording: {self.record_rows} rows")
 
     def replay_recording(self):
@@ -1399,8 +1158,18 @@ class MainWindow(QMainWindow):
     def save_screenshot(self):
         path, _ = QFileDialog.getSaveFileName(self, "Save the screen", "turret-screen.png", "PNG (*.png)")
         if path:
-            self.screen_view.grab().save(path, "PNG")
-            self.statusBar().showMessage("screen saved to " + path)
+            output = QSaveFile(path)
+            if not output.open(QIODevice.OpenModeFlag.WriteOnly):
+                self.statusBar().showMessage("Screenshot failed: " + output.errorString())
+                return
+            if not self.screen_view.grab().save(output, "PNG"):
+                output.cancelWriting()
+                self.statusBar().showMessage("Screenshot failed: PNG encoding error")
+                return
+            if not output.commit():
+                self.statusBar().showMessage("Screenshot failed: " + output.errorString())
+                return
+            self.statusBar().showMessage("Screen saved to " + path)
 
     def selected_voice_path(self):
         item = self.voices_tree.currentItem()
@@ -1482,25 +1251,13 @@ class MainWindow(QMainWindow):
         return page
 
     def build_log_tab(self):
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        row = QHBoxLayout()
-        self.log_auto = QCheckBox("auto refresh")
-        self.log_auto.setChecked(True)
-        refresh = QPushButton("Refresh")
-        refresh.clicked.connect(lambda: self.call.emit("log", None))
-        clear = QPushButton("Clear view")
-        clear.clicked.connect(lambda: self.log_view.clear())
-        row.addWidget(self.log_auto)
-        row.addWidget(refresh)
-        row.addWidget(clear)
-        row.addStretch()
-        layout.addLayout(row)
-        self.log_view = QPlainTextEdit()
-        self.log_view.setReadOnly(True)
-        self.log_view.setFont(QFont("Consolas, Menlo, monospace", 10))
-        layout.addWidget(self.log_view)
-        return page
+        self.log_panel = LogPanel()
+        self.log_panel.refresh_requested.connect(lambda: self.call.emit("log", None))
+        self.log_panel.auto.toggled.connect(self.sync_log_refresh)
+        return self.log_panel
+
+    def sync_log_refresh(self):
+        self.poller.want_log = self.tabs.currentWidget() is self.log_panel and self.log_panel.auto.isChecked()
 
     def build_maintenance_tab(self):
         page = QWidget()
@@ -1556,6 +1313,8 @@ class MainWindow(QMainWindow):
     # ---------------------------------------------------------- actions
     def reconnect(self):
         self.session_id += 1
+        self.log_panel.replace("")
+        self.crash_view.clear()
         self.settings_rows = []
         self.clear_settings()
         host = self.host_edit.text()
@@ -1573,7 +1332,7 @@ class MainWindow(QMainWindow):
 
     def on_tab(self, index):
         name = self.tabs.tabText(index)
-        self.poller.want_log = name == "Log" and self.log_auto.isChecked()
+        self.sync_log_refresh()
         self.poller.want_screen = name == "Screen"
         if name == "Settings":
             self.call.emit("profiles", None)
@@ -1619,8 +1378,7 @@ class MainWindow(QMainWindow):
     def save_history(self):
         path, _ = QFileDialog.getSaveFileName(self, "Save the cycle history", "history.csv", "CSV (*.csv)")
         if path:
-            self._history_path = path
-            self.call.emit("history", None)
+            self.call.emit("history", path)
 
     def choose_firmware(self):
         path, _ = QFileDialog.getOpenFileName(self, "Firmware", "", "Firmware (*.bin)")
@@ -1635,7 +1393,7 @@ class MainWindow(QMainWindow):
             self.call.emit("upload", path)
 
     def export_settings(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Export settings", "turret-settings.json", "JSON (*.json)")
+        path, _ = QFileDialog.getSaveFileName(self, "Export settings", backup_name(), "JSON (*.json)")
         if not path:
             return
         self.call.emit("export", (self.session_id, path))
@@ -1737,8 +1495,8 @@ class MainWindow(QMainWindow):
     @Slot(str, str)
     def on_answer(self, what, text):
         if what == "command":
-            self.log_view.appendPlainText(text)
-            self.statusBar().showMessage(text.splitlines()[0] if text else "")
+            self.log_panel.append(text)
+            self.statusBar().showMessage(mask_line(text.splitlines()[0]) if text else "")
             self.on_fire_answer(text)
         elif what in ("settings", "set"):
             result = json.loads(text)
@@ -1753,17 +1511,13 @@ class MainWindow(QMainWindow):
             names = json.loads(text) if text else []
             self.scripts_combo.clear()
             self.scripts_combo.addItems(names)
+        elif what == "file_saved":
+            self.statusBar().showMessage("File saved to " + text)
         elif what == "history":
-            path = getattr(self, "_history_path", None)
-            if path:
-                self._history_path = None
-                with open(path, "w", encoding="utf-8", newline="") as file:
-                    file.write(text)
-                self.statusBar().showMessage("history saved to " + path)
             self.history_view.setPlainText(text or "no cycle yet")
             self.update_presence(text or "")
         elif what == "crashlog":
-            self.crash_view.setPlainText(text or "(no log from a previous run)")
+            self.crash_view.setPlainText("\n".join(map(mask_line, text.splitlines())) if text else "(no log from a previous run)")
         elif what == "faults":
             self.faults_view.setPlainText(text or "no fault recorded")
         elif what == "profiles":
@@ -1776,14 +1530,14 @@ class MainWindow(QMainWindow):
             self.render_voices(json.loads(text) if text else {})
         elif what == "voiceplay":
             if text:
-                QDesktopServices.openUrl(QUrl.fromLocalFile(text))
-                self.statusBar().showMessage("opened " + text)
+                opened = QDesktopServices.openUrl(QUrl.fromLocalFile(text))
+                self.statusBar().showMessage("Opened voice preview" if opened else "Could not open the audio player")
             else:
                 self.statusBar().showMessage("no such voice file")
         elif what in ("coredump", "erase", "reboot", "upload"):
             self.statusBar().showMessage(text or "no core dump")
             if what == "upload":
-                self.log_view.appendPlainText("upload: " + text)
+                self.log_panel.append("upload: " + text)
         elif what == "wifiscan":
             result = json.loads(text) if text else {"networks": []}
             self.networks.clear()
@@ -1792,11 +1546,7 @@ class MainWindow(QMainWindow):
 
     @Slot(str)
     def on_log(self, text):
-        bar = self.log_view.verticalScrollBar()
-        at_bottom = bar.value() >= bar.maximum() - 4
-        self.log_view.setPlainText(text)
-        if at_bottom:
-            bar.setValue(bar.maximum())
+        self.log_panel.replace(text)
 
     @Slot(dict)
     def on_screen(self, screen):
@@ -1943,32 +1693,49 @@ class MainWindow(QMainWindow):
         container = QWidget()
         layout = QHBoxLayout(container)
         layout.setContentsMargins(0, 0, 0, 0)
-        if row.get("options"):
+        private = backup.confidential(row)
+        if private:
+            # Do not put a credential received from an older version onto the clipboard or into a hint.
+            widget = QLineEdit()
+            widget.setEchoMode(QLineEdit.Password)
+            widget.setPlaceholderText("unchanged")
+            value_of = widget.text
+        elif row.get("options"):
             widget = QComboBox()
             widget.addItems(row["options"])
             widget.setCurrentIndex(int(row["value"]))
-            value_of = lambda w=widget: str(w.currentIndex())
+
+            def value_of():
+                return str(widget.currentIndex())
+
         elif row["type"] == "bool":
             widget = QCheckBox()
             widget.setChecked(bool(row["value"]))
-            value_of = lambda w=widget: "true" if w.isChecked() else "false"
+
+            def value_of():
+                return "true" if widget.isChecked() else "false"
+
         elif row["type"] == "int":
             widget = QSpinBox()
             widget.setRange(int(row.get("min", -1000000)), int(row.get("max", 1000000)))
             widget.setValue(int(row["value"]))
-            value_of = lambda w=widget: str(w.value())
+
+            def value_of():
+                return str(widget.value())
+
         else:
             widget = QLineEdit(str(row["value"]))
-            if row.get("secret"):
-                widget.setEchoMode(QLineEdit.Password)
-                widget.setPlaceholderText("unchanged")
-            value_of = lambda w=widget: w.text()
-        hint = f"{row['key']}" + ("" if row.get("secret") else f" · default {row['options'][row['default']] if row.get('options') else row['default']}")
-        if row.get("min") is not None and not row.get("options"):
+            value_of = widget.text
+        hint = row["key"]
+        if not private:
+            default = row["options"][row["default"]] if row.get("options") else row["default"]
+            hint += f" · default {default}"
+        if not private and row.get("min") is not None and not row.get("options"):
             hint += f" · {row['min']}…{row['max']}"
         if row.get("reboot"):
             hint += " · applied at the next boot"
         caption = QLabel(hint)
+        caption.setTextFormat(Qt.TextFormat.PlainText)
         caption.setStyleSheet("color: gray; font-size: 11px")
         layout.addWidget(widget)
         layout.addWidget(caption)
@@ -1982,10 +1749,10 @@ class MainWindow(QMainWindow):
             if row["group"] != group:
                 continue
             value = value_of()
-            if row.get("secret"):
+            if backup.confidential(row):
                 if value == "":
                     continue
-                shortest = 4 if key == "WebPassword" else 8
+                shortest = 4 if key.strip().casefold() == "webpassword" else 8
                 if not shortest <= len(value) <= 63:
                     self.statusBar().showMessage(f"{key}: {shortest} to 63 characters")
                     return
@@ -2000,16 +1767,6 @@ class MainWindow(QMainWindow):
     def reset_group(self, group):
         if self.confirm(f"Reset {group} to defaults?"):
             self.call.emit("reset", group)
-
-
-def apply_theme(app):
-    """Orange accent on the system palette; dark background if the system is dark."""
-    app.setStyle("Fusion")
-    palette = app.palette()
-    dark = palette.color(QPalette.Window).lightness() < 128
-    pg.setConfigOptions(antialias=True, background="#1f1f23" if dark else "w", foreground="#ececef" if dark else "k")
-    palette.setColor(QPalette.Highlight, QColor(ACCENT))
-    app.setPalette(palette)
 
 
 def main():

@@ -18,3 +18,8 @@ __pycache__/
 
 # Python environment of the PC client (TurretApp.bat)
 Turret_firmware/tools/turret_app/.venv/
+
+# Offline PC tests
+Turret_firmware/.coverage
+.mypy_cache/
+.ruff_cache/

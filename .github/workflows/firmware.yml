@@ -15,20 +15,34 @@ on:
 
 jobs:
   offline:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: Turret_firmware
     env:
       QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install -r tools/turret_app/requirements.txt
-      - run: python -m unittest discover -s tools/tests -v
+      - run: python -m pip install -r tools/tests/requirements-dev.txt
+      - name: Run offline PC tests
+        run: python -m coverage run --branch --source=tools.turret_app,tools.turret -m unittest discover -s tools/tests -v
+      - run: python -m coverage report --skip-empty
+      - name: Check coverage of local recording and log modules
+        run: python -m coverage report --include="*/recording.py,*/reports.py,*/log_tab.py" --fail-under=90
+      - run: python -m ruff check --ignore E741 tools/turret_app/app.py
+      - run: python -m ruff check --exclude app.py tools/turret.py tools/turret_app tools/tests
+      - run: python -m ruff check --select C901 tools/turret_app/reports.py tools/turret_app/recording.py
+      - run: python -m mypy --strict tools/turret_app/reports.py tools/turret_app/recording.py
       - name: Log privacy and MP3 storage
+        if: runner.os == 'Linux'
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc tools/tests/check_files.cpp -o /tmp/check-files
           /tmp/check-files data/*/*.mp3

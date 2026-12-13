@@ -1,0 +1,5 @@
+-r ../turret_app/requirements.txt
+
+coverage==7.13.1
+mypy==1.19.1
+ruff==0.14.10

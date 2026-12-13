@@ -36,7 +36,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-SECRETS = ("ApPassword", "StaPassword", "WebPassword")
+SECRETS = frozenset({"appassword", "stapassword", "webpassword"})
+MAX_BACKUP_BYTES = 1024 * 1024
+
+
+def confidential(row):
+    return bool(row.get("secret")) or row["key"].strip().casefold() in SECRETS
 
 
 def public_settings(rows):
@@ -47,10 +52,10 @@ def public_settings(rows):
     seen = set()
     for row in rows:
         key = row.get("key") if isinstance(row, dict) else None
-        if not isinstance(key, str) or not key or key in seen or "value" not in row:
+        if not isinstance(key, str) or not key.strip() or key.strip().casefold() in seen or "value" not in row:
             raise ValueError("invalid or duplicate setting")
-        seen.add(key)
-        if not row.get("secret") and key not in SECRETS:
+        seen.add(key.strip().casefold())
+        if not confidential(row):
             if type(row["value"]) not in (str, int, bool):
                 raise ValueError(f"invalid value for {key}")
             values[key] = row["value"]
@@ -59,14 +64,15 @@ def public_settings(rows):
     return values
 
 
-def write_backup(path, rows):
-    values = public_settings(rows)
-    # Keep the original intact on a short write, disk error or interrupted save.
-    tmp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=os.path.dirname(os.path.abspath(path)),
-                                      delete=False)
+def save_file(path, content):
+    """Publish only complete, nonempty downloads, using the destination filesystem."""
+    if not content:
+        raise ValueError("empty response, previous file left intact")
+    tmp = tempfile.NamedTemporaryFile(mode="wb", dir=os.path.dirname(os.path.abspath(path)), delete=False)
     try:
         with tmp:
-            json.dump(values, tmp, indent=2, ensure_ascii=False)
+            if tmp.write(content) != len(content):
+                raise OSError("incomplete file write")
             tmp.flush()
             os.fsync(tmp.fileno())
         os.replace(tmp.name, path)
@@ -76,14 +82,40 @@ def write_backup(path, rows):
         except FileNotFoundError:
             pass
         raise
+
+
+def write_backup(path, rows):
+    values = public_settings(rows)
+    payload = json.dumps(values, indent=2, ensure_ascii=False).encode("utf-8")
+    if len(payload) > MAX_BACKUP_BYTES:
+        raise ValueError("backup exceeds 1 MiB")
+    save_file(path, payload)
     return len(values)
 
 
+def _unique_keys(pairs):
+    seen = set()
+    for key, _ in pairs:
+        normalized = key.strip().casefold()
+        if not normalized or normalized in seen:
+            raise ValueError("empty or duplicate key in backup")
+        seen.add(normalized)
+    return dict(pairs)
+
+
 def read_backup(path):
-    with open(path, encoding="utf-8-sig") as file:
-        values = json.load(file)
+    with open(path, "rb") as file:
+        payload = file.read(MAX_BACKUP_BYTES + 1)
+    if len(payload) > MAX_BACKUP_BYTES:
+        raise ValueError("backup exceeds 1 MiB")
+    try:
+        values = json.loads(payload.decode("utf-8-sig"), object_pairs_hook=_unique_keys)
+    except RecursionError:
+        raise ValueError("backup is nested too deeply") from None
     if not isinstance(values, dict) or not values:
         raise ValueError("expected a non-empty JSON object of settings")
+    if any(type(value) not in (str, int, bool) for value in values.values()):
+        raise ValueError("expected string, integer or boolean settings")
     return values
 
 
@@ -242,22 +274,26 @@ def main():
               + ("menu" if screen.get("menu") else "status page") + ")")
     elif command == "history":
         csv = turret.request("/api/history")
-        if csv is None:
+        if not csv:
             print("no cycle yet")
         elif args:
-            with open(args[0], "w", encoding="utf-8", newline="") as file:
-                file.write(csv)
+            try:
+                save_file(args[0], csv.encode("utf-8"))
+            except (OSError, ValueError) as error:
+                sys.exit(f"save failed: {error}")
             print(f"{csv.count(chr(10)) - 1} cycles saved to {args[0]}")
         else:
             print(csv, end="")
     elif command == "coredump":
         data = turret.request("/api/coredump", raw=True)
-        if data is None:
+        if not data:
             print("no core dump")
         else:
             path = args[0] if args else "coredump.elf"
-            with open(path, "wb") as file:
-                file.write(data)
+            try:
+                save_file(path, data)
+            except (OSError, ValueError) as error:
+                sys.exit(f"save failed: {error}")
             print(f"{len(data)} bytes saved to {path}")
     elif command == "crashlog":
         print(turret.request("/api/crashlog") or "(none)")

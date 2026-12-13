@@ -61,6 +61,28 @@ class DesktopViewTests(unittest.TestCase):
                         self.assertFalse(previous.geometry().intersects(button.geometry()))
                 self.assertFalse(panel.grab().isNull())
 
+    def test_log_actions_wrap_with_large_fonts(self):
+        panel = LogPanel()
+        self.addCleanup(panel.close)
+        panel.language.setCurrentIndex(0)
+        font = panel.font()
+        font.setPixelSize(24)
+        panel.setFont(font)
+        panel.resize(760, 420)
+        panel.show()
+        self.qt.processEvents()
+        self.assertEqual(panel.width(), 760)
+        self.assertGreater(panel.recover.y(), panel.export.y())
+        self.assertLess(panel.recover.geometry().bottom(), panel.result.y())
+        self.assertTrue(panel.rect().contains(panel.recover.geometry()))
+        panel.resize(panel.actions.sizeHint().width() + 80, 420)
+        self.qt.processEvents()
+        self.assertEqual(panel.export.y(), panel.recover.y())
+        self.assertIsNone(panel.actions.takeAt(99))
+        item = panel.actions.takeAt(2)
+        self.assertEqual(item.widget(), panel.recover)
+        panel.actions.addItem(item)
+
     def test_sparse_and_dense_series_keep_times_and_values(self):
         names = ("Documents", "Cache", "Images")
         plot = TimeSeries("Mémoire", "Mio", names, ["#287A62", "#A14534", "#4C59AC"])

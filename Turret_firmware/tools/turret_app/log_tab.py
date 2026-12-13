@@ -1,6 +1,6 @@
 """Local log viewer and file comparison. No API or device access."""
 
-from PySide6.QtCore import QLocale, Qt, Signal
+from PySide6.QtCore import QLocale, QPoint, QRect, QSize, Qt, Signal
 from PySide6.QtGui import QFontDatabase, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QLineEdit,
     QPlainTextEdit,
     QPushButton,
@@ -26,6 +27,61 @@ if __package__ and "." in __package__:
     from .. import turret as backup
 else:
     import turret as backup
+
+
+class ActionRow(QLayout):
+    """Lay out file actions at their full native width, wrapping as needed."""
+
+    def __init__(self):
+        super().__init__()
+        self._items = []
+        self.setContentsMargins(0, 0, 0, 0)
+        self.setSpacing(6)
+
+    def addItem(self, item):
+        self._items.append(item)
+
+    def count(self):
+        return len(self._items)
+
+    def itemAt(self, index):
+        return self._items[index] if 0 <= index < self.count() else None
+
+    def takeAt(self, index):
+        return self._items.pop(index) if 0 <= index < self.count() else None
+
+    def minimumSize(self):
+        size = QSize(0, 0)
+        for item in self._items:
+            size = size.expandedTo(item.minimumSize())
+        return size
+
+    def sizeHint(self):
+        width = sum(item.sizeHint().width() for item in self._items)
+        return QSize(width + self.spacing() * max(0, self.count() - 1), self.minimumSize().height())
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, width):
+        return self._arrange(width)
+
+    def setGeometry(self, rect):
+        super().setGeometry(rect)
+        self._arrange(rect.width(), rect.topLeft())
+
+    def _arrange(self, width, origin=None):
+        x = y = height = 0
+        for item in self._items:
+            size = item.sizeHint()
+            if x and x + size.width() > width:
+                y += height + self.spacing()
+                x = height = 0
+            if origin is not None:
+                item.setGeometry(QRect(origin + QPoint(x, y), size))
+            x += size.width() + self.spacing()
+            height = max(height, size.height())
+        return y + height
 
 
 class LogPanel(QWidget):
@@ -71,12 +127,10 @@ class LogPanel(QWidget):
         controls.addWidget(self.language)
         layout.addLayout(controls)
         layout.addWidget(self.view, 1)
-        actions = QHBoxLayout()
-        actions.addWidget(self.export)
-        actions.addWidget(self.compare)
-        actions.addWidget(self.recover)
-        actions.addStretch()
-        layout.addLayout(actions)
+        self.actions = ActionRow()
+        layout.addLayout(self.actions)
+        for button in (self.export, self.compare, self.recover):
+            self.actions.addWidget(button)
         layout.addWidget(self.result)
         self.translate()
         self.language.currentIndexChanged.connect(self.translate)

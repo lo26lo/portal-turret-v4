@@ -34,6 +34,7 @@ else:
 
 if __package__:
     from .file_dialogs import FileDialogs
+    from .form_fields import create_form_field
     from .log_tab import LogPanel
     from .recording import CsvRecording, read_recording
     from .theme import ACCENT, BAD, OK, apply_theme
@@ -44,6 +45,7 @@ if __package__:
 else:  # python tools/turret_app/app.py
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from file_dialogs import FileDialogs
+    from form_fields import create_form_field
     from log_tab import LogPanel
     from recording import CsvRecording, read_recording
     from theme import ACCENT, BAD, OK, apply_theme
@@ -516,7 +518,7 @@ class MainWindow(QMainWindow):
         self.poller.moveToThread(self.thread)
         self.poller.status.connect(self.on_status)
         self.poller.meta.connect(self.on_meta)
-        self.poller.log.connect(self.on_log)
+        self.poller.log.connect(self.log_panel.replace)
         self.poller.screen.connect(self.on_screen)
         self.poller.error.connect(self.on_error)
         self.poller.connected.connect(self.on_connected)
@@ -566,10 +568,13 @@ class MainWindow(QMainWindow):
     def file_dialogs(self):
         return FileDialogs(
             self, lambda op, payload: self.call.emit(op, (self.session_id, payload)),
-            lambda fr, en: self.log_panel.tr_local(fr, en),
+            self.log_panel.tr_local,
         )
 
     def build_ui(self):
+        self.log_panel = LogPanel()
+        self.log_panel.refresh_requested.connect(lambda: self.call.emit("log", None))
+        self.log_panel.auto.toggled.connect(self.sync_log_refresh)
         self.files = self.file_dialogs()
         central = QWidget()
         self.setCentralWidget(central)
@@ -605,7 +610,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.build_tests_tab(), "Tests")
         self.tabs.addTab(self.build_voices_tab(), "Voices")
         self.tabs.addTab(self.build_screen_tab(), "Screen")
-        self.tabs.addTab(self.build_log_tab(), "Log")
+        self.tabs.addTab(self.log_panel, "Log")
         self.tabs.addTab(self.build_maintenance_tab(), "Maintenance")
         self.tabs.currentChanged.connect(self.on_tab)
 
@@ -1243,12 +1248,6 @@ class MainWindow(QMainWindow):
         layout.addStretch()
         return page
 
-    def build_log_tab(self):
-        self.log_panel = LogPanel()
-        self.log_panel.refresh_requested.connect(lambda: self.call.emit("log", None))
-        self.log_panel.auto.toggled.connect(self.sync_log_refresh)
-        return self.log_panel
-
     def sync_log_refresh(self):
         self.poller.want_log = self.tabs.currentWidget() is self.log_panel and self.log_panel.auto.isChecked()
 
@@ -1520,10 +1519,6 @@ class MainWindow(QMainWindow):
             for network in sorted(result.get("networks", []), key=lambda n: -n["rssi"]):
                 self.networks.addItem(f"{network['ssid']} ({network['rssi']} dBm{'' if network['secure'] else ', open'})")
 
-    @Slot(str)
-    def on_log(self, text):
-        self.log_panel.replace(text)
-
     @Slot(dict)
     def on_screen(self, screen):
         self.screen_view.set_lines(screen.get("lines", []), screen.get("highlight", -1))
@@ -1666,56 +1661,7 @@ class MainWindow(QMainWindow):
         self.fire_radar.set_zone(zone_mm, zone_deg, fit=True)
 
     def setting_widget(self, row):
-        container = QWidget()
-        layout = QHBoxLayout(container)
-        layout.setContentsMargins(0, 0, 0, 0)
-        private = backup.confidential(row)
-        if private:
-            # Do not put a credential received from an older version onto the clipboard or into a hint.
-            widget = QLineEdit()
-            widget.setEchoMode(QLineEdit.Password)
-            widget.setPlaceholderText("unchanged")
-            value_of = widget.text
-        elif row.get("options"):
-            widget = QComboBox()
-            widget.addItems(row["options"])
-            widget.setCurrentIndex(int(row["value"]))
-
-            def value_of():
-                return str(widget.currentIndex())
-
-        elif row["type"] == "bool":
-            widget = QCheckBox()
-            widget.setChecked(bool(row["value"]))
-
-            def value_of():
-                return "true" if widget.isChecked() else "false"
-
-        elif row["type"] == "int":
-            widget = QSpinBox()
-            widget.setRange(int(row.get("min", -1000000)), int(row.get("max", 1000000)))
-            widget.setValue(int(row["value"]))
-
-            def value_of():
-                return str(widget.value())
-
-        else:
-            widget = QLineEdit(str(row["value"]))
-            value_of = widget.text
-        hint = row["key"]
-        if not private:
-            default = row["options"][row["default"]] if row.get("options") else row["default"]
-            hint += f" · default {default}"
-        if not private and row.get("min") is not None and not row.get("options"):
-            hint += f" · {row['min']}…{row['max']}"
-        if row.get("reboot"):
-            hint += " · applied at the next boot"
-        caption = QLabel(hint)
-        caption.setTextFormat(Qt.TextFormat.PlainText)
-        caption.setStyleSheet("color: gray; font-size: 11px")
-        layout.addWidget(widget)
-        layout.addWidget(caption)
-        layout.addStretch()
+        container, value_of = create_form_field(row, private=backup.confidential(row))
         self.setting_inputs[row["key"]] = (row, value_of)
         return container
 

@@ -52,18 +52,18 @@ jobs:
                       print("::error::" + line[:500].replace("%", "%25"))
               sys.exit(result.returncode)
       - run: python -m coverage report --skip-empty
-      - name: Check coverage of local dialogs, reports and CSV files
-        run: python -m coverage report --include="*/recording.py,*/reports.py,*/log_tab.py,*/file_dialogs.py" --fail-under=98
+      - name: Check coverage of local forms, dialogs, reports and CSV files
+        run: python -m coverage report --include="*/recording.py,*/reports.py,*/log_tab.py,*/file_dialogs.py,*/form_fields.py" --fail-under=98
       - name: Check coverage of private preview files and exclusive publication
         run: python -m coverage report --include="*/publish.py,*/previews.py" --fail-under=80
       - name: Test keyboard navigation and local views with 200 percent scaling
         env:
           QT_SCALE_FACTOR: "2"
-        run: python -m unittest tools.tests.test_dialogs.DialogTests.test_keyboard_navigation_and_language tools.tests.test_desktop_views
+        run: python -m unittest tools.tests.test_dialogs.DialogTests.test_keyboard_navigation_and_language tools.tests.test_desktop_views tools.tests.test_local_architecture.LocalViewTests
       - run: python -m ruff check --ignore E741 tools/turret_app/app.py
       - run: python -m ruff check --exclude app.py tools/turret.py tools/turret_app tools/tests
-      - run: python -m ruff check --select C901 tools/turret_app/reports.py tools/turret_app/recording.py tools/turret_app/log_tab.py tools/turret_app/file_dialogs.py tools/turret_app/previews.py tools/turret_app/publish.py
-      - run: python -m mypy --strict tools/turret_app/reports.py tools/turret_app/recording.py tools/turret_app/previews.py tools/turret_app/publish.py
+      - run: python -m ruff check --select C901 tools/turret_app/reports.py tools/turret_app/recording.py tools/turret_app/log_tab.py tools/turret_app/file_dialogs.py tools/turret_app/previews.py tools/turret_app/publish.py tools/turret_app/form_fields.py
+      - run: python -m mypy --strict tools/turret_app/reports.py tools/turret_app/recording.py tools/turret_app/previews.py tools/turret_app/publish.py tools/turret_app/form_fields.py
       - name: Log privacy and MP3 storage
         if: runner.os == 'Linux'
         run: |

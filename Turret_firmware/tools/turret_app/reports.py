@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 import re
-from collections import Counter
-from collections.abc import Mapping
+from collections import Counter, deque
+from collections.abc import Iterable, Iterator, Mapping
 from datetime import datetime
 
 MAX_LINES = 4096
@@ -50,7 +50,38 @@ def display_lines(text: str) -> list[tuple[str, str]]:
     return [(severity(line), mask_line(line)) for line in text.splitlines()[-MAX_LINES:]]
 
 
-def summary(entries: list[tuple[str, str]]) -> bytes:
+class LogBuffer:
+    """Bound the masked history independently of any view, filter or export dialog."""
+
+    def __init__(self) -> None:
+        self._entries: deque[tuple[str, str]] = deque(maxlen=MAX_LINES)
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    def __iter__(self) -> Iterator[tuple[str, str]]:
+        return iter(self._entries)
+
+    def replace(self, text: str) -> None:
+        self._entries.clear()
+        self.append(text)
+
+    def append(self, text: str) -> list[str]:
+        """Return just the new, masked lines for an unfiltered incremental view."""
+        batch = display_lines(text)
+        self._entries.extend(batch)
+        return [line for _, line in batch]
+
+    def visible_lines(self, selected: str, query: str) -> list[str]:
+        needle = query.casefold()
+        return [
+            line
+            for level, line in self._entries
+            if (not selected or level == selected) and needle in line.casefold()
+        ]
+
+
+def summary(entries: Iterable[tuple[str, str]]) -> bytes:
     counts = Counter(level for level, _ in entries)
     document = {"format": 1, "lines": {level: counts[level] for level in _LEVELS}}
     return (json.dumps(document, indent=2) + "\n").encode("utf-8")

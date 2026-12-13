@@ -7,7 +7,7 @@ import time
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication
 from tools.turret_app.log_tab import LogPanel
-from tools.turret_app.reports import MAX_LINES, display_lines
+from tools.turret_app.reports import MAX_LINES
 
 
 def measure(rebuild: bool) -> None:
@@ -22,8 +22,7 @@ def measure(rebuild: bool) -> None:
             text = "\n".join(f"Info — Document {batch * 50 + n} chargé" for n in range(50))
             start = time.perf_counter()
             if rebuild:
-                panel.entries.extend(display_lines(text))
-                panel.entries = panel.entries[-MAX_LINES:]
+                panel.entries.append(text)
                 panel.render()
             else:
                 panel.append(text)

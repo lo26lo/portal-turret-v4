@@ -1,5 +1,6 @@
 """Qt dialogs on local files only, with no full window, transport or hardware."""
 
+import json
 import os
 import runpy
 import sys
@@ -84,6 +85,11 @@ class DialogTests(unittest.TestCase):
                 self.addCleanup(panel.close)
                 self.assertEqual(panel.refresh.text(), "Actualiser")
                 self.assertEqual(panel.language.currentText(), "Français")
+                panel.replace("Information")
+                path = self.part.with_suffix(".json")
+                with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
+                    panel.export.click()
+                self.assertEqual(json.loads(path.read_bytes())["lines"]["info"], 1)
 
     def test_preview_file_open_in_another_process(self):
         api = Mock()
@@ -144,6 +150,28 @@ with open(sys.argv[1], "rb") as stream:
         QTest.keyClick(self.panel.view, Qt.Key_Tab)
         self.assertTrue(self.panel.export.hasFocus())
         self.assertTrue(self.panel.search.accessibleName())
+
+    def test_report_describes_log_at_click_even_if_dialog_processes_a_refresh(self):
+        self.panel.replace("Info A\nErreur B")
+        self.panel.level.setCurrentIndex(1)
+        output = self.out.with_suffix(".json")
+
+        def refresh_during_dialog(*args):
+            self.panel.replace("Warning C")
+            return str(output), ""
+
+        with patch.object(QFileDialog, "getSaveFileName", side_effect=refresh_during_dialog):
+            self.panel.export.click()
+        self.assertEqual(
+            json.loads(output.read_bytes()),
+            {
+                "format": 1,
+                "lines": {"info": 1, "warning": 0, "error": 1},
+            },
+        )
+        self.assertEqual(self.panel.count.text(), "0 / 1")
+        self.panel.level.setCurrentIndex(0)
+        self.assertEqual(self.panel.view.toPlainText(), "Warning C")
 
     def test_no_side_effects_when_dialog_cancelled(self):
         view = Mock()

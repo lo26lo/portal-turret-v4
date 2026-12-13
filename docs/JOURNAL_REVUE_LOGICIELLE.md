@@ -2,6 +2,26 @@
 
 **12 décembre 2026 · Première revue · `main` à `cb4970e44b36629ad83c15d209489b829cc0ff23`**
 
+## 13 décembre 2026 · Troisième passe sur le client PC
+
+**Avis.** Le défaut le plus important concernait les aperçus audio. Le nettoyage du dossier pouvait effacer un fichier qui n’appartenait pas à la session. La suppression porte désormais sur chaque aperçu identifié. Le test conserve un fichier témoin. La [grille](QUALITY_REVIEW.md) maintient les deux 5/5 des opérations locales JSON et CSV et relève l’affichage Qt de 3 à **4/5**. Les contrôles automatisés ne suffisent pas à juger du confort de lecture sur écran physique.
+
+**Résultats.** Sur `e5cc3c6`, les travaux PC réussissent sur [Ubuntu](https://github.com/lo26lo/portal-turret-v4/actions/runs/49128069969/job/151124425363) et [Windows](https://github.com/lo26lo/portal-turret-v4/actions/runs/49128069969/job/151124425305). Les **81 tests** sous Linux incluent 18 nouveaux cas. Deux cas propres à Linux ou POSIX sont exclus sous Windows. La couverture locale du client passe de **39 à 43 %**. Le [travail de construction](https://github.com/lo26lo/portal-turret-v4/actions/runs/49128069969/job/151124425072) distinct reste en échec. Cette passe concerne uniquement les fichiers locaux et les vues isolées sur PC.
+
+| Point | Observation | Décision et preuve |
+|---|---|---|
+| P20 et R01 | Le nettoyage pouvait effacer un fichier étranger ou laisser un aperçu ouvert sous Windows. | `5625d38` supprime chaque aperçu individuellement. La prochaine instance termine le nettoyage après la fermeture du lecteur. Un arrêt brutal avant marquage reste à traiter. |
+| R07 | La copie d’un CSV interrompu dépendait des liens physiques. | Le renommage exclusif prend le relais si les liens sont indisponibles. Les essais forcent ce cas, vérifient le contenu et préservent une destination créée entre-temps. Les supports FAT et exFAT restent à essayer. |
+| P21 | Le blanc sur la sélection orange avait un contraste de 3,02 pour 1. | Le texte foncé atteint 6,11 pour 1. Les tests imposent 4,5 sur deux palettes simulées. |
+| P22 et P23 | Deux essais Windows ont montré que le panneau demandait 904 pixels puis 1 322 pixels avec une grande police, pour 760 demandés. | `bbf5c1b` puis `e5cc3c6` répartissent les commandes des deux rangées. Le journal a également conservé les 4 096 dernières lignes après 1 000 lots de 100 lignes sous Linux. |
+| R06 | Pour afficher trois courbes complètes, le code créait des listes intermédiaires et recopiait les dates. | Le partage de l’axe temporel ramène le pic médian de 163,11 à 152,73 Mio. Deux essais sur cinq ont pris davantage de temps. |
+
+**Prochaine revue.** Les priorités sont la confidentialité des aperçus après un arrêt forcé, la comparaison de sauvegardes anonymisées et l’accessibilité sur écran physique. Les [critères de clôture](ROADMAP.md) indiquent comment faire évoluer les notes.
+
+[Guide et capture](client-pc.md) · [Essais et limites](TEST_MATRIX.md) · [Données des essais](mesures/pc-e5cc3c6.json) · [Suivi des défauts](BUG_TRACKER.md)
+
+---
+
 ## 13 décembre 2026 · Seconde passe sur le client PC
 
 **Deux premières notes de 5/5** pour les opérations locales de sauvegarde JSON et d’enregistrement CSV. L’interface du journal passe de 3 à 4. Le barème est inchangé. La [grille détaillée](QUALITY_REVIEW.md) précise le périmètre de chaque note.
@@ -262,6 +282,9 @@ Dans l’environnement cloud préparé, depuis `/workspace/portal-turret-v4/Turr
 | 13/12/2026 | R01–R05 | Verrous externes, grands CSV, reprise des fichiers partiels, confidentialité et maintenance | Critères de la feuille de route | Ouvert |
 | 13/12/2026 | P19, R02 et R03 · `0ab3603` | Mémoire de lecture, contrôle des champs et récupération | Test de volume, coupures d’écriture et collision de noms | Vérifié sur Windows et Ubuntu |
 | 13/12/2026 | R01, R04 et R05 · `0ab3603` | Verrouillage de fichiers, masquage et dialogues | Tests de fichiers ouverts, de contenu et de navigation | Vérifications effectuées, limites résiduelles décrites dans le suivi |
+| 13/12/2026 | P20, R01 et R07 · `5625d38` | Nettoyage des aperçus et récupération sans liens physiques | Lecteur externe, fichier témoin et destination concurrente | Vérifié sous Ubuntu et Windows, limites R01b et R07 |
+| 13/12/2026 | P21–P23 · `e5cc3c6` | Contraste et mise en page du journal | Deux échecs Windows suivis de deux travaux PC réussis, contrôle sous X11 virtuel | Vérifié à 100 et 200 % |
+| 13/12/2026 | R06 · `e5cc3c6` | Trois courbes de 100 000 points | Cinq paires de mesures avec contrôle de chaque point | Baisse du pic mémoire confirmée sous Linux |
 | À compléter | Identifiant et commit | Correction retenue ou justification du report | Résultat daté et plateforme | À vérifier |
 
 Pour clôturer un point, ajouter une ligne avec la révision corrigée et le résultat obtenu. Garder l’entrée initiale afin de conserver l’historique des décisions.

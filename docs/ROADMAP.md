@@ -17,15 +17,22 @@
 - Les dialogues de fichiers sont isolés et associés au choix de langue du panneau **Log**. Les tests vérifient les annulations, les erreurs, les conflits de noms et la navigation au clavier à 100 et 200 %.
 - Les [63 tests](TEST_MATRIX.md) passent sur Ubuntu et Windows. La [grille de notation](QUALITY_REVIEW.md) attribue 5/5 aux fichiers JSON et CSV locaux.
 
+## Livré de `5625d38` à `e5cc3c6`
+
+- Les aperçus locaux sont supprimés individuellement. Après libération d’un verrou, le prochain démarrage ou aperçu reprend le nettoyage des fichiers signalés. Un fichier témoin et les copies d’une autre session sont conservés.
+- La récupération CSV peut aboutir sans lien physique grâce au renommage exclusif. L’essai provoque le refus du lien puis utilise le vrai renommage de chaque système.
+- Deux défauts de largeur observés sous Windows sont corrigés. Les actions du journal tiennent sur plusieurs lignes et le contraste du texte sélectionné atteint 6,11 pour 1. L’affichage Qt passe à 4/5.
+- Pour trois courbes de 100 000 points, le pic médian du processus baisse de 10,38 Mio. Les [mesures](mesures/pc-e5cc3c6.json) conservent les dix essais et la couverture de 43 % du client PC.
+
 ## Ordre recommandé
 
 | Priorité | Travail proposé | Preuve pour décider que c’est terminé |
 |---|---|---|
-| 1 · Confidentialité | Traiter les aperçus audio encore verrouillés à la fermeture sous Windows. | Le nettoyage après libération concerne seulement les fichiers créés par le client. Vérifier la conservation d’un fichier témoin sans rapport. [R01](BUG_TRACKER.md) |
-| 2 · Sauvegardes et journaux | Compléter les essais de comparaison par un corpus utilisateur anonymisé. | Le résultat attendu est déterminé à l’avance. Le bilan exporté ne contient ni noms de clés ni texte du journal. [R04](BUG_TRACKER.md) |
-| 3 · Interface | Examiner les contrastes et le redimensionnement en environnement graphique natif sur les deux systèmes. | Parcours complet au clavier et captures vérifiées sur écrans de densités différentes, dans les deux langues. |
-| 4 · Affichage de grands fichiers | Étendre l’essai de mémoire à plusieurs courbes de documents fictifs. | Temps de rendu, pic total et nombre de points vérifiés avant et après sur la même machine. [R06](BUG_TRACKER.md) |
-| 5 · Compatibilité | Étudier la récupération sur volumes sans liens physiques. | Aucun écrasement lors d’une création concurrente, aucun fichier incomplet publié même après échec du stockage. [R07](BUG_TRACKER.md) |
+| 1 · Confidentialité | Étudier les aperçus locaux après arrêt forcé ou échec de création du marqueur. | Exécuter deux sessions indépendantes, en interrompre une et vérifier la conservation des fichiers de la session active et des fichiers étrangers. [R01b](BUG_TRACKER.md) |
+| 2 · Sauvegardes et journaux | Compléter les essais de comparaison par un corpus utilisateur anonymisé. | Les totaux correspondent à des résultats déterminés à l’avance. Le bilan exporté omet les noms de clés et les messages. [R04](BUG_TRACKER.md) |
+| 3 · Interface | Vérifier la lisibilité et les parcours au clavier sur des écrans physiques Windows et Linux. | Consigner la résolution, le facteur d’échelle, les parcours en français et en anglais et les éventuels libellés tronqués. Vérifier aussi la lecture des noms accessibles. |
+| 4 · Compatibilité | Répéter les scénarios de récupération sur FAT et exFAT. | Comparer les octets des copies récupérées. En cas d’échec ou de création concurrente, conserver la source et tout fichier préexistant. [R07](BUG_TRACKER.md) |
+| 5 · Maintenance | Poursuivre la séparation des vues locales et de la fenêtre principale. | Tester les dialogues isolément et suivre la couverture de `app.py`, actuellement de 15 %. [R05](BUG_TRACKER.md) |
 
 ## Règle de réévaluation proposée
 

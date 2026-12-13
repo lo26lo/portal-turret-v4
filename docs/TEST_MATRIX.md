@@ -1,26 +1,32 @@
 # Matrice des essais hors ligne
 
-**Révision testée `0ab3603` · 13 décembre 2026 · Linux x86-64 · Python 3.12.14 · Qt hors écran**
+**Révision testée `e5cc3c6` · 13 décembre 2026 · Linux x86-64 · Python 3.12.14 · Qt hors écran**
 
-[Notes et méthode](QUALITY_REVIEW.md) · [Défauts](BUG_TRACKER.md) · [Priorités](ROADMAP.md) · [Mesures détaillées au format JSON](mesures/pc-0ab3603.json)
+[Notes et méthode](QUALITY_REVIEW.md) · [Défauts](BUG_TRACKER.md) · [Priorités](ROADMAP.md) · [Mesures actuelles](mesures/pc-e5cc3c6.json) · [Mesures de `0ab3603`](mesures/pc-0ab3603.json)
 
 ## Résultats
 
 | Contrôle | Résultat local | Ce qui a réellement été testé |
 |---|---|---|
-| Python | **63 tests réussis**, 41 existants et 22 nouveaux | Données fictives, erreurs d’E/S, JSON et CSV, confidentialité, rotation du journal, fermeture différée d’un fil Qt, import et export simulés |
-| Qt | Réussi | Saisie confidentielle, captures PNG, champs texte, graphiques, filtres français et anglais, annulation, thème sur palettes simulées, Ctrl+F et Tab à 100 et 200 % |
+| Python | **81 tests réussis sous Linux**, dont 18 nouveaux | Sauvegardes, CSV, confidentialité, nettoyage différé, traitement de pannes, fenêtres Qt isolées et affichage de séries fictives. |
+| Qt | Six tests répétés à 100 et 200 % | Clavier et cinq tests de vues, hors écran sous Ubuntu et Windows. Vérification locale supplémentaire sous Linux avec X11 virtuel aux deux échelles. |
 | Vérifications complémentaires du cloud, révision précédente | 7 tests Unity et 3 contrôles Qt/CLI réussis | JSON et audio C++ isolés, rendu de deux vues Qt et export CLI sur réponse simulée. Sélection locale par le script du cloud, distincte du workflow du dépôt |
 | `check_files.cpp` | Réussi pour les 55 MP3 | Masquage et stockage simulé, premier en-tête audio après ID3. Aucune écoute ou validation intégrale des flux |
-| Ruff et mypy | Réussite des contrôles ciblés ci-dessous | L’analyse complète de `app.py` signale encore trois noms ambigus `E741`. Le typage strict concerne deux modules et la complexité quatre. |
-| Linux et Windows sur GitHub Actions | Travaux PC réussis sur [Ubuntu](https://github.com/lo26lo/portal-turret-v4/actions/runs/49125793796/job/151117130822) et [Windows](https://github.com/lo26lo/portal-turret-v4/actions/runs/49125793796/job/151117130550) | Travail `offline` du [workflow](../.github/workflows/firmware.yml). Windows exécute les contrôles Python. Le contrôle C++ indépendant est réservé à Linux. |
+| Ruff et mypy | Réussite des contrôles ciblés ci-dessous | L’analyse complète de `app.py` signale encore trois noms ambigus `E741`. Le typage strict concerne quatre modules et la complexité six. |
+| Linux et Windows sur GitHub Actions | Travaux PC réussis sur [Ubuntu](https://github.com/lo26lo/portal-turret-v4/actions/runs/49128069969/job/151124425363) et [Windows](https://github.com/lo26lo/portal-turret-v4/actions/runs/49128069969/job/151124425305) | Le travail `offline` du [workflow](../.github/workflows/firmware.yml) exclut sous Windows deux tests propres à POSIX ou Linux et le contrôle C++ indépendant. |
 | Application complète, exécutable Windows, matériel, port série et firmware complet | **Non évalués** | Ces essais sont hors du bilan. |
 
-Dépendances observées localement – PySide6 Essentials 6.12.1, pyqtgraph 0.14.0, pyserial 3.5, coverage 7.13.1, Ruff 0.14.10 et mypy 1.19.1. Les versions des bibliothèques graphiques restent des minima dans les dépendances du client.
+Dépendances observées localement – PySide6 Essentials 6.12.1, pyqtgraph 0.14.0, NumPy 2.5.5, pyserial 3.5, coverage 7.13.1, Ruff 0.14.10 et mypy 1.19.1. Les versions des bibliothèques graphiques restent des minima dans les dépendances du client.
 
-Le [premier essai Windows](https://github.com/lo26lo/portal-turret-v4/actions/runs/49121756214/job/151104445669) a échoué avec `WinError 32` sur le temporaire d’une capture annulée. Après correction, le même test vérifie aussi que le fichier est fermé et que le répertoire ne conserve aucun temporaire. Les deux travaux PC de [`20a9d54`](https://github.com/lo26lo/portal-turret-v4/actions/runs/49121898666) puis de [`0ab3603`](https://github.com/lo26lo/portal-turret-v4/actions/runs/49125793796) ont passé les tests, le seuil de couverture, Ruff et mypy. Le travail séparé [`build`](https://github.com/lo26lo/portal-turret-v4/actions/runs/49125793796/job/151117130826) a échoué sur les deux révisions. L’exécution globale est donc en échec. Les notes portent uniquement sur les fonctions effectivement vérifiées.
+### Échecs suivis sur Windows
 
-Les quatre contrôles PC ont aussi été répétés dans une extraction propre de `0ab3603` sous Linux. La suite de 63 tests, le seuil de couverture, les analyses statiques et le parcours clavier à 200 % ont réussi.
+| Révision | Observation | Dernière vérification |
+|---|---|---|
+| [Premier essai](https://github.com/lo26lo/portal-turret-v4/actions/runs/49121756214/job/151104445669) | `WinError 32` sur le temporaire d’une capture annulée | Depuis `20a9d54`, le test vérifie la fermeture immédiate et l’absence du temporaire. |
+| [`5625d38`](https://github.com/lo26lo/portal-turret-v4/actions/runs/49127509071/job/151122641523) | Le panneau du journal impose 904 pixels au lieu de 760. | Le changement de disposition des actions du bas dans `bbf5c1b` débloque cet essai. |
+| [`bbf5c1b`](https://github.com/lo26lo/portal-turret-v4/actions/runs/49127742401/job/151123377913) | Les commandes du haut imposent encore 1 322 pixels avec une police de 24 pixels. | Les deux rangées s’adaptent à 760 pixels sur `e5cc3c6`. L’essai vérifie aussi la place du texte de résultat. |
+
+Les contrôles PC ont réussi sur `e5cc3c6`. Le [travail de construction](https://github.com/lo26lo/portal-turret-v4/actions/runs/49128069969/job/151124425072) distinct a échoué, d’où le statut global en échec. Sous Linux, une extraction propre de `e5cc3c6` a également passé les 81 tests, les deux seuils de couverture, les analyses ciblées et la seconde exécution à 200 %. Les deux tests exclus sous Windows sont `test_public_cache_is_rejected` et `test_old_libc_fails_closed`.
 
 ## Couverture Python
 
@@ -28,19 +34,20 @@ Coverage.py combine les instructions et les branches. Les pourcentages sont arro
 
 | Périmètre | Couverture | Interprétation |
 |---|---:|---|
-| Client PC entier | **39 %** | 2 630 instructions, 708 branches. Aucun seuil global bloquant. |
+| Client PC entier | **43 %** | 2 811 instructions et 762 branches, contre 39 % dans la mesure précédente. Aucun seuil global bloquant. |
 | `app.py` | 15 % | Les tests utilisent des vues et des fenêtres minimales. |
 | `client.py` | 27 % | Réponses fictives. |
 | `turret.py` | 56 % | Une partie de la CLI, lecture et sauvegarde. |
 | `worker.py` | 61 % | Erreurs et fichiers sur objets simulés. |
-| `widgets.py` | 94 % | Composants Qt isolés. |
+| `widgets.py` | 96 % | Composants Qt isolés. |
 | `theme.py` | 100 % | Deux palettes simulées. |
 | `log_tab.py` et `file_dialogs.py` | 100 % chacun | Panneau et dialogues de fichiers testés hors écran avec sélection de chemins simulée. |
 | `reports.py` et `recording.py` | 100 % chacun | Opérations locales sur données de test. |
 | `__main__.py` | 0 % | Lancement complet exclu. |
-| Journal, dialogues de fichiers, rapports et CSV | **100 %** | 393 instructions et 92 branches. Seuil CI de 98 % pour ces quatre fichiers. |
+| Journal, dialogues de fichiers, rapports et CSV | **100 %** | 445 instructions et 108 branches. Seuil CI de 98 % pour ces quatre fichiers. |
+| `previews.py` et `publish.py` | **97 % ensemble** | 115 instructions et 32 branches, seuil CI de 80 %. Le cache atteint 100 % et la publication 88 % sous Linux. Une partie du renommage est propre à Windows. |
 
-Le seuil de 98 % sert à détecter les régressions sur le sous-ensemble déjà bien testé. Les notes tiennent également compte des tests de panne, des plateformes et des limites documentées.
+Les deux seuils portent sur des groupes de fichiers distincts. Les notes tiennent également compte des tests de panne, des plateformes et des limites documentées.
 
 ## Reproduction
 
@@ -51,12 +58,20 @@ python -m pip install -r tools/tests/requirements-dev.txt
 python -m coverage run --branch --source=tools.turret_app,tools.turret -m unittest discover -s tools/tests -v
 python -m coverage report --skip-empty
 python -m coverage report --include="*/recording.py,*/reports.py,*/log_tab.py,*/file_dialogs.py" --fail-under=98
+python -m coverage report --include="*/publish.py,*/previews.py" --fail-under=80
 python -m ruff check --ignore E741 tools/turret_app/app.py
 python -m ruff check --exclude app.py tools/turret.py tools/turret_app tools/tests
-python -m ruff check --select C901 tools/turret_app/reports.py tools/turret_app/recording.py tools/turret_app/log_tab.py tools/turret_app/file_dialogs.py
-python -m mypy --strict tools/turret_app/reports.py tools/turret_app/recording.py
+python -m ruff check --select C901 tools/turret_app/reports.py tools/turret_app/recording.py tools/turret_app/log_tab.py tools/turret_app/file_dialogs.py tools/turret_app/previews.py tools/turret_app/publish.py
+python -m mypy --strict tools/turret_app/reports.py tools/turret_app/recording.py tools/turret_app/previews.py tools/turret_app/publish.py
+```
+
+Sous Linux, pour répéter les six essais à 200 % et les mesures facultatives dans un terminal, utiliser les commandes suivantes. Sous Windows, le travail PC définit `QT_SCALE_FACTOR` à `2` pour la même commande `unittest`.
+
+```sh
+QT_SCALE_FACTOR=2 python -m unittest tools.tests.test_desktop_views tools.tests.test_dialogs.DialogTests.test_keyboard_navigation_and_language
 python -m tools.tests.bench_log
 python -m tools.tests.bench_csv
+python -m tools.tests.bench_charts
 ```
 
 Sous Linux, le contrôle de fichiers indépendant du matériel utilise un compilateur C++17.
@@ -72,20 +87,105 @@ g++ -std=c++17 -Wall -Wextra -Werror -Isrc tools/tests/check_files.cpp -o /tmp/c
 |---|---|---|
 | Remplacement d’un JSON ouvert | Sous Windows le lecteur bloque le remplacement, la destination reste identique puis l’écriture réussit après fermeture. Sous Linux le lecteur conserve les anciens octets et le nom désigne la nouvelle copie. | `test_external_reader_during_json_replacement` |
 | Limite de sauvegarde | 1 Mio avec caractères accentués est accepté. Un octet supplémentaire et une erreur de synchronisation disque laissent la copie d’origine intacte. | `test_backup_size_utf8_boundary_and_failed_sync` |
-| Aperçu déjà ouvert par un processus enfant | Le lecteur garde accès aux octets. Sous Windows, le fichier reste présent jusqu’à la libération du verrou et au second nettoyage explicite du test. | `test_preview_file_open_in_another_process` |
+| Aperçu déjà ouvert par un processus enfant | Le lecteur garde accès aux octets. Sous Windows, le fichier reste présent jusqu’à la libération du verrou. La nouvelle instance termine le nettoyage et conserve le témoin. | `test_preview_file_open_in_another_process` |
+| Deux sessions ou copie remplacée | Les copies d’une session active et les fichiers modifiés ou remplacés entre deux tentatives restent intacts. | `test_session_isolation_and_retry` et `test_modified_and_replaced_previews_are_not_deleted` |
+| Refus du lien physique | Le test simule le refus de `os.link`. Le système exécute le renommage exclusif via `os.rename` sur Windows ou `renameat2` sous Linux. Une création concurrente est conservée. Les volumes FAT et exFAT restent à vérifier. | `test_system_rename_without_hard_links` et `test_concurrent_creation_does_not_get_overwritten` |
+| Contraste de la sélection | Sur le fond `#e07a10`, le texte `#141414` donne 6,11 pour 1 au lieu de 3,02 pour le blanc. Le seuil est 4,5 sur deux palettes, dans les groupes actif et inactif. | `test_selection_contrast_on_both_palettes` |
 | Coupure en cours de ligne | Toutes les coupures intermédiaires d’une ligne avec accents et champ multiligne conservent la ligne complète précédente octet par octet. | `test_torn_last_record_including_incomplete_utf8` |
 | Conflit de noms | Si une autre écriture crée la destination entre la sélection et la publication, la récupération échoue sans remplacer son contenu. | `test_failed_publication_and_race_never_overwrite` |
 | Navigation | Le raccourci de recherche sélectionne le texte. Tab quitte la vue de lecture. La sélection de l’anglais conserve la recherche. Deux échelles sont testées en CI. | `test_keyboard_navigation_and_language` |
 
-Les tests [de stockage](../Turret_firmware/tools/tests/test_storage.py) et [de dialogues](../Turret_firmware/tools/tests/test_dialogs.py) créent des répertoires temporaires spécifiques à chaque essai. Les sélecteurs du système sont simulés. Les E/S, les processus enfants et les composants Qt utilisent les bibliothèques réelles.
+Les tests [de stockage](../Turret_firmware/tools/tests/test_storage.py), [de cache et de publication](../Turret_firmware/tools/tests/test_cache_publication.py) et [de dialogues](../Turret_firmware/tools/tests/test_dialogs.py) créent des répertoires temporaires spécifiques à chaque essai. Les sélecteurs du système sont simulés. Les E/S, les processus enfants et les composants Qt utilisent les bibliothèques réelles.
 
 Le bilan a aussi été vérifié localement avec trois journaux de contrôle des 12 et 13 décembre, de 38, 125 et 140 lignes. Pour chaque fichier, les trois compteurs entiers totalisent le nombre de lignes. Les seules autres données du JSON sont les libellés fixes et la version. Ces journaux de réussite ne couvrent pas tous les niveaux. Les cas d’erreur et d’avertissement utilisent en complément des exemples synthétiques.
+
+## Journal sur 100 000 lignes · `e5cc3c6`
+
+Le même essai local a réussi sous Linux hors écran puis sur un serveur X11 virtuel avec le module Qt `xcb`. À 200 %, avec une police de 24 pixels, le panneau reçoit 1 000 lots de 100 lignes fictives. Tous les 25 lots, le scénario alterne les langues et fait varier le filtre et la largeur. Après chaque lot, il compare toutes les lignes visibles au résultat attendu, contrôle le compteur et vérifie la position des commandes. À la fin de chaque exécution, les lignes 95 904 à 99 999 sont présentes, soit **4 096 lignes**. La [capture du panneau étroit](img/journal-pc-etroit.png) utilise un exemple de sept lignes à taille normale de l’écran et une police de 24 pixels.
+
+Il s’agit d’un essai de volume sur un panneau isolé. La lisibilité sur écran physique, les lecteurs d’écran et les sessions interactives prolongées restent à évaluer. Le mode hors écran de Qt émet l’avertissement `propagateSizeHints`. Les mêmes vérifications de géométrie réussissent sous X11 virtuel sans cet avertissement.
+
+<details>
+<summary>Reproduire l’essai du journal sous Linux depuis Turret_firmware/</summary>
+
+```sh
+QT_QPA_PLATFORM=offscreen QT_SCALE_FACTOR=2 python - <<'PYTHON'
+from PySide6.QtWidgets import QApplication
+from tools.turret_app.log_tab import LogPanel
+from tools.turret_app.theme import apply_theme
+
+qt = QApplication([])
+apply_theme(qt)
+panel = LogPanel()
+font = panel.font()
+font.setPixelSize(24)
+panel.setFont(font)
+panel.resize(760, 435)
+panel.show()
+
+
+def row(i):
+    return ("Erreur CSV " if i % 17 == 0 else "Fichier ") + str(i)
+
+
+for batch in range(1000):
+    if batch % 25 == 0:
+        panel.language.setCurrentIndex(batch // 25 % 2)
+        panel.search.setText("csv" if batch // 25 % 3 else "")
+        panel.resize(760 if batch // 25 % 4 < 2 else 1100, 435)
+    end = (batch + 1) * 100
+    panel.append("\n".join(map(row, range(end - 100, end))))
+    qt.processEvents()
+    expected = [
+        row(i)
+        for i in range(max(0, end - 4096), end)
+        if not panel.search.text() or i % 17 == 0
+    ]
+    assert panel.view.toPlainText().splitlines() == expected, batch
+    assert panel.count.text() == f"{len(expected)} / {min(end, 4096)}", (
+        batch,
+        panel.count.text(),
+    )
+    for a in (panel.auto, panel.language, panel.refresh, panel.clear):
+        assert a.geometry().bottom() < panel.view.y(), batch
+    for a in (panel.export, panel.compare, panel.recover):
+        assert (
+            panel.view.geometry().bottom() < a.y()
+            and a.geometry().bottom() < panel.result.y()
+        ), batch
+print(
+    batch + 1,
+    end,
+    panel.count.text(),
+    panel.view.toPlainText().splitlines()[0],
+    panel.view.toPlainText().splitlines()[-1],
+)
+panel.close()
+PYTHON
+```
+
+Avec Xvfb installé, remplacer la première ligne par `QT_QPA_PLATFORM=xcb QT_SCALE_FACTOR=2 xvfb-run -a -s "-screen 0 2560x1600x24 -nolisten tcp" python - <<'PYTHON'`.
+
+</details>
+
+## Trois courbes de 100 000 points · `e5cc3c6`
+
+Le [banc de courbes](../Turret_firmware/tools/tests/bench_charts.py) utilise trois séries fictives dans une seule vue de 860 × 360 pixels. Chaque essai crée un processus Linux neuf, prépare les données en mémoire puis mesure le temps jusqu’à la capture Qt. Il vérifie ensuite les trois séries, horodatage par horodatage et valeur par valeur. Le pic de mémoire résidente du processus depuis son lancement provient de `resource.getrusage`. Il inclut les bibliothèques et les données déjà chargées.
+
+Les cinq paires alternent le code de `0015bc5` puis celui de `e5cc3c6` sur la même machine. Pour la première version, le fichier `bench_charts.py` de `e5cc3c6` a été copié dans le dossier de tests d’une extraction temporaire. Les chiffres ci-dessous sont les médianes, sauf la dernière colonne. Le [relevé brut](mesures/pc-e5cc3c6.json) conserve chaque mesure.
+
+| Version | Pic après préparation | Pic après rendu | Durée médiane | Durées extrêmes |
+|---|---:|---:|---:|---:|
+| `0015bc5` | 139,38 Mio | 163,11 Mio | 344,2 ms | 338,0 à 413,8 ms |
+| `e5cc3c6` | 139,20 Mio | 152,73 Mio | 307,4 ms | 298,5 à 510,9 ms |
+
+Le pic après rendu baisse dans les cinq paires, avec un écart de **10,38 Mio** entre les médianes, soit **6,4 %**. Deux des cinq rendus prennent davantage de temps avec la nouvelle version. La mesure exclut la lecture CSV. Elle est indépendante des résultats antérieurs avec une courbe et ne s’additionne pas à ces gains.
 
 ## Temps d’affichage du journal
 
 Le [banc du journal](../Turret_firmware/tools/tests/bench_log.py) compare 200 ajouts de 50 lignes par méthode, à 860 × 360 pixels. Sur `0ab3603`, la médiane des trois temps médians est de 9,69 ms par lot avec réaffichage complet et de 1,33 ms avec ajout direct. Chaque essai termine avec les 4 096 lignes les plus récentes. L’ajout direct concerne la vue sans filtre.
 
-## Lecture CSV avant et après
+## Lecture CSV et courbe unique · mesures antérieures de `0ab3603`
 
 Le [banc CSV](../Turret_firmware/tools/tests/bench_csv.py) a été exécuté sur les deux lecteurs dans le même environnement Linux. Il répète la même ligne numérique valide avec des fins de ligne LF. Le temps correspond à la médiane de cinq lectures du fichier déjà créé. Un sixième passage avec `tracemalloc` mesure le pic des allocations Python. La présentation graphique et les allocations natives de Qt sont exclues.
 
@@ -108,7 +208,7 @@ Les mesures ci-dessous donnent le maximum de mémoire résidente du processus de
 | `aa470b9` | 102,3 Mio | 162,8 Mio | 201,3 Mio | 1,837 s |
 | `0ab3603` | 102,2 Mio | 109,3 Mio | 153,5 Mio | 1,619 s |
 
-Avec une courbe, le pic médian du processus baisse de **47,8 Mio**, soit **23,7 %**. Le résultat concerne une vue isolée. Les allocations intermédiaires nécessaires aux courbes et le coût des autres fenêtres restent à examiner. Le chiffre de 86,4 % concerne exclusivement le lecteur mesuré plus haut.
+Avec une courbe, le pic médian du processus baisse de **47,8 Mio**, soit **23,7 %**. Le résultat concerne une vue isolée. Le coût des autres fenêtres reste à examiner. Le chiffre de 86,4 % concerne exclusivement le lecteur mesuré plus haut.
 
 ## Arrêt brutal et récupération
 

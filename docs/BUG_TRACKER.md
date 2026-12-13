@@ -1,8 +1,22 @@
 # Suivi des défauts logiciels
 
-**13 décembre 2026 · Client PC · Base `b9e5d39` · Corrections `eae3842`, `20a9d54` et `0ab3603`**
+**13 décembre 2026 · Client PC · Base `b9e5d39` · Corrections de `eae3842` à `e5cc3c6`**
 
 [Journal des revues](JOURNAL_REVUE_LOGICIELLE.md) · [Notes](QUALITY_REVIEW.md) · [Essais](TEST_MATRIX.md) · [Suites proposées](ROADMAP.md)
+
+## Troisième passe · `e5cc3c6`
+
+Les [tests sur fichiers](../Turret_firmware/tools/tests/test_cache_publication.py) et les [tests des vues Qt](../Turret_firmware/tools/tests/test_desktop_views.py) complètent les essais précédents sur [Ubuntu](https://github.com/lo26lo/portal-turret-v4/actions/runs/49128069969/job/151124425363) et [Windows](https://github.com/lo26lo/portal-turret-v4/actions/runs/49128069969/job/151124425305).
+
+| ID | État | Reproduction et dernier résultat |
+|---|---|---|
+| P20 | Corrigé | Avec l’ancien nettoyage du dossier d’aperçus, un fichier témoin disparaissait aussi. `test_preview_file_open_in_another_process` vérifie que le témoin reste seul, intact, après la reprise du nettoyage. |
+| R01 | Clos pour la fermeture normale | Un processus enfant garde l’aperçu ouvert. Après libération du verrou Windows, la nouvelle instance supprime le fichier signalé et son marqueur. `test_retry_before_next_playback` vérifie l’autre occasion de réessayer. |
+| P21 | Corrigé | Sur l’accent orange, le blanc ne donnait qu’un contraste de 3,02 pour 1. `test_selection_contrast_on_both_palettes` vérifie un minimum de 4,5. Le nouveau résultat est de 6,11. |
+| P22 | Corrigé | Sous Windows, la rangée inférieure imposait 904 pixels pour une largeur demandée de 760. `test_log_buttons_at_two_widths_and_in_both_languages` vérifie le retour à la ligne sans chevauchement. |
+| P23 | Corrigé | Avec une police de 24 pixels, la rangée supérieure imposait encore 1 322 pixels sous Windows. `test_log_actions_wrap_with_large_fonts` et `test_top_and_bottom_actions_share_a_narrow_panel` vérifient le panneau à 760 pixels. |
+| R06 | Mesuré | Sur cinq paires d’essais Linux, trois courbes de 100 000 points passent de 163,11 à 152,73 Mio de pic médian. Les coordonnées de tous les points sont vérifiées. Le gain de temps varie. |
+| R07 | Vérifié par simulation du refus de lien | `test_system_rename_without_hard_links` vérifie le renommage système. `test_concurrent_creation_does_not_get_overwritten` protège une création concurrente. `test_both_methods_unavailable` vérifie que seul le fichier source subsiste en cas de double échec. |
 
 ## Seconde passe · `0ab3603`
 
@@ -41,15 +55,14 @@ Les tests cités se trouvent dans [test_local_files.py](../Turret_firmware/tools
 
 ## Limites et risques ouverts
 
-Les points ci-dessous restent ouverts après la seconde passe. Les résultats des essais antérieurs sont conservés dans [la première version du suivi](https://github.com/lo26lo/portal-turret-v4/blob/aa470b9/docs/BUG_TRACKER.md).
+Les points ci-dessous restent ouverts après la troisième passe. Les résultats des essais antérieurs sont conservés dans [la première version du suivi](https://github.com/lo26lo/portal-turret-v4/blob/aa470b9/docs/BUG_TRACKER.md).
 
 | ID | État et conséquence | Critère de clôture |
 |---|---|---|
 | P07 | Limite déjà documentée. Deux lectures successives identiques sont ambiguës quand un journal tourne. | Distinguer une répétition réelle d’une seconde lecture des mêmes lignes dans un essai sur journal synthétique. |
-| R01 | Sous Windows, la fermeture du client pendant la lecture d’un aperçu peut laisser un fichier temporaire. | Vérifier un nettoyage différé après fermeture du lecteur externe. Le second nettoyage du test est explicite. |
+| R01b | Un arrêt forcé avant la création du marqueur ou un cache non inscriptible peut laisser un aperçu. | Vérifier la gestion de ces fichiers sans confondre une session active et une session arrêtée. Les copies sans marqueur sont actuellement conservées. |
 | R04 | Le masquage de l’affichage dépend de motifs connus. | Tester les nouveaux formats de journal et un corpus de sauvegardes utilisateur anonymisées. Continuer à exclure le texte libre des bilans. |
 | R05 | La fenêtre possède encore 70 méthodes et trois avertissements Ruff `E741` persistent. | Tester d’autres dialogues indépendants dans de petites fenêtres et suivre la dette de style séparément. |
-| R06 | Le pic médian du processus avec une courbe de 100 000 points est passé de 201,3 à 153,5 Mio. | Comparer le coût de plusieurs courbes de données synthétiques et les copies lors du rendu. |
-| R07 | La récupération sans écrasement nécessite un volume compatible avec les liens physiques. | Vérifier d’autres systèmes de fichiers avant d’élargir la compatibilité annoncée. |
+| R07 | Les essais simulent l’absence de liens physiques. La compatibilité FAT et exFAT reste à établir. | Répéter la récupération, la création concurrente et le refus d’écriture sur de vrais volumes. |
 
 Pour chaque nouvelle clôture, indiquer la date, la révision, le système, le scénario et le résultat obtenu. Garder la ligne de départ dans l’historique.

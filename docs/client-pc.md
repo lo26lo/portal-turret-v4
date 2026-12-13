@@ -116,6 +116,10 @@ Dans **Log**, choisir **Français** ou **English** pour ce panneau et les dialog
 
 ![Panneau du journal avec sept lignes fictives et les actions en français](img/journal-pc-fr.png)
 
+Quand la fenêtre est étroite ou la police agrandie, les commandes se répartissent sur plusieurs lignes. Le résultat de l’opération reste sous les boutons.
+
+![Journal en français sur 760 pixels de large avec une police de 24 pixels et le bouton de récupération sur une seconde ligne](img/journal-pc-etroit.png)
+
 Le texte d’origine du journal reste inchangé. Dans cet exemple, le filtre anglais **Errors** et la recherche **csv** conservent une seule des sept lignes.
 
 ![Même journal filtré avec les commandes en anglais et un résultat sur sept](img/journal-pc-en.png)
@@ -133,7 +137,13 @@ Le texte d’origine du journal reste inchangé. Dans cet exemple, le filtre ang
 
 La récupération requiert au moins une ligne de données complète. Une ligne terminée invalide bloque la création de la copie. La fin d’une ligne enregistrée est identifiée par un saut de ligne. Une dernière ligne sans ce marqueur est considérée comme incomplète.
 
-Choisir un dossier local compatible avec les liens physiques, par exemple sur NTFS ou ext4. Cela permet de refuser tout écrasement, même si un autre programme crée la destination pendant la récupération. Sur un volume incompatible, choisir un autre dossier. Conserver le `.part` jusqu’à vérification de la copie.
+Choisir un dossier local accessible en écriture. Le client crée la copie sans remplacer un fichier existant, même si un autre programme vient de le créer. Si le volume refuse les liens physiques, le client tente un renommage sans écrasement sous Windows et Linux. Si le système ne le permet pas, choisir un autre dossier. Conserver le `.part` jusqu’à vérification de la copie.
+
+### Confidentialité des aperçus audio locaux
+
+Les copies d’aperçu ont des noms uniques dans le sous-dossier `portal-turret-previews` du cache utilisateur. Le client tente de les supprimer en fin de session. Si un lecteur externe bloque la suppression, le client marque le fichier et réessaie au prochain démarrage ou au prochain aperçu. Fermer le lecteur pour libérer le fichier.
+
+Un arrêt forcé ou une erreur d’écriture du marqueur `.pending` peut laisser une copie dans le cache. Le nettoyage automatique ignore les aperçus sans marqueur des sessions précédentes et les fichiers dont les métadonnées ont changé.
 
 ### Sauvegardes et diagnostic
 

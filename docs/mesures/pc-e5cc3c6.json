@@ -1,0 +1,212 @@
+{
+  "revision": "e5cc3c62ee11ba963224e1f0e3cb3f52751931b5",
+  "baseline": "0015bc5cfff3d28b2f0ea03154264b2eca94dfc5",
+  "test_date": "2026-12-13",
+  "local_environment": "Linux x86_64, Python 3.12.14, Qt offscreen",
+  "python_tests_passed": 81,
+  "windows_skips": [
+    "test_public_cache_is_rejected",
+    "test_old_libc_fails_closed"
+  ],
+  "pc_ci": [
+    {
+      "completedAt": "2026-12-13T15:30:57Z",
+      "conclusion": "success",
+      "name": "offline (windows-latest)",
+      "url": "https://github.com/lo26lo/portal-turret-v4/actions/runs/49128069969/job/151124425305"
+    },
+    {
+      "completedAt": "2026-12-13T15:30:54Z",
+      "conclusion": "success",
+      "name": "offline (ubuntu-latest)",
+      "url": "https://github.com/lo26lo/portal-turret-v4/actions/runs/49128069969/job/151124425363"
+    }
+  ],
+  "separate_build": {
+    "conclusion": "failure",
+    "url": "https://github.com/lo26lo/portal-turret-v4/actions/runs/49128069969/job/151124425072"
+  },
+  "local_coverage": {
+    "client": {
+      "num_statements": 2811,
+      "covered_lines": 1232,
+      "num_branches": 762,
+      "covered_branches": 293,
+      "percent": 42.68
+    },
+    "subsets": [
+      {
+        "module_names": [
+          "file_dialogs.py",
+          "log_tab.py",
+          "recording.py",
+          "reports.py"
+        ],
+        "ci_threshold_percent": 98,
+        "num_statements": 445,
+        "covered_lines": 445,
+        "num_branches": 108,
+        "covered_branches": 108,
+        "percent": 100.0
+      },
+      {
+        "module_names": [
+          "previews.py",
+          "publish.py"
+        ],
+        "ci_threshold_percent": 80,
+        "num_statements": 115,
+        "covered_lines": 112,
+        "num_branches": 32,
+        "covered_branches": 30,
+        "percent": 96.6
+      }
+    ],
+    "modules_percent": {
+      "tools/turret.py": 55.89,
+      "tools/turret_app/__init__.py": 100.0,
+      "tools/turret_app/__main__.py": 0.0,
+      "tools/turret_app/app.py": 15.26,
+      "tools/turret_app/client.py": 27.11,
+      "tools/turret_app/file_dialogs.py": 100.0,
+      "tools/turret_app/log_tab.py": 100.0,
+      "tools/turret_app/previews.py": 100.0,
+      "tools/turret_app/publish.py": 87.8,
+      "tools/turret_app/recording.py": 100.0,
+      "tools/turret_app/reports.py": 100.0,
+      "tools/turret_app/theme.py": 100.0,
+      "tools/turret_app/widgets.py": 96.3,
+      "tools/turret_app/worker.py": 61.04
+    }
+  },
+  "qt_selection": {
+    "background": "#e07a10",
+    "previous_text": "#ffffff",
+    "previous_ratio": 3.0169,
+    "text": "#141414",
+    "ratio": 6.1064,
+    "minimum_tested": 4.5
+  },
+  "qt_x11_virtual": {
+    "tests_per_scale": 6,
+    "scale_factors": [
+      1,
+      2
+    ],
+    "platform": "xcb"
+  },
+  "log_stress": {
+    "scale_factor": 2,
+    "batches": 1000,
+    "rows_per_batch": 100,
+    "first_retained_id": 95904,
+    "last_retained_id": 99999,
+    "retained": 4096,
+    "widths": [
+      760,
+      1100
+    ],
+    "font_px": 24,
+    "qt_platforms": [
+      "offscreen",
+      "xcb (Xvfb)"
+    ]
+  },
+  "chart_benchmark": {
+    "script": "Turret_firmware/tools/tests/bench_charts.py",
+    "source_revision": "e5cc3c6",
+    "size_px": [
+      860,
+      360
+    ],
+    "peak_measure": "ru_maxrss, MiB",
+    "samples_in_alternating_order": {
+      "0015bc5": [
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 139.51,
+          "rendered_mib": 163.21,
+          "elapsed_ms": 338.0
+        },
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 139.38,
+          "rendered_mib": 163.15,
+          "elapsed_ms": 344.2
+        },
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 139.11,
+          "rendered_mib": 162.82,
+          "elapsed_ms": 384.4
+        },
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 138.1,
+          "rendered_mib": 161.92,
+          "elapsed_ms": 342.2
+        },
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 139.4,
+          "rendered_mib": 163.11,
+          "elapsed_ms": 413.8
+        }
+      ],
+      "e5cc3c6": [
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 139.04,
+          "rendered_mib": 152.73,
+          "elapsed_ms": 416.9
+        },
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 139.02,
+          "rendered_mib": 152.62,
+          "elapsed_ms": 307.4
+        },
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 139.2,
+          "rendered_mib": 152.71,
+          "elapsed_ms": 298.5
+        },
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 139.25,
+          "rendered_mib": 152.95,
+          "elapsed_ms": 510.9
+        },
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 139.39,
+          "rendered_mib": 153.0,
+          "elapsed_ms": 301.6
+        }
+      ]
+    },
+    "medians": {
+      "0015bc5": {
+        "rows_mib": 139.38,
+        "rendered_mib": 163.11,
+        "elapsed_ms": 344.2
+      },
+      "e5cc3c6": {
+        "rows_mib": 139.2,
+        "rendered_mib": 152.73,
+        "elapsed_ms": 307.4
+      }
+    }
+  }
+}

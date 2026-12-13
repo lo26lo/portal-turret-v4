@@ -1,21 +1,24 @@
 """Dependency boundaries and behaviour of the local PC components on fictional data."""
 
+import gc
 import json
 import os
 import subprocess
 import sys
 import textwrap
 import unittest
+import weakref
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
     QLabel,
     QLineEdit,
+    QMainWindow,
     QSpinBox,
 )
 
@@ -132,6 +135,28 @@ class LocalViewTests(unittest.TestCase):
         self.qt.processEvents()
         self.assertEqual(panel.view.toPlainText(), "Warning new\n[…]")
         self.assertEqual(panel.count.text(), "2 / 2")
+
+    def test_refresh_fires_once_and_panel_is_released_with_its_window(self):
+        calls = []
+
+        def cycle():
+            window = QMainWindow()
+            panel = LogPanel()
+            window.setCentralWidget(panel)
+            panel.refresh_requested.connect(lambda: calls.append(1))
+            panel.refresh.click()
+            window.close()
+            window.deleteLater()
+            return weakref.ref(window), weakref.ref(panel), weakref.ref(panel.entries)
+
+        refs = []
+        for _ in range(5):
+            refs.extend(cycle())
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            self.qt.processEvents()
+        gc.collect()
+        self.assertEqual(calls, [1] * 5)
+        self.assertTrue(all(ref() is None for ref in refs))
 
     def test_private_editor_requires_no_saved_values_and_uses_plain_caption(self):
         widget, read = create_form_field({"key": "<b>Local</b>"}, private=True)

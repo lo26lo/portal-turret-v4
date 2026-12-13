@@ -129,7 +129,7 @@ class LogPanel(QWidget):
         layout.addWidget(self.result)
         self.translate()
         self.language.currentIndexChanged.connect(self.translate)
-        self.refresh.clicked.connect(self.refresh_requested.emit)
+        self.refresh.clicked.connect(self.refresh_requested)
         self.clear.clicked.connect(lambda: self.replace(""))
         self.search.textChanged.connect(self.render)
         self.level.currentIndexChanged.connect(self.render)

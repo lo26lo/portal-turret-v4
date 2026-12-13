@@ -1,0 +1,136 @@
+{
+  "revision": "0ab36034e3eef9cc044b9a3d06e93775c4db0856",
+  "test_date": "2026-12-13",
+  "local_environment": "Linux x86_64, Python 3.12.14, Qt offscreen",
+  "python_tests_passed": 63,
+  "pc_ci": [
+    {
+      "completedAt": "2026-12-13T15:09:17Z",
+      "conclusion": "success",
+      "name": "offline (windows-latest)",
+      "url": "https://github.com/lo26lo/portal-turret-v4/actions/runs/49125793796/job/151117130550"
+    },
+    {
+      "completedAt": "2026-12-13T15:09:14Z",
+      "conclusion": "success",
+      "name": "offline (ubuntu-latest)",
+      "url": "https://github.com/lo26lo/portal-turret-v4/actions/runs/49125793796/job/151117130822"
+    }
+  ],
+  "local_coverage": {
+    "client": {
+      "num_statements": 2630,
+      "covered_lines": 1055,
+      "num_branches": 708,
+      "covered_branches": 242,
+      "percent": 38.86
+    },
+    "module_names": [
+      "file_dialogs.py",
+      "log_tab.py",
+      "recording.py",
+      "reports.py"
+    ],
+    "subset": {
+      "num_statements": 393,
+      "covered_lines": 393,
+      "num_branches": 92,
+      "covered_branches": 92,
+      "percent": 100.0
+    }
+  },
+  "csv_read": [
+    {
+      "revision": "aa470b9",
+      "rows": 1000,
+      "bytes": 19065,
+      "median_ms": 2.5,
+      "peak_python_mib": 0.56
+    },
+    {
+      "revision": "aa470b9",
+      "rows": 10000,
+      "bytes": 190065,
+      "median_ms": 29.0,
+      "peak_python_mib": 5.3
+    },
+    {
+      "revision": "aa470b9",
+      "rows": 100000,
+      "bytes": 1900065,
+      "median_ms": 332.1,
+      "peak_python_mib": 52.67
+    },
+    {
+      "revision": "0ab3603",
+      "rows": 1000,
+      "bytes": 19065,
+      "median_ms": 1.7,
+      "peak_python_mib": 0.21
+    },
+    {
+      "revision": "0ab3603",
+      "rows": 10000,
+      "bytes": 190065,
+      "median_ms": 17.0,
+      "peak_python_mib": 0.94
+    },
+    {
+      "revision": "0ab3603",
+      "rows": 100000,
+      "bytes": 1900065,
+      "median_ms": 164.3,
+      "peak_python_mib": 7.17
+    }
+  ],
+  "single_qt_chart_100000_points": [
+    {
+      "revision": "aa470b9",
+      "trial": 1,
+      "empty_mib": 102.3,
+      "loaded_mib": 162.8,
+      "rendered_mib": 201.3,
+      "seconds": 2.05
+    },
+    {
+      "revision": "0ab3603",
+      "trial": 1,
+      "empty_mib": 102.2,
+      "loaded_mib": 109.3,
+      "rendered_mib": 153.5,
+      "seconds": 1.757
+    },
+    {
+      "revision": "aa470b9",
+      "trial": 2,
+      "empty_mib": 102.4,
+      "loaded_mib": 162.9,
+      "rendered_mib": 201.5,
+      "seconds": 1.734
+    },
+    {
+      "revision": "0ab3603",
+      "trial": 2,
+      "empty_mib": 102.1,
+      "loaded_mib": 109.2,
+      "rendered_mib": 153.5,
+      "seconds": 1.598
+    },
+    {
+      "revision": "aa470b9",
+      "trial": 3,
+      "empty_mib": 102.1,
+      "loaded_mib": 162.6,
+      "rendered_mib": 201.2,
+      "seconds": 1.837
+    },
+    {
+      "revision": "0ab3603",
+      "trial": 3,
+      "empty_mib": 102.5,
+      "loaded_mib": 109.6,
+      "rendered_mib": 153.9,
+      "seconds": 1.619
+    }
+  ]
+}

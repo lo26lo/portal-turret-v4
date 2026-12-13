@@ -79,7 +79,7 @@ Thème : l'application suit le thème clair ou sombre du système, avec l'orange
 | **Tests** | l'**éditeur de scénarios** (choisir un scénario, *Edit* le charge dans l'éditeur, *Save to the turret* l'enregistre sous un nom, *Delete* le supprime) ; mécanique (ailes, canons, servos, un servo au choix avec angle ou µs, démo, resume, `power full` / `limited`), audio (tonalité, tir, muet, gains, voix), LEDs (couleurs, arc-en-ciel, normal), **simulation radar** (x, y, Simulate, Stop, octets bruts, rapport), **scénarios** (liste, Run, Stop), divers (scan I²C, IMU, Hall, entrées, auto-test rapide / complet / rapport) et une ligne de commande avec l'aide par catégorie |
 | **Voices** | les répliques vocales stockées sur la tourelle, un dossier par situation : arbre des fichiers avec leur taille, **Listen** (le MP3 est téléchargé et ouvert dans le lecteur du PC), **Delete**, **Upload MP3 into…** (choix du dossier puis du fichier), espace libre de LittleFS ; `voice rescan` pour que le firmware recompte les fichiers |
 | **Screen** | *Save screenshot (PNG)…* enregistre l'écran ; les six lignes de l'écran de debug comme sur l'OLED (titre et ligne sélectionnée inversés), rafraîchies chaque seconde, et les touches : tourner, appui, appui long, A, A long, B, B long. Fonctionne sans OLED (écran virtuel du firmware) |
-| **Log** | Journal en français ou anglais, actualisation manuelle ou automatique, recherche, filtre par niveau, effacement de la vue, bilan anonyme et comparaison locale de deux sauvegardes. |
+| **Log** | Journal en français ou anglais, actualisation manuelle ou automatique, recherche, filtre par niveau, effacement de la vue, bilan anonyme, comparaison de sauvegardes et récupération d’une session CSV interrompue. |
 | **Maintenance** | envoi d'un `firmware.bin` (choix du fichier, confirmation), **téléchargement depuis GitHub désactivé** en attendant des versions signées et vérifiables, **historique des cycles** (affichage, enregistrement en CSV, résumé console), **journal des défauts** (chaque défaut apparu avec l'heure), rapport de plantage (journal précédent, téléchargement et effacement du core dump), système (reboot, remise à zéro des réglages, **export** et **import** des réglages en JSON) |
 
 Toute action dangereuse (auto-test complet, veille profonde, mise à jour, reboot, remise à zéro, effacement du core dump, défauts d'un groupe) demande confirmation.
@@ -112,11 +112,11 @@ Depuis `Turret_firmware/`, lancer `python -m unittest discover -s tools/tests -v
 
 ### Consulter et partager un bilan
 
-Dans **Log**, choisir **Français** ou **English** pour ce panneau. Rechercher un mot et choisir un niveau. Le compteur indique le nombre de lignes visibles sur le nombre retenu. La vue conserve au plus 4 096 lignes. Le classement repose sur des mots-clés et peut se tromper. **Effacer la vue** vide le panneau local. L’actualisation peut le remplir à nouveau.
+Dans **Log**, choisir **Français** ou **English** pour ce panneau et les dialogues locaux d’import, d’export, de capture et de récupération. **Ctrl+F** place le curseur dans la recherche et sélectionne le texte existant. **Tab** permet de parcourir les commandes. Le compteur indique le nombre de lignes visibles sur le nombre retenu. La vue conserve au plus 4 096 lignes. Le classement repose sur des mots-clés et peut se tromper. **Effacer la vue** vide le panneau local. L’actualisation peut le remplir à nouveau.
 
 ![Panneau du journal avec sept lignes fictives et les actions en français](img/journal-pc-fr.png)
 
-La langue choisie concerne les commandes du panneau. Le texte d’origine du journal reste inchangé. Dans cet exemple, le filtre anglais **Errors** et la recherche **csv** conservent une seule des sept lignes.
+Le texte d’origine du journal reste inchangé. Dans cet exemple, le filtre anglais **Errors** et la recherche **csv** conservent une seule des sept lignes.
 
 ![Même journal filtré avec les commandes en anglais et un résultat sur sept](img/journal-pc-en.png)
 
@@ -124,11 +124,22 @@ La langue choisie concerne les commandes du panneau. Le texte d’origine du jou
 
 **Comparer deux sauvegardes…** ouvre successivement une ancienne copie puis une plus récente. Le panneau indique combien de clés ont été ajoutées, supprimées ou modifiées. Les fichiers restent intacts. Un changement de type compte comme une modification.
 
+### Récupérer une session CSV interrompue
+
+1. Dans **Log**, choisir **Récupérer un CSV…** ou **Recover CSV…**.
+2. Ouvrir le fichier `session-*.part` resté dans le dossier de l’enregistrement. Les anciens fichiers `.part` sont également acceptés.
+3. Choisir un **nouveau nom** pour la copie CSV. Le fichier source reste intact. Si la destination existe déjà, le client demande de choisir un autre nom.
+4. Vérifier le nombre de lignes récupérées. Si la dernière ligne est coupée, le message le précise. Les lignes complètes conservent leurs octets d’origine, y compris les accents et les champs sur plusieurs lignes.
+
+La récupération requiert au moins une ligne de données complète. Une ligne terminée invalide bloque la création de la copie. La fin d’une ligne enregistrée est identifiée par un saut de ligne. Une dernière ligne sans ce marqueur est considérée comme incomplète.
+
+Choisir un dossier local compatible avec les liens physiques, par exemple sur NTFS ou ext4. Cela permet de refuser tout écrasement, même si un autre programme crée la destination pendant la récupération. Sur un volume incompatible, choisir un autre dossier. Conserver le `.part` jusqu’à vérification de la copie.
+
 ### Sauvegardes et diagnostic
 
 - Avant l’export, le client relit les réglages. La copie précédente est remplacée uniquement après écriture complète du fichier temporaire. Qt propose un nom horodaté pour chaque copie. La conservation des différentes versions reste manuelle.
 - Une sauvegarde contient un objet JSON plat et non vide de 1 Mio maximum. Les valeurs admises sont des chaînes, des entiers et des booléens. Les doublons de clés, y compris des variantes de casse, sont refusés. Après validation du format, l’import ignore les champs inconnus ou confidentiels.
-- L’enregistrement CSV utilise un fichier temporaire `.part` dans le dossier choisi. L’arrêt normal remplace la destination si la session contient des lignes. Une session vide ou un échec de remplacement préserve l’ancienne copie. Un arrêt forcé du processus peut laisser un fichier temporaire.
+- L’enregistrement CSV utilise un fichier temporaire `.part` dans le dossier choisi. Le client transmet chaque ligne au système dès son écriture. Une coupure électrique peut toujours faire perdre les dernières données. L’arrêt normal remplace la destination si la session contient des lignes. Une session vide ou un échec de remplacement préserve l’ancienne copie. Un arrêt forcé du processus peut laisser un fichier temporaire.
 - Qt distingue les valeurs confirmées par relecture des valeurs encore incertaines. Les mots de passe ne sont jamais confirmés par relecture. Une valeur lue en mémoire ne garantit pas sa persistance au redémarrage.
 - La relecture CSV valide toutes les colonnes numériques nécessaires avant de modifier les graphiques. La fenêtre temporelle du direct est rétablie au retour des mesures.
 - Les voix MP3 acceptées ont une fréquence de 11 025, 22 050 ou 44 100 Hz. Le contrôle porte sur le premier en-tête audio après les métadonnées ID3.
@@ -140,7 +151,7 @@ La [matrice des essais](TEST_MATRIX.md) indique les versions testées, les comma
 ### Autres essais
 
 - `python -m tools.turret_app --host 127.0.0.1:8080 --smoke` ouvre la fenêtre, attend un statut, passe sur chaque onglet et quitte avec le code 0 (1 si aucun statut n'est arrivé). C'est le test utilisé le 16.11.2026, hors écran (`QT_QPA_PLATFORM=offscreen`), contre le simulateur.
-- `turret_app/client.py` gère les échanges et `worker.py` le travail en arrière-plan. `app.py` assemble la fenêtre. `widgets.py`, `theme.py` et `log_tab.py` regroupent les vues. `recording.py` et `reports.py` traitent les CSV et les bilans locaux. La CLI et Qt partagent les fonctions de sauvegarde de `turret.py`, qui reste utilisable seul.
+- `turret_app/client.py` gère les échanges et `worker.py` le travail en arrière-plan. `app.py` assemble la fenêtre. `widgets.py`, `theme.py` et `log_tab.py` regroupent les vues. `file_dialogs.py` gère les dialogues de fichiers. `recording.py` et `reports.py` traitent les CSV et les bilans locaux. La CLI et Qt partagent les fonctions de sauvegarde de `turret.py`, qui reste utilisable seul.
 - Sous Windows, `turret.py` force la sortie en UTF-8 (textes français de l'écran).
 
 ## 6. Pièges connus

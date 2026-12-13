@@ -2,7 +2,26 @@
 
 **12 décembre 2026 · Première revue · `main` à `cb4970e44b36629ad83c15d209489b829cc0ff23`**
 
-## Bilan du 13 décembre 2026 · Fichiers et interface du client PC
+## 13 décembre 2026 · Seconde passe sur le client PC
+
+**Deux premières notes de 5/5** pour les opérations locales de sauvegarde JSON et d’enregistrement CSV. L’interface du journal passe de 3 à 4. Le barème est inchangé. La [grille détaillée](QUALITY_REVIEW.md) précise le périmètre de chaque note.
+
+Sur `0ab3603`, les **63 tests PC** ont réussi sur [Ubuntu](https://github.com/lo26lo/portal-turret-v4/actions/runs/49125793796/job/151117130822) et [Windows](https://github.com/lo26lo/portal-turret-v4/actions/runs/49125793796/job/151117130550). La couverture locale atteint 39 % pour l’ensemble du client et 100 % pour les quatre fichiers du journal, des dialogues, des bilans et des CSV. Le [travail général de construction](https://github.com/lo26lo/portal-turret-v4/actions/runs/49125793796/job/151117130826) a échoué sur cette révision comme lors de la précédente. La [matrice des essais](TEST_MATRIX.md) distingue les résultats PC de ce statut global.
+
+| Point | Observation | Décision et preuve |
+|---|---|---|
+| R01 | Sous Windows, un fichier ouvert peut bloquer son remplacement. | Les deux comportements de Windows et Linux sont testés sur un nom accentué. L’ancienne copie reste lisible. Un aperçu verrouillé peut subsister si son lecteur reste ouvert à la fermeture. |
+| R02 | 100 000 lignes occupaient 52,67 Mio avant affichage. | Un tableau de nombres en double précision réduit le pic à 7,17 Mio. La durée médiane passe de 332,1 à 164,3 ms sur le même jeu de données. Un essai séparé avec une courbe affichée réduit le pic du processus de 201,3 à 153,5 Mio. |
+| R03 | Après une interruption, le `.part` restait sans procédure de reprise. | **Log → Récupérer un CSV…** crée une copie distincte. Un processus interrompu au bout de 13 lignes donne 13 lignes récupérées. Une coupure en cours de ligne est signalée. |
+| P19 | Le lecteur acceptait une ligne tronquée si la dernière colonne était textuelle. | Vérification du nombre de champs de chaque ligne, y compris les champs non numériques. Le test échouait avant la correction. |
+| R04 | Les journaux bruts peuvent contenir des données privées. | Tests de masquage étendus aux jetons, cookies et adresses contenant des identifiants. Trois journaux de contrôle réels vérifiés pour le bilan sans texte libre. |
+| R05 | Les dialogues de fichiers surchargeaient la fenêtre principale. | Les dialogues sont isolés dans `file_dialogs.py`. `MainWindow` passe de 72 à 70 méthodes. Le clavier est testé à deux échelles. |
+
+[Guide de récupération](client-pc.md) · [Mesures au format JSON](mesures/pc-0ab3603.json) · [Défauts ouverts et clos](BUG_TRACKER.md) · [Prochaines priorités](ROADMAP.md)
+
+---
+
+## 13 décembre 2026 · Première passe sur les fichiers et l’interface du client PC
 
 **Révision logicielle `20a9d54` à partir de `b9e5d39`.** Six défauts ont été reproduits et corrigés. Les copies JSON et les sessions CSV obtiennent **4/5** sur leurs opérations locales. L’interface du journal et l’architecture obtiennent **3/5**. La fenêtre principale conserve 72 méthodes et seulement 16 % de couverture dans son fichier. La présente revue n’attribue aucune note globale au firmware ou au client.
 
@@ -241,6 +260,8 @@ Dans l’environnement cloud préparé, depuis `/workspace/portal-turret-v4/Turr
 | 13/12/2026 | P18 · `20a9d54` | Fermeture du fichier PNG annulé | Échec Windows puis test renforcé sur les deux plateformes | Vérifié sur Ubuntu et Windows |
 | 13/12/2026 | P09–P17 · `20a9d54` | Suite PC et analyses ciblées | Deux travaux GitHub Actions réussis | Vérifié hors écran sur Ubuntu et Windows |
 | 13/12/2026 | R01–R05 | Verrous externes, grands CSV, reprise des fichiers partiels, confidentialité et maintenance | Critères de la feuille de route | Ouvert |
+| 13/12/2026 | P19, R02 et R03 · `0ab3603` | Mémoire de lecture, contrôle des champs et récupération | Test de volume, coupures d’écriture et collision de noms | Vérifié sur Windows et Ubuntu |
+| 13/12/2026 | R01, R04 et R05 · `0ab3603` | Verrouillage de fichiers, masquage et dialogues | Tests de fichiers ouverts, de contenu et de navigation | Vérifications effectuées, limites résiduelles décrites dans le suivi |
 | À compléter | Identifiant et commit | Correction retenue ou justification du report | Résultat daté et plateforme | À vérifier |
 
 Pour clôturer un point, ajouter une ligne avec la révision corrigée et le résultat obtenu. Garder l’entrée initiale afin de conserver l’historique des décisions.

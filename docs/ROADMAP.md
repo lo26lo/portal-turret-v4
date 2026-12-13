@@ -10,15 +10,22 @@
 - Les modules des fichiers CSV, des bilans, du journal, des vues, du thème et du traitement en arrière-plan sont séparés.
 - Les tests PC, le seuil de couverture et les analyses ciblées passent sur Ubuntu et Windows. La première exécution Windows a permis de corriger un fichier PNG temporaire verrouillé.
 
+## Livré dans `0ab3603`
+
+- Le lecteur de 100 000 lignes passe de 52,67 à 7,17 Mio d’allocations Python. Avec une courbe affichée, le pic total du processus passe de 201,3 à 153,5 Mio.
+- La [récupération d’une session](client-pc.md) conserve la source, écrit sous un nouveau nom et signale une dernière ligne interrompue.
+- Les dialogues de fichiers sont isolés et associés au choix de langue du panneau **Log**. Les tests vérifient les annulations, les erreurs, les conflits de noms et la navigation au clavier à 100 et 200 %.
+- Les [63 tests](TEST_MATRIX.md) passent sur Ubuntu et Windows. La [grille de notation](QUALITY_REVIEW.md) attribue 5/5 aux fichiers JSON et CSV locaux.
+
 ## Ordre recommandé
 
 | Priorité | Travail proposé | Preuve pour décider que c’est terminé |
 |---|---|---|
-| 1 · CSV de longue durée | Comparer un lecteur par blocs ou une représentation compacte aux [mesures de référence](TEST_MATRIX.md). Le pic actuel atteint 52,67 Mio pour 100 000 lignes. | Mesures avant et après. Une erreur à la dernière ligne laisse les graphiques précédents intacts. [R02](BUG_TRACKER.md) |
-| 2 · Reprise après interruption | Partir du cas reproduit sous Linux et proposer une récupération explicite du fichier `.part` orphelin. | Copie originale intacte. Récupération volontaire vers un nouveau nom, sans suppression automatique des fichiers inconnus. [R03](BUG_TRACKER.md) |
-| 3 · Confiance dans les fichiers | Compléter les tests Windows hors écran par un fichier verrouillé et un aperçu ouvert dans un lecteur externe. | Résultats des deux systèmes conservés. Après un échec, comparer les octets d’origine et vérifier le message affiché. [R01](BUG_TRACKER.md) |
-| 4 · Interface et confidentialité | Poursuivre la traduction des dialogues de fichiers. Tester le clavier, les facteurs d’échelle et les thèmes clair et sombre. Étendre le corpus des messages confidentiels fictifs. | Aucun texte libre dans les bilans. Captures comparables dans les deux langues et preuve d’un parcours entièrement au clavier. [R04](BUG_TRACKER.md) |
-| 5 · Maintenance | Sortir les dialogues de sauvegarde et de capture de `MainWindow`. Donner à chaque dialogue trois essais distincts, réussite, annulation et panne disque. | Responsabilités et nombre de méthodes de la fenêtre en baisse. Les tests garantissent que les anciennes copies restent lisibles. [R05](BUG_TRACKER.md) |
+| 1 · Confidentialité | Traiter les aperçus audio encore verrouillés à la fermeture sous Windows. | Le nettoyage après libération concerne seulement les fichiers créés par le client. Vérifier la conservation d’un fichier témoin sans rapport. [R01](BUG_TRACKER.md) |
+| 2 · Sauvegardes et journaux | Compléter les essais de comparaison par un corpus utilisateur anonymisé. | Le résultat attendu est déterminé à l’avance. Le bilan exporté ne contient ni noms de clés ni texte du journal. [R04](BUG_TRACKER.md) |
+| 3 · Interface | Examiner les contrastes et le redimensionnement en environnement graphique natif sur les deux systèmes. | Parcours complet au clavier et captures vérifiées sur écrans de densités différentes, dans les deux langues. |
+| 4 · Affichage de grands fichiers | Étendre l’essai de mémoire à plusieurs courbes de documents fictifs. | Temps de rendu, pic total et nombre de points vérifiés avant et après sur la même machine. [R06](BUG_TRACKER.md) |
+| 5 · Compatibilité | Étudier la récupération sur volumes sans liens physiques. | Aucun écrasement lors d’une création concurrente, aucun fichier incomplet publié même après échec du stockage. [R07](BUG_TRACKER.md) |
 
 ## Règle de réévaluation proposée
 

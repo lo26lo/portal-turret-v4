@@ -191,6 +191,7 @@ Open `Turret2_portable/Turret2.kicad_pro` with **KiCad 10.0.6 or later**. The PC
 
 ## Documentation
 
+- **Offline software review, 13 December 2026 (French)** — [quality ratings](docs/QUALITY_REVIEW.md), [issue log](docs/BUG_TRACKER.md), [test results](docs/TEST_MATRIX.md) and [priorities](docs/ROADMAP.md).
 - [docs/design-plan.md](docs/design-plan.md) — why every part and value was chosen: power path and eFuse settings, audio, IMU, connectors, stack-up, routing rules, custom DRC rules, JLCPCB order options, pre-fabrication checklist, community feedback on the V4. It keeps the early reference designators; §0c lists the actual ones.
 - [docs/status-and-history.md](docs/status-and-history.md) — current state of the board, what changed in each session, and a list of KiCad and pcbnew-scripting pitfalls.
 - Board v2 (French): [docs/carte-v2-etat.md](docs/carte-v2-etat.md) (as routed), [docs/carte-v2-plan.md](docs/carte-v2-plan.md) (plan), [docs/carte-v2-kicad.md](docs/carte-v2-kicad.md) (KiCad guide).

@@ -1,5 +1,7 @@
 # Revue du code du firmware Turret2 — notation par fonctionnalité
 
+> **Historique des notes de novembre 2026.** Pour les contrôles logiciels hors ligne des 12 et 13 décembre, consulter le [journal de revue](JOURNAL_REVUE_LOGICIELLE.md) et la [grille fondée sur les essais](QUALITY_REVIEW.md). Les résultats de décembre portent sur un périmètre limité.
+
 Journal de revue, démarré le 10.11.2026. Chaque fonctionnalité du firmware (`Turret_firmware/src/`) reçoit une note de 1 à 5 étoiles. **Règle : en dessous de 4 étoiles, la fonctionnalité est à repenser** (section « À repenser » en fin de document). Une nouvelle revue ajoute une entrée datée dans « Revues » et met à jour le tableau ; on ne réécrit pas une revue passée.
 
 Barème :

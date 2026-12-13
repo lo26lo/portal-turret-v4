@@ -1,6 +1,6 @@
 # Client PC de la tourelle — ligne de commande et application de bureau
 
-> Document créé le 16.11.2026, révisé le 12.12.2026. Le client en ligne de commande `turret.py` utilise la bibliothèque standard de Python. L’application `turret_app/` utilise Qt. Le [journal du projet](firmware-improvements.md) rapporte un essai Qt sur port série sur carte v0.1 le 19 novembre. Les changements du 12 décembre ont été vérifiés hors ligne dans le [journal de revue logicielle](JOURNAL_REVUE_LOGICIELLE.md).
+> Document créé le 16.11.2026, révisé le 13.12.2026. Le client en ligne de commande `turret.py` utilise la bibliothèque standard de Python. L’application `turret_app/` utilise Qt. Le [journal du projet](firmware-improvements.md) rapporte un essai Qt sur port série sur carte v0.1 le 19 novembre. Les changements des 12 et 13 décembre ont été vérifiés hors ligne dans le [journal de revue logicielle](JOURNAL_REVUE_LOGICIELLE.md).
 
 ## 1. Avant de commencer
 
@@ -79,7 +79,7 @@ Thème : l'application suit le thème clair ou sombre du système, avec l'orange
 | **Tests** | l'**éditeur de scénarios** (choisir un scénario, *Edit* le charge dans l'éditeur, *Save to the turret* l'enregistre sous un nom, *Delete* le supprime) ; mécanique (ailes, canons, servos, un servo au choix avec angle ou µs, démo, resume, `power full` / `limited`), audio (tonalité, tir, muet, gains, voix), LEDs (couleurs, arc-en-ciel, normal), **simulation radar** (x, y, Simulate, Stop, octets bruts, rapport), **scénarios** (liste, Run, Stop), divers (scan I²C, IMU, Hall, entrées, auto-test rapide / complet / rapport) et une ligne de commande avec l'aide par catégorie |
 | **Voices** | les répliques vocales stockées sur la tourelle, un dossier par situation : arbre des fichiers avec leur taille, **Listen** (le MP3 est téléchargé et ouvert dans le lecteur du PC), **Delete**, **Upload MP3 into…** (choix du dossier puis du fichier), espace libre de LittleFS ; `voice rescan` pour que le firmware recompte les fichiers |
 | **Screen** | *Save screenshot (PNG)…* enregistre l'écran ; les six lignes de l'écran de debug comme sur l'OLED (titre et ligne sélectionnée inversés), rafraîchies chaque seconde, et les touches : tourner, appui, appui long, A, A long, B, B long. Fonctionne sans OLED (écran virtuel du firmware) |
-| **Log** | le journal avec rafraîchissement automatique (case à cocher), bouton Refresh, effacement de l'affichage ; les réponses des commandes lancées depuis l'application s'y ajoutent aussi |
+| **Log** | Journal en français ou anglais, actualisation manuelle ou automatique, recherche, filtre par niveau, effacement de la vue, bilan anonyme et comparaison locale de deux sauvegardes. |
 | **Maintenance** | envoi d'un `firmware.bin` (choix du fichier, confirmation), **téléchargement depuis GitHub désactivé** en attendant des versions signées et vérifiables, **historique des cycles** (affichage, enregistrement en CSV, résumé console), **journal des défauts** (chaque défaut apparu avec l'heure), rapport de plantage (journal précédent, téléchargement et effacement du core dump), système (reboot, remise à zéro des réglages, **export** et **import** des réglages en JSON) |
 
 Toute action dangereuse (auto-test complet, veille profonde, mise à jour, reboot, remise à zéro, effacement du core dump, défauts d'un groupe) demande confirmation.
@@ -110,19 +110,31 @@ python -m tools.turret_app --host COM3        # ou choisir COM3 dans la liste du
 
 Depuis `Turret_firmware/`, lancer `python -m unittest discover -s tools/tests -v` pour tester les fichiers, les journaux, les erreurs et la fermeture de Qt avec des données fictives.
 
+### Consulter et partager un bilan
+
+Dans **Log**, choisir **Français** ou **English** pour ce panneau. Rechercher un mot et choisir un niveau. Le compteur indique le nombre de lignes visibles sur le nombre retenu. La vue conserve au plus 4 096 lignes. Le classement repose sur des mots-clés et peut se tromper. **Effacer la vue** vide le panneau local. L’actualisation peut le remplir à nouveau.
+
+**Exporter le bilan anonyme…** crée un fichier JSON local. Il contient la version du format et le nombre de lignes par niveau, tous filtres confondus. Aucun message, chemin, nom de clé ou contenu de sauvegarde n’est inclus. Le masquage de certains messages dans l’interface reste partiel. Conserver les journaux bruts et les captures d’écran dans un espace privé.
+
+**Comparer deux sauvegardes…** ouvre successivement une ancienne copie puis une plus récente. Le panneau indique combien de clés ont été ajoutées, supprimées ou modifiées. Les fichiers restent intacts. Un changement de type compte comme une modification.
+
 ### Sauvegardes et diagnostic
 
-- Avant l’export, le client relit les réglages. La copie précédente est remplacée uniquement après écriture complète du fichier temporaire. L’import accepte un objet JSON non vide et ignore les champs inconnus ou confidentiels.
+- Avant l’export, le client relit les réglages. La copie précédente est remplacée uniquement après écriture complète du fichier temporaire. Qt propose un nom horodaté pour chaque copie. La conservation des différentes versions reste manuelle.
+- Une sauvegarde contient un objet JSON plat et non vide de 1 Mio maximum. Les valeurs admises sont des chaînes, des entiers et des booléens. Les doublons de clés, y compris des variantes de casse, sont refusés. Après validation du format, l’import ignore les champs inconnus ou confidentiels.
+- L’enregistrement CSV utilise un fichier temporaire `.part` dans le dossier choisi. L’arrêt normal remplace la destination si la session contient des lignes. Une session vide ou un échec de remplacement préserve l’ancienne copie. Un arrêt forcé du processus peut laisser un fichier temporaire.
 - Qt distingue les valeurs confirmées par relecture des valeurs encore incertaines. Les mots de passe ne sont jamais confirmés par relecture. Une valeur lue en mémoire ne garantit pas sa persistance au redémarrage.
 - La relecture CSV valide toutes les colonnes numériques nécessaires avant de modifier les graphiques. La fenêtre temporelle du direct est rétablie au retour des mesures.
 - Les voix MP3 acceptées ont une fréquence de 11 025, 22 050 ou 44 100 Hz. Le contrôle porte sur le premier en-tête audio après les métadonnées ID3.
 - Les nouvelles versions masquent les valeurs dans les échos de réglage. Les anciens journaux peuvent contenir des mots de passe. Vérifier leur contenu avant partage.
 - Au changement de fenêtre du journal, la CLI recherche les lignes communes et signale une perte de continuité si elle n’en trouve aucune. Deux fenêtres strictement identiques restent impossibles à distinguer sans numérotation côté serveur.
 
+La [matrice des essais](TEST_MATRIX.md) indique les versions testées, les commandes et les limites des résultats.
+
 ### Autres essais
 
 - `python -m tools.turret_app --host 127.0.0.1:8080 --smoke` ouvre la fenêtre, attend un statut, passe sur chaque onglet et quitte avec le code 0 (1 si aucun statut n'est arrivé). C'est le test utilisé le 16.11.2026, hors écran (`QT_QPA_PLATFORM=offscreen`), contre le simulateur.
-- `turret_app/client.py` gère les échanges, `turret_app/app.py` l’affichage et le travail en arrière-plan. La CLI et Qt partagent les fonctions de sauvegarde de `turret.py`, qui reste utilisable seul.
+- `turret_app/client.py` gère les échanges et `worker.py` le travail en arrière-plan. `app.py` assemble la fenêtre. `widgets.py`, `theme.py` et `log_tab.py` regroupent les vues. `recording.py` et `reports.py` traitent les CSV et les bilans locaux. La CLI et Qt partagent les fonctions de sauvegarde de `turret.py`, qui reste utilisable seul.
 - Sous Windows, `turret.py` force la sortie en UTF-8 (textes français de l'écran).
 
 ## 6. Pièges connus

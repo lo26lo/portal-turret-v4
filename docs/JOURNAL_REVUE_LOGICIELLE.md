@@ -2,9 +2,24 @@
 
 **12 décembre 2026 · Première revue · `main` à `cb4970e44b36629ad83c15d209489b829cc0ff23`**
 
+## Bilan du 13 décembre 2026 · Fichiers et interface du client PC
+
+**Révision `eae3842` à partir de `b9e5d39`.** Cinq défauts ont été reproduits puis corrigés sous Linux. Les copies JSON et les sessions CSV obtiennent **4/5** sur leurs opérations locales. L’interface du journal et l’architecture obtiennent **3/5**. La fenêtre principale conserve 72 méthodes et seulement 16 % de couverture dans son fichier. La présente revue n’attribue aucune note globale au firmware ou au client.
+
+| Pour retrouver… | Document |
+|---|---|
+| L’avis par fonction et par fichier, le barème et les preuves manquantes | [Revue qualité](QUALITY_REVIEW.md) |
+| Les cinq reproductions, les protections et les risques encore ouverts | [Suivi des défauts](BUG_TRACKER.md) |
+| Les 41 tests Python, les contrôles C++ isolés, les commandes et les mesures | [Matrice des essais](TEST_MATRIX.md) |
+| Les prochaines étapes et leurs critères de réussite | [Feuille de route](ROADMAP.md) |
+
+Les tests couvrent **35 % du client PC** et **98 %** des trois modules consacrés au journal, aux bilans et aux fichiers CSV. Sur 10 000 lignes synthétiques, l’ajout direct au journal sans filtre ramène la médiane des trois médianes de 9,12 à 1,24 ms par lot de 50 lignes. Les essais Windows restent à confirmer. La nouvelle série de changements concerne uniquement le logiciel PC hors ligne et les contrôles associés.
+
+---
+
 ## Bilan après corrections du 12 décembre
 
-Les corrections partent du commit `cb4970e`. Cette revue n’a donné lieu à aucun déploiement sur une carte. Les paragraphes de la **revue initiale** et leurs numéros de ligne décrivent le code avant correction. Le tableau ci-dessous donne le dernier état de chaque point.
+Les corrections partent du commit `cb4970e`. Cette revue n’a donné lieu à aucun déploiement sur une carte. Les paragraphes de la **revue initiale** et leurs numéros de ligne décrivent le code avant correction. Le tableau ci-dessous décrit l’état de chaque point au 12 décembre.
 
 | Point | Changement et preuve | État |
 |---|---|---|
@@ -217,6 +232,9 @@ Dans l’environnement cloud préparé, depuis `/workspace/portal-turret-v4/Turr
 |---|---|---|---|---|
 | 12/12/2026 | F01–F06, P01–P08, D01–D03 | Revue initiale et propositions | Critères décrits ci-dessus | Ouvert |
 | 12/12/2026 | F01–F06, P01–P08, D01–D03 | Corrections et mesures de protection locales | Tableau de suivi en tête de document | Contrôles hors ligne terminés, limites indiquées par point |
+| 13/12/2026 | P09–P13 · `eae3842` | Filtrage des clés, doublons, téléchargements vides, capture PNG, confidentialité des champs Qt | Échec initial reproduit, puis tests de régression au vert | Vérifié sous Linux |
+| 13/12/2026 | P14–P17 · `eae3842` | Fichiers CSV, bilan anonyme, journal borné et aperçus locaux | Tests sur fichiers temporaires, erreurs simulées et mesure de 10 000 lignes | Vérifié sous Linux |
+| 13/12/2026 | R01–R05 | Windows, grands CSV, interruption forcée, confidentialité et maintenance | Critères de la feuille de route | Ouvert |
 | À compléter | Identifiant et commit | Correction retenue ou justification du report | Résultat daté et plateforme | À vérifier |
 
 Pour clôturer un point, ajouter une ligne avec la révision corrigée et le résultat obtenu. Garder l’entrée initiale afin de conserver l’historique des décisions.

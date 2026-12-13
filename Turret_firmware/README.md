@@ -2,7 +2,7 @@
 
 Firmware of the Portal Sentry Turret on the **Turret2** board (ESP32-S3-MINI-1-N8). It started as a copy of the upstream firmware (`../Fork/`, unchanged) and was adapted to the new board: safe power-up, power fault handling, amplifier control, new IMU, staggered servos, settings, web page, serial console, home WiFi and NTP.
 
-> **Test history.** The [project log](../docs/firmware-improvements.md) records v0.1 board and desktop serial checks on 19 November 2026. The [12 December software review](../docs/JOURNAL_REVUE_LOGICIELLE.md) covers offline components only.
+> **Test history.** The [project log](../docs/firmware-improvements.md) records v0.1 board and desktop serial checks on 19 November 2026. The [12–13 December software review](../docs/JOURNAL_REVUE_LOGICIELLE.md) covers offline components only. See the [quality ratings](../docs/QUALITY_REVIEW.md) and [test matrix](../docs/TEST_MATRIX.md) for the scope and limits of the results.
 
 Design and reasons: [../docs/firmware-plan.md](../docs/firmware-plan.md). Hardware: [../README.md](../README.md), [../docs/design-plan.md](../docs/design-plan.md).
 

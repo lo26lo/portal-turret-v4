@@ -44,6 +44,9 @@ class FileTests(unittest.TestCase):
             app.MainWindow.save_screenshot(window)
         self.assertEqual(self.path.read_bytes(), b"original")
         self.assertNotIn("saved", window.statusBar().showMessage.call_args.args[0].lower())
+        output = window.screen_view.grab.return_value.save.call_args.args[0]
+        self.assertFalse(output.isOpen())
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
 
     def test_invalid_backup_schema(self):
         for text in ('{"a":null}', '{"a":NaN}', '{"a":[]}', '{"a":{}}', '{" ":1}', "x" * 1048577):

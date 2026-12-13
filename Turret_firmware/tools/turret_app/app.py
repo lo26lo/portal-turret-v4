@@ -1164,6 +1164,7 @@ class MainWindow(QMainWindow):
                 return
             if not self.screen_view.grab().save(output, "PNG"):
                 output.cancelWriting()
+                output.commit()  # After cancellation, Qt closes and discards the temporary file.
                 self.statusBar().showMessage("Screenshot failed: PNG encoding error")
                 return
             if not output.commit():

@@ -4,16 +4,20 @@
 
 ## Bilan du 13 décembre 2026 · Fichiers et interface du client PC
 
-**Révision `eae3842` à partir de `b9e5d39`.** Cinq défauts ont été reproduits puis corrigés sous Linux. Les copies JSON et les sessions CSV obtiennent **4/5** sur leurs opérations locales. L’interface du journal et l’architecture obtiennent **3/5**. La fenêtre principale conserve 72 méthodes et seulement 16 % de couverture dans son fichier. La présente revue n’attribue aucune note globale au firmware ou au client.
+**Révision logicielle `20a9d54` à partir de `b9e5d39`.** Six défauts ont été reproduits et corrigés. Les copies JSON et les sessions CSV obtiennent **4/5** sur leurs opérations locales. L’interface du journal et l’architecture obtiennent **3/5**. La fenêtre principale conserve 72 méthodes et seulement 16 % de couverture dans son fichier. La présente revue n’attribue aucune note globale au firmware ou au client.
 
 | Pour retrouver… | Document |
 |---|---|
 | L’avis par fonction et par fichier, le barème et les preuves manquantes | [Revue qualité](QUALITY_REVIEW.md) |
-| Les cinq reproductions, les protections et les risques encore ouverts | [Suivi des défauts](BUG_TRACKER.md) |
+| Les six reproductions, les protections et les risques encore ouverts | [Suivi des défauts](BUG_TRACKER.md) |
 | Les 41 tests Python, les contrôles C++ isolés, les commandes et les mesures | [Matrice des essais](TEST_MATRIX.md) |
 | Les prochaines étapes et leurs critères de réussite | [Feuille de route](ROADMAP.md) |
 
-Les tests couvrent **35 % du client PC** et **98 %** des trois modules consacrés au journal, aux bilans et aux fichiers CSV. Sur 10 000 lignes synthétiques, l’ajout direct au journal sans filtre ramène la médiane des trois médianes de 9,12 à 1,24 ms par lot de 50 lignes. Les essais Windows restent à confirmer. La nouvelle série de changements concerne uniquement le logiciel PC hors ligne et les contrôles associés.
+Les tests couvrent **35 % du client PC** et **98 %** des trois modules consacrés au journal, aux bilans et aux fichiers CSV. Sur 10 000 lignes synthétiques, l’ajout direct au journal sans filtre ramène le temps médian par lot de 50 lignes de 9,12 à 1,24 ms sur trois essais. Les deux travaux PC de GitHub Actions ont réussi sur [Ubuntu](https://github.com/lo26lo/portal-turret-v4/actions/runs/49121898666/job/151104866475) et [Windows](https://github.com/lo26lo/portal-turret-v4/actions/runs/49121898666/job/151104866635). La nouvelle série de changements concerne uniquement le logiciel PC hors ligne et les contrôles associés.
+
+**Ce que Windows a permis de trouver.** La première exécution Windows a révélé un fichier temporaire verrouillé après échec de l’encodage PNG. Le test renforcé a reproduit le descripteur encore ouvert sous Linux. La correction finalise immédiatement l’annulation Qt. Le test vérifie le descripteur, le contenu d’origine et l’absence de temporaire.
+
+**Priorité suivante.** Le lecteur CSV utilise 52,67 Mio de mémoire Python pour 100 000 lignes synthétiques, avant affichage. Un arrêt forcé du processus d’essai a préservé la destination et laissé un fichier `.part`. Les [mesures](TEST_MATRIX.md) précisent les conditions et les limites de ces deux expériences.
 
 ---
 
@@ -234,7 +238,9 @@ Dans l’environnement cloud préparé, depuis `/workspace/portal-turret-v4/Turr
 | 12/12/2026 | F01–F06, P01–P08, D01–D03 | Corrections et mesures de protection locales | Tableau de suivi en tête de document | Contrôles hors ligne terminés, limites indiquées par point |
 | 13/12/2026 | P09–P13 · `eae3842` | Filtrage des clés, doublons, téléchargements vides, capture PNG, confidentialité des champs Qt | Échec initial reproduit, puis tests de régression au vert | Vérifié sous Linux |
 | 13/12/2026 | P14–P17 · `eae3842` | Fichiers CSV, bilan anonyme, journal borné et aperçus locaux | Tests sur fichiers temporaires, erreurs simulées et mesure de 10 000 lignes | Vérifié sous Linux |
-| 13/12/2026 | R01–R05 | Windows, grands CSV, interruption forcée, confidentialité et maintenance | Critères de la feuille de route | Ouvert |
+| 13/12/2026 | P18 · `20a9d54` | Fermeture du fichier PNG annulé | Échec Windows puis test renforcé sur les deux plateformes | Vérifié sur Ubuntu et Windows |
+| 13/12/2026 | P09–P17 · `20a9d54` | Suite PC et analyses ciblées | Deux travaux GitHub Actions réussis | Vérifié hors écran sur Ubuntu et Windows |
+| 13/12/2026 | R01–R05 | Verrous externes, grands CSV, reprise des fichiers partiels, confidentialité et maintenance | Critères de la feuille de route | Ouvert |
 | À compléter | Identifiant et commit | Correction retenue ou justification du report | Résultat daté et plateforme | À vérifier |
 
 Pour clôturer un point, ajouter une ligne avec la révision corrigée et le résultat obtenu. Garder l’entrée initiale afin de conserver l’historique des décisions.

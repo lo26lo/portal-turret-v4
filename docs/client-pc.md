@@ -114,6 +114,12 @@ Depuis `Turret_firmware/`, lancer `python -m unittest discover -s tools/tests -v
 
 Dans **Log**, choisir **Français** ou **English** pour ce panneau. Rechercher un mot et choisir un niveau. Le compteur indique le nombre de lignes visibles sur le nombre retenu. La vue conserve au plus 4 096 lignes. Le classement repose sur des mots-clés et peut se tromper. **Effacer la vue** vide le panneau local. L’actualisation peut le remplir à nouveau.
 
+![Panneau du journal avec sept lignes fictives et les actions en français](img/journal-pc-fr.png)
+
+La langue choisie concerne les commandes du panneau. Le texte d’origine du journal reste inchangé. Dans cet exemple, le filtre anglais **Errors** et la recherche **csv** conservent une seule des sept lignes.
+
+![Même journal filtré avec les commandes en anglais et un résultat sur sept](img/journal-pc-en.png)
+
 **Exporter le bilan anonyme…** crée un fichier JSON local. Il contient la version du format et le nombre de lignes par niveau, tous filtres confondus. Aucun message, chemin, nom de clé ou contenu de sauvegarde n’est inclus. Le masquage de certains messages dans l’interface reste partiel. Conserver les journaux bruts et les captures d’écran dans un espace privé.
 
 **Comparer deux sauvegardes…** ouvre successivement une ancienne copie puis une plus récente. Le panneau indique combien de clés ont été ajoutées, supprimées ou modifiées. Les fichiers restent intacts. Un changement de type compte comme une modification.

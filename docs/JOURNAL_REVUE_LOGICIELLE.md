@@ -2,6 +2,19 @@
 
 **12 décembre 2026 · Première revue · `main` à `cb4970e44b36629ad83c15d209489b829cc0ff23`**
 
+## 14 décembre 2026 · Apparence du client PC
+
+**Avis.** Le [guide illustré](client-pc.md#choisir-lapparence) présente les vues locales en clair et en sombre. Le menu commun conserve le choix du thème et de l’espacement. Je garde **4/5** pour l’affichage et le journal. Les essais avec des données fictives couvrent les changements d’apparence et la mise en page. La lecture sur écran physique et la navigation avec un lecteur d’écran restent à évaluer.
+
+**Résultats.** Sur `498dce6`, 108 tests passent sous Linux, dont 27 également rejoués à 200 % hors écran et sous X11 virtuel. Les travaux PC passent sur [Ubuntu](https://github.com/lo26lo/portal-turret-v4/actions/runs/49241472055/job/151488790548) et [Windows](https://github.com/lo26lo/portal-turret-v4/actions/runs/49241472055/job/151488790129). Le [travail de construction](https://github.com/lo26lo/portal-turret-v4/actions/runs/49241472055/job/151488790708) distinct a échoué. La [matrice](TEST_MATRIX.md) distingue la couverture du client, du thème et des composants locaux.
+
+| Point | Défaut observé | Correction ou proposition |
+|---|---|---|
+| P28 | Sur les premières captures du thème sombre, les avertissements du journal et les légendes restaient foncés. | Recalculer la couleur des lignes visibles quand la palette de la vue change. Redessiner les légendes existantes en gardant le zoom et les points des courbes. |
+| P29 | La taille fixe de certaines aides et la police du journal limitaient l’effet du grossissement. | Les aides suivent la police du bureau. L’essai à 24 pixels vérifie aussi le corps du journal et le retour à la ligne des actions. |
+| P30 | Le test du menu a échoué sur [Windows](https://github.com/lo26lo/portal-turret-v4/actions/runs/49241169396/job/151487790007) sur `4e8c30f`. Sous Linux, avec les polices de 9 à 11 pixels, le bouton dépassait d’un pixel en haut. | Réserver la hauteur de l’icône dans les onglets. Vérifier les deux espacements avec une police de 9 pixels. |
+| R09 | Une capture hors écran ne mesure pas le confort réel de lecture. | Essayer les deux langues sur écran physique Linux et Windows, contrôler le suivi du thème système et écouter les noms des champs avec un lecteur d’écran. |
+
 ## 14 décembre 2026 · Cinquième passe sur l’architecture PC
 
 **Avis.** L’architecture du journal et des champs Qt passe de **4 à 5/5**. Les tests d’isolation de la passe précédente tiennent toujours et vérifient maintenant les composants réunis dans une fenêtre minimale, avec de vrais sélecteurs. La [grille](QUALITY_REVIEW.md) conserve **3/5 pour l’architecture du client entier**. La fenêtre principale reste peu couverte.
@@ -323,6 +336,7 @@ Dans l’environnement cloud préparé, depuis `/workspace/portal-turret-v4/Turr
 | 13/12/2026 | R05 et P25 · `2815f1b` | Modèle du journal, dialogues, champs et fermeture | Deux tests d’import isolés, signaux Qt et fermeture | Cinq cycles sous Ubuntu et Windows, essais prolongés de 50 et 550 cycles sous Linux |
 | 14/12/2026 | P26, P27 et R05 · `e5b4586` | Sélecteurs Qt non bloquants et fermeture | Régression sur la fermeture parente et chemins courts Windows | Vérifié dans les deux travaux PC |
 | 14/12/2026 | R08 · `e5b4586` | Durée de vie des objets et mémoire | Quatre essais GitHub de 50 cycles et essais Linux prolongés | Objets libérés, hausse de mémoire à suivre |
+| 14/12/2026 | P28–P30 et R09 · `498dce6` | Thèmes, contraste, taille de police et menu | Dix tests d’apparence et six captures Qt | Vérifié sur vues isolées, lecture sur écran physique à compléter |
 | À compléter | Identifiant et commit | Correction retenue ou justification du report | Résultat daté et plateforme | À vérifier |
 
 Pour clôturer un point, ajouter une ligne avec la révision corrigée et le résultat obtenu. Garder l’entrée initiale afin de conserver l’historique des décisions.

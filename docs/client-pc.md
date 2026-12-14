@@ -64,7 +64,29 @@ python tools/turret_app/app.py ...                    # équivalent
 
 La barre du haut porte l'adresse, l'utilisateur et le mot de passe (bouton **Connect** pour changer de tourelle sans relancer), puis l'état de la machine (`Idle`, `Firing`…) et les défauts actifs en rouge. La barre d'état en bas montre la dernière réponse ou erreur. L'API est interrogée chaque seconde depuis un fil d'exécution séparé : la fenêtre ne se fige jamais, même tourelle injoignable (elle affiche `offline` et réessaie).
 
-Thème : l'application suit le thème clair ou sombre du système, avec l'orange Aperture pour les accents.
+### Choisir l’apparence
+
+Ouvrir **Apparence** en haut à droite des onglets. Le bouton s’appelle **Appearance** si la langue de Qt est différente du français.
+
+| Option | Effet |
+|---|---|
+| **Suivre le système** | Choix initial. Le client reprend le thème indiqué par le bureau. Si Qt ne le détecte pas, il utilise la luminosité de la palette de départ. |
+| **Thème clair** ou **Thème sombre** | Le changement est immédiat. Il conserve la recherche, les champs saisis et le zoom des courbes. |
+| **Espacement compact** | Les onglets, boutons et champs prennent moins de place. La taille des caractères reste la même. Décocher pour rétablir les marges habituelles. |
+
+**Au clavier**, appuyer sur **Tab** jusqu’au bouton **Apparence**, puis sur **Espace**. Utiliser les flèches pour parcourir les options et **Entrée** pour valider.
+
+Ces deux préférences restent dans le profil local du PC. Le choix de langue du journal reste indépendant de la langue du menu.
+
+#### Aperçu des composants
+
+Ces captures Qt proviennent d’une [fenêtre de démonstration](../Turret_firmware/tools/tests/preview_desktop.py) avec des documents fictifs. Les deux onglets de l’exemple servent à comparer les styles. La fenêtre complète du client a ses propres onglets.
+
+![Thème clair avec quatre valeurs, deux courbes et des champs de formulaire](img/interface-claire.png)
+
+![Mêmes composants et mêmes données en thème sombre](img/interface-sombre.png)
+
+![Journal en thème sombre, avertissement en jaune et erreur en rose](img/journal-sombre.png)
 
 ### Onglets
 
@@ -112,7 +134,7 @@ Depuis `Turret_firmware/`, lancer `python -m unittest discover -s tools/tests -v
 
 ### Consulter et partager un bilan
 
-Dans **Log**, choisir **Français** ou **English** pour ce panneau et les dialogues locaux d’import, d’export, de capture et de récupération. **Ctrl+F** place le curseur dans la recherche et sélectionne le texte existant. **Tab** permet de parcourir les commandes. Le compteur indique le nombre de lignes visibles sur le nombre retenu. La vue conserve au plus 4 096 lignes. Le classement repose sur des mots-clés et peut se tromper. **Effacer la vue** vide le panneau local. L’actualisation peut le remplir à nouveau.
+Dans **Log**, choisir **Français** ou **English** pour ce panneau et les dialogues locaux d’import, d’export, de capture et de récupération. **Ctrl+F** place le curseur dans la recherche et sélectionne le texte existant. **Tab** permet de parcourir les commandes. Le compteur indique le nombre de lignes visibles sur le nombre retenu. La vue conserve au plus 4 096 lignes. Les avertissements et erreurs visibles changent de couleur selon le thème. La couleur ne modifie ni le texte copié ni le bilan. Le classement repose sur des mots-clés et peut se tromper. **Effacer la vue** vide le panneau local. L’actualisation peut le remplir à nouveau.
 
 ![Panneau du journal avec sept lignes fictives et les actions en français](img/journal-pc-fr.png)
 

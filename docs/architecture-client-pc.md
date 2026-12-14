@@ -1,6 +1,6 @@
 # Architecture du client PC · journal et formulaires locaux
 
-**Révision `e5b4586` du 14 décembre 2026** · [Journal de revue](JOURNAL_REVUE_LOGICIELLE.md) · [Essais](TEST_MATRIX.md) · [Notes](QUALITY_REVIEW.md)
+**Révision `498dce6` du 14 décembre 2026** · [Journal de revue](JOURNAL_REVUE_LOGICIELLE.md) · [Essais](TEST_MATRIX.md) · [Notes](QUALITY_REVIEW.md)
 
 Le journal peut traiter du texte sans Qt. Le panneau et les champs de formulaire peuvent aussi être créés dans une application Qt minimale, sans fenêtre principale, sans graphique et sans connexion. Les essais utilisent des données fictives.
 
@@ -13,7 +13,15 @@ Le journal peut traiter du texte sans Qt. Le panneau et les champs de formulaire
 | Sélection du chemin | [`file_picker.py`](../Turret_firmware/tools/turret_app/file_picker.py) | `FilePicker` possède au plus une sélection active. Il associe un seul traitement au résultat accepté et ignore un résultat tardif provenant d’un dialogue précédent. |
 | Opérations et messages | [`file_dialogs.py`](../Turret_firmware/tools/turret_app/file_dialogs.py) | `LogDialogs` enchaîne les sélections et transmet un message localisé à la vue. Une annulation ne lance aucune écriture. Les fonctions JSON de la CLI sont chargées à la demande. |
 | Présentation d’un champ | [`form_fields.py`](../Turret_firmware/tools/turret_app/form_fields.py) | `create_form_field` renvoie le composant et une fonction lisant le texte courant. Un champ déclaré privé est vide, masqué et dépourvu de valeur par défaut dans la légende. |
+| Couleurs et espacements | [`desktop_style.py`](../Turret_firmware/tools/turret_app/desktop_style.py) | Deux palettes et une feuille de style, sans bibliothèque graphique. Le journal importe les couleurs sans charger les courbes. |
+| Menu Apparence | [`theme.py`](../Turret_firmware/tools/turret_app/theme.py) | `Appearance` conserve deux préférences locales et met à jour les composants Qt ainsi que les légendes existantes. |
 | Assemblage | [`app.py`](../Turret_firmware/tools/turret_app/app.py) | `MainWindow` crée le panneau avant les dialogues qui utilisent sa langue. La classification des champs privés reste chez l’appelant. Le composant ne reçoit aucune référence à la fenêtre. |
+
+## Changer de thème
+
+`Appearance` est créé avant la fenêtre. La méthode `attach` ajoute le menu aux onglets et applique les couleurs aux courbes déjà présentes. `LogView` applique des couleurs temporaires aux lignes visibles du texte déjà masqué. Le modèle et le contenu du presse-papiers restent indépendants de la présentation.
+
+Les [tests du thème](../Turret_firmware/tools/tests/test_appearance.py) utilisent un fichier INI temporaire et des courbes fictives. La [galerie](../Turret_firmware/tools/tests/preview_desktop.py) crée ses propres onglets sans charger la fenêtre du client.
 
 ## Pourquoi figer le bilan au clic
 
@@ -62,4 +70,4 @@ Le programme relève la mémoire résidente en Kio tous les dix cycles. Les sél
 
 La [version du 13 décembre](https://github.com/lo26lo/portal-turret-v4/blob/ce9e7e9/docs/architecture-client-pc.md) documente les mesures de la connexion du bouton Actualiser. Elle simulait l’annulation des sélecteurs. Ses chiffres de mémoire ne sont pas directement comparables au banc qui crée les dialogues.
 
-`MainWindow` conserve 68 méthodes. La couverture de `app.py` seul est de 12,76 %. La création et la fermeture d’une fenêtre minimale ne vérifient ni l’assemblage de l’application complète ni le comportement de tous les environnements de bureau.
+`MainWindow` conserve 68 méthodes. La couverture de `app.py` seul est de 12,75 %. La création et la fermeture d’une fenêtre minimale ne vérifient ni l’assemblage de l’application complète ni le comportement de tous les environnements de bureau.

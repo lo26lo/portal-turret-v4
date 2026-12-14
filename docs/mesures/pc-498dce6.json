@@ -1,0 +1,321 @@
+{
+  "revision": "498dce67de70206b43957217caded7ee6b518320",
+  "baseline": "ba16803fe98855b61efe41df7828dbcd61d86b83",
+  "test_date": "2026-12-14",
+  "local_environment": "Linux x86_64, Python 3.12.14, Qt 6.12.1",
+  "python_tests_passed": 108,
+  "windows_skips": [
+    "test_public_cache_is_rejected",
+    "test_old_libc_fails_closed"
+  ],
+  "qt_scale_2": {
+    "offscreen_tests": 27,
+    "x11_virtual_tests": 27
+  },
+  "pc_ci": [
+    {
+      "completedAt": "2026-12-14T08:11:07Z",
+      "conclusion": "success",
+      "id": 151488790129,
+      "name": "offline (windows-latest)",
+      "status": "completed",
+      "url": "https://github.com/lo26lo/portal-turret-v4/actions/runs/49241472055/job/151488790129",
+      "samples": [
+        {
+          "platform": "windows",
+          "qt": "6.12.1",
+          "cycles": 50,
+          "released": 250,
+          "qt_filename_editors": 0,
+          "rss_kib_every_10": [
+            99364,
+            106112,
+            105260,
+            106276,
+            106736
+          ]
+        },
+        {
+          "platform": "offscreen",
+          "qt": "6.12.1",
+          "cycles": 50,
+          "released": 250,
+          "qt_filename_editors": 50,
+          "rss_kib_every_10": [
+            58004,
+            58396,
+            58740,
+            58900,
+            59268
+          ]
+        }
+      ]
+    },
+    {
+      "completedAt": "2026-12-14T08:10:33Z",
+      "conclusion": "success",
+      "id": 151488790548,
+      "name": "offline (ubuntu-latest)",
+      "status": "completed",
+      "url": "https://github.com/lo26lo/portal-turret-v4/actions/runs/49241472055/job/151488790548",
+      "samples": [
+        {
+          "platform": "xcb",
+          "qt": "6.12.1",
+          "cycles": 50,
+          "released": 250,
+          "qt_filename_editors": 50,
+          "rss_kib_every_10": [
+            84564,
+            84832,
+            85080,
+            85344,
+            85584
+          ]
+        },
+        {
+          "platform": "offscreen",
+          "qt": "6.12.1",
+          "cycles": 50,
+          "released": 250,
+          "qt_filename_editors": 50,
+          "rss_kib_every_10": [
+            83916,
+            84692,
+            84704,
+            84712,
+            84720
+          ]
+        }
+      ]
+    }
+  ],
+  "separate_build": {
+    "url": "https://github.com/lo26lo/portal-turret-v4/actions/runs/49241472055/job/151488790708",
+    "conclusion": "failure"
+  },
+  "local_coverage": {
+    "client": {
+      "num_statements": 3071,
+      "covered_lines": 1493,
+      "num_branches": 802,
+      "covered_branches": 331,
+      "percent": 47.1
+    },
+    "subsets": [
+      {
+        "module_names": [
+          "recording.py",
+          "reports.py",
+          "log_tab.py",
+          "file_dialogs.py",
+          "form_fields.py",
+          "file_picker.py"
+        ],
+        "ci_threshold_percent": 98,
+        "num_statements": 601,
+        "covered_lines": 601,
+        "num_branches": 128,
+        "covered_branches": 128,
+        "percent": 100.0
+      },
+      {
+        "module_names": [
+          "publish.py",
+          "previews.py"
+        ],
+        "ci_threshold_percent": 80,
+        "num_statements": 115,
+        "covered_lines": 112,
+        "num_branches": 32,
+        "covered_branches": 30,
+        "percent": 96.6
+      },
+      {
+        "module_names": [
+          "theme.py",
+          "desktop_style.py"
+        ],
+        "ci_threshold_percent": 95,
+        "num_statements": 146,
+        "covered_lines": 145,
+        "num_branches": 32,
+        "covered_branches": 28,
+        "percent": 97.19
+      }
+    ],
+    "modules_percent": {
+      "tools/turret.py": 55.89,
+      "tools/turret_app/__init__.py": 100.0,
+      "tools/turret_app/__main__.py": 0.0,
+      "tools/turret_app/app.py": 12.75,
+      "tools/turret_app/client.py": 27.11,
+      "tools/turret_app/desktop_style.py": 100.0,
+      "tools/turret_app/file_dialogs.py": 100.0,
+      "tools/turret_app/file_picker.py": 100.0,
+      "tools/turret_app/form_fields.py": 100.0,
+      "tools/turret_app/log_tab.py": 100.0,
+      "tools/turret_app/previews.py": 100.0,
+      "tools/turret_app/publish.py": 87.8,
+      "tools/turret_app/recording.py": 100.0,
+      "tools/turret_app/reports.py": 100.0,
+      "tools/turret_app/theme.py": 96.79,
+      "tools/turret_app/widgets.py": 96.77,
+      "tools/turret_app/worker.py": 61.04
+    }
+  },
+  "log_widget": {
+    "script": "tools.tests.bench_log",
+    "batches": 200,
+    "rows_per_batch": 50,
+    "retained": 4096,
+    "before": {
+      "full_redraw": {
+        "medians_ms": [
+          10.06,
+          9.75,
+          9.94
+        ],
+        "p95_ms": [
+          13.28,
+          11.86,
+          12.21
+        ],
+        "median_of_medians_ms": 9.94
+      },
+      "incremental": {
+        "medians_ms": [
+          1.49,
+          1.46,
+          1.47
+        ],
+        "p95_ms": [
+          2.15,
+          1.95,
+          2.16
+        ],
+        "median_of_medians_ms": 1.47
+      }
+    },
+    "after": {
+      "full_redraw": {
+        "medians_ms": [
+          9.97,
+          9.33,
+          9.71
+        ],
+        "p95_ms": [
+          11.92,
+          12.07,
+          12.06
+        ],
+        "median_of_medians_ms": 9.71
+      },
+      "incremental": {
+        "medians_ms": [
+          1.82,
+          1.8,
+          2.1
+        ],
+        "p95_ms": [
+          2.4,
+          2.28,
+          5.51
+        ],
+        "median_of_medians_ms": 1.82
+      }
+    }
+  },
+  "chart_widget": {
+    "script": "tools.tests.bench_charts",
+    "after_revision": "4e8c30ff4258ad0472893c0af9dafc75ff10e7f4",
+    "before": {
+      "measurements": [
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 139.25,
+          "rendered_mib": 152.74,
+          "elapsed_ms": 341.6
+        },
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 139.27,
+          "rendered_mib": 152.73,
+          "elapsed_ms": 291.1
+        },
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 139.12,
+          "rendered_mib": 152.74,
+          "elapsed_ms": 266.8
+        },
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 139.55,
+          "rendered_mib": 153.15,
+          "elapsed_ms": 335.7
+        },
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 139.45,
+          "rendered_mib": 153.11,
+          "elapsed_ms": 321.5
+        }
+      ],
+      "medians": {
+        "rendered_mib": 152.74,
+        "elapsed_ms": 321.5
+      }
+    },
+    "after": {
+      "measurements": [
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 139.54,
+          "rendered_mib": 153.14,
+          "elapsed_ms": 310.0
+        },
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 139.29,
+          "rendered_mib": 152.89,
+          "elapsed_ms": 309.2
+        },
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 139.5,
+          "rendered_mib": 153.09,
+          "elapsed_ms": 278.2
+        },
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 139.2,
+          "rendered_mib": 152.89,
+          "elapsed_ms": 415.5
+        },
+        {
+          "series": 3,
+          "points": 100000,
+          "rows_mib": 139.43,
+          "rendered_mib": 153.02,
+          "elapsed_ms": 275.8
+        }
+      ],
+      "medians": {
+        "rendered_mib": 153.02,
+        "elapsed_ms": 309.2
+      }
+    }
+  },
+  "preview_script": "tools.tests.preview_desktop",
+  "scope": "Isolated desktop widgets on fictional data. Benchmarks exclude the appearance menu and application stylesheet."
+}

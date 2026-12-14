@@ -1,8 +1,18 @@
 # Suivi des défauts logiciels
 
-**14 décembre 2026 · Client PC · Base `b9e5d39` · Corrections de `eae3842` à `e5b4586`**
+**14 décembre 2026 · Client PC · Base `b9e5d39` · Corrections de `eae3842` à `498dce6`**
 
 [Journal des revues](JOURNAL_REVUE_LOGICIELLE.md) · [Notes](QUALITY_REVIEW.md) · [Essais](TEST_MATRIX.md) · [Suites proposées](ROADMAP.md)
+
+## Affichage du client PC · `4e8c30f` et `498dce6`
+
+Les [tests d’apparence](../Turret_firmware/tools/tests/test_appearance.py) passent sur [Ubuntu](https://github.com/lo26lo/portal-turret-v4/actions/runs/49241472055/job/151488790548) et [Windows](https://github.com/lo26lo/portal-turret-v4/actions/runs/49241472055/job/151488790129). Le [guide](client-pc.md#choisir-lapparence) montre les composants locaux.
+
+| ID | État | Reproduction et dernier résultat |
+|---|---|---|
+| P28 | Corrigé pendant la refonte | Après passage en sombre, le journal et la légende gardaient des couleurs du thème clair. Les tests lisent les couleurs des sélections visibles et du texte de légende après bascule. |
+| P29 | Corrigé sur les vues locales | À 24 pixels, le corps du journal restait à la taille initiale. `test_large_application_font_wraps_controls_and_preserves_log_size` vérifie le journal et les commandes. |
+| P30 | Corrigé dans `498dce6` | Après un [échec du test du menu sous Windows](https://github.com/lo26lo/portal-turret-v4/actions/runs/49241169396/job/151487790007), un débordement d’un pixel a été reproduit sous Linux. `test_small_font_keeps_the_corner_icon_inside_the_tab_strip` vérifie la hauteur disponible avec une police de 9 pixels. |
 
 ## Cinquième passe · `13c882d` et `e5b4586`
 
@@ -75,14 +85,15 @@ Les tests cités se trouvent dans [test_local_files.py](../Turret_firmware/tools
 
 ## Limites et risques ouverts
 
-Les points ci-dessous restent ouverts après la cinquième passe. Les résultats des essais antérieurs sont conservés dans [la première version du suivi](https://github.com/lo26lo/portal-turret-v4/blob/aa470b9/docs/BUG_TRACKER.md).
+Les points ci-dessous restent ouverts après les essais d’apparence. Les résultats des essais antérieurs sont conservés dans [la première version du suivi](https://github.com/lo26lo/portal-turret-v4/blob/aa470b9/docs/BUG_TRACKER.md).
 
 | ID | État et conséquence | Critère de clôture |
 |---|---|---|
 | P07 | Limite déjà documentée. Deux lectures successives identiques sont ambiguës quand un journal tourne. | Distinguer une répétition réelle d’une seconde lecture des mêmes lignes dans un essai sur journal synthétique. |
 | R01b | Un arrêt forcé avant la création du marqueur ou un cache non inscriptible peut laisser un aperçu. | Vérifier la gestion de ces fichiers sans confondre une session active et une session arrêtée. Les copies sans marqueur sont actuellement conservées. |
 | R04 | Le masquage de l’affichage dépend de motifs connus. | Tester les nouveaux formats de journal et un corpus de sauvegardes utilisateur anonymisées. Continuer à exclure le texte libre des bilans. |
-| R05 | La fenêtre conserve 68 méthodes. La couverture de `app.py` seul atteint 12,76 %. Trois avertissements Ruff `E741` persistent. | Continuer à isoler les responsabilités locales et vérifier leur assemblage. Mesurer la couverture à périmètre comparable lors des extractions. |
+| R05 | La fenêtre conserve 68 méthodes. La couverture de `app.py` seul atteint 12,75 %. Trois avertissements Ruff `E741` persistent. | Continuer à isoler les responsabilités locales et vérifier leur assemblage. Mesurer la couverture à périmètre comparable lors des extractions. |
+| R09 | Lisibilité en conditions réelles et accessibilité à confirmer. | Vérifier le menu avec le clavier et la synthèse vocale sous Linux et Windows. Changer le thème du bureau en cours de session et relever la résolution et l’échelle. |
 | R08 | La mémoire résidente augmente après des sélections répétées. Un essai témoin avec Qt seul observe également une hausse. | Comparer les distributions sur plusieurs processus et versions de Qt. Contrôler l’effet du repos, des caches et du nombre de dialogues, sans déduire la mémoire native des seules références Python. [Mesures](TEST_MATRIX.md) |
 | R07 | Les essais simulent l’absence de liens physiques. La compatibilité FAT et exFAT reste à établir. | Répéter la récupération, la création concurrente et le refus d’écriture sur de vrais volumes. |
 

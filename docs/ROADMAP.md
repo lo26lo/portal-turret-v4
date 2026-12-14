@@ -36,13 +36,19 @@
 - Les tests du journal et du champ privé fonctionnent ensemble dans une fenêtre minimale. La [grille qualité](QUALITY_REVIEW.md) attribue 5/5 à leur architecture locale. L’architecture du client entier reste à 3/5.
 - Les [mesures](mesures/pc-e5b4586.json) incluent quatre essais de 50 cycles sous Windows et Ubuntu et deux essais Linux de 550 cycles. Aucun objet suivi ne subsiste après chaque cycle. La mémoire résidente continue d’augmenter.
 
+## Apparence du client PC · `498dce6`
+
+- Le [guide illustré](client-pc.md#choisir-lapparence) explique les modes système, clair, sombre et l’option compacte. Le choix est conservé dans le profil local.
+- Les [dix tests d’apparence](../Turret_firmware/tools/tests/test_appearance.py) vérifient la géométrie, les couleurs, la saisie, le journal et les graphiques de démonstration. Ils sont inclus dans les 27 essais à 200 %.
+- La [grille](QUALITY_REVIEW.md) conserve 4/5 pour l’affichage et pour l’interface du journal.
+
 ## Ordre recommandé
 
 | Priorité | Travail proposé | Preuve pour décider que c’est terminé |
 |---|---|---|
 | 1 · Confidentialité | Étudier les aperçus locaux après arrêt forcé ou échec de création du marqueur. | Exécuter deux sessions indépendantes, en interrompre une et vérifier la conservation des fichiers de la session active et des fichiers étrangers. [R01b](BUG_TRACKER.md) |
 | 2 · Sauvegardes et journaux | Compléter les essais de comparaison par un corpus utilisateur anonymisé. | Les totaux correspondent à des résultats déterminés à l’avance. Le bilan exporté omet les noms de clés et les messages. [R04](BUG_TRACKER.md) |
-| 3 · Interface | Vérifier la lisibilité et les parcours au clavier sur des écrans physiques Windows et Linux. | Consigner la résolution, le facteur d’échelle, les parcours en français et en anglais et les éventuels libellés tronqués. Vérifier aussi la lecture des noms accessibles. |
+| 3 · Interface | Vérifier la lisibilité et les parcours au clavier sur des écrans physiques Windows et Linux. | Consigner la résolution, le facteur d’échelle, les parcours en français et en anglais et les éventuels libellés tronqués. Vérifier la lecture des noms accessibles, le changement du thème du système en cours de session et le retour au mode standard. [R09](BUG_TRACKER.md) |
 | 4 · Compatibilité | Répéter les scénarios de récupération sur FAT et exFAT. | Comparer les octets des copies récupérées. En cas d’échec ou de création concurrente, conserver la source et tout fichier préexistant. [R07](BUG_TRACKER.md) |
 | 5 · Architecture | Étudier la mémoire des sélecteurs et étendre les essais de composition locale. | Comparer plusieurs versions de Qt dans des processus neufs, avec une fenêtre conservée puis recréée, et contrôler les compteurs après une période de repos. Suivre séparément les objets et la mémoire résidente. [R05 et R08](BUG_TRACKER.md) |
 

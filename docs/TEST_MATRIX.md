@@ -1,19 +1,19 @@
 # Matrice des essais hors ligne
 
-**Révision testée `e5b4586` · 14 décembre 2026 · Linux x86-64 · Python 3.12.14 · Qt 6.12.1**
+**Révision testée `498dce6` · 14 décembre 2026 · Linux x86-64 · Python 3.12.14 · Qt 6.12.1**
 
-[Notes et méthode](QUALITY_REVIEW.md) · [Défauts](BUG_TRACKER.md) · [Priorités](ROADMAP.md) · [Mesures actuelles](mesures/pc-e5b4586.json) · [Mesures de `2815f1b`](mesures/pc-2815f1b.json) · [Mesures de `e5cc3c6`](mesures/pc-e5cc3c6.json) · [Mesures de `0ab3603`](mesures/pc-0ab3603.json)
+[Notes et méthode](QUALITY_REVIEW.md) · [Défauts](BUG_TRACKER.md) · [Priorités](ROADMAP.md) · [Mesures actuelles](mesures/pc-498dce6.json) · [Mesures de `e5b4586`](mesures/pc-e5b4586.json) · [Mesures de `2815f1b`](mesures/pc-2815f1b.json) · [Mesures de `e5cc3c6`](mesures/pc-e5cc3c6.json) · [Mesures de `0ab3603`](mesures/pc-0ab3603.json)
 
 ## Résultats
 
 | Contrôle | Résultat local | Ce qui a réellement été testé |
 |---|---|---|
-| Python | **98 tests réussis sous Linux**, dont six nouveaux | Les essais du 13 décembre sont complétés par six scénarios de composition et de fermeture. Les tests du journal utilisent de vrais sélecteurs Qt. |
-| Qt | 17 tests répétés à 100 et 200 % | Navigation, affichage, formulaires, signaux et dialogues hors écran. Sur X11 virtuel à 200 %, 31 tests de ces modules ont également réussi. |
+| Python | **108 tests réussis sous Linux**, dont dix nouveaux | Les [tests d’apparence](../Turret_firmware/tools/tests/test_appearance.py) complètent les 98 tests de `e5b4586`. |
+| Qt | **27 tests répétés à 200 %** | La même sélection réussit hors écran et sur X11 virtuel. Elle couvre le menu, le clavier, les formulaires, les signaux, les graphiques, les dialogues et le journal. |
 | Vérifications complémentaires du cloud, révision antérieure | 7 tests Unity et 3 contrôles Qt/CLI réussis | JSON et audio C++ isolés, rendu de deux vues Qt et export CLI sur réponse simulée. Sélection locale par le script du cloud, distincte du workflow du dépôt |
-| `check_files.cpp` | Réussi pour les 55 MP3 | Masquage et stockage simulé, premier en-tête audio après ID3. Aucune écoute ou validation intégrale des flux |
-| Ruff et mypy | Réussite des contrôles ciblés ci-dessous | L’analyse complète de `app.py` signale encore trois noms ambigus `E741`. Le typage strict concerne six modules et la complexité huit. |
-| Linux et Windows sur GitHub Actions | Travaux PC réussis sur [Ubuntu](https://github.com/lo26lo/portal-turret-v4/actions/runs/49232891043/job/151460775178) et [Windows](https://github.com/lo26lo/portal-turret-v4/actions/runs/49232891043/job/151460774910) | Le travail `offline` du [workflow](../.github/workflows/firmware.yml) exécute deux essais de 50 cycles par système en complément des tests unitaires. |
+| `check_files.cpp`, essai antérieur | Réussi pour les 55 MP3 | Masquage et stockage simulé, premier en-tête audio après ID3. Aucune écoute ou validation intégrale des flux |
+| Ruff et mypy | Réussite des contrôles ciblés ci-dessous | Le typage strict couvre sept modules et la complexité dix. Les vérifications de `app.py` excluent les trois noms ambigus signalés par `E741`. |
+| Linux et Windows sur GitHub Actions | Travaux PC réussis sur [Ubuntu](https://github.com/lo26lo/portal-turret-v4/actions/runs/49241472055/job/151488790548) et [Windows](https://github.com/lo26lo/portal-turret-v4/actions/runs/49241472055/job/151488790129) | Les deux travaux `offline` du [workflow](../.github/workflows/firmware.yml) incluent les tests à 200 % et deux séries de 50 cycles de dialogues par système. |
 | Application complète, exécutable Windows, matériel, port série et firmware complet | **Non évalués** | Ces essais sont hors du bilan. |
 
 Dépendances observées localement – PySide6 Essentials 6.12.1, pyqtgraph 0.14.0, NumPy 2.5.5, pyserial 3.5, psutil 7.2.2 pour les mesures, coverage 7.13.1, Ruff 0.14.10 et mypy 1.19.1. Les versions des bibliothèques graphiques restent des minima dans les dépendances du client.
@@ -26,8 +26,29 @@ Dépendances observées localement – PySide6 Essentials 6.12.1, pyqtgraph 0.1
 | [`5625d38`](https://github.com/lo26lo/portal-turret-v4/actions/runs/49127509071/job/151122641523) | Le panneau du journal impose 904 pixels au lieu de 760. | Le changement de disposition des actions du bas dans `bbf5c1b` débloque cet essai. |
 | [`bbf5c1b`](https://github.com/lo26lo/portal-turret-v4/actions/runs/49127742401/job/151123377913) | Les commandes du haut imposent encore 1 322 pixels avec une police de 24 pixels. | Les deux rangées s’adaptent à 760 pixels sur `e5cc3c6`. L’essai vérifie aussi la place du texte de résultat. |
 | [`13c882d`](https://github.com/lo26lo/portal-turret-v4/actions/runs/49232676477/job/151460074316) | Le chemin temporaire Windows emploie un nom court, Qt affiche le nom complet. Les tests les traitaient comme deux dossiers. | Sur `e5b4586`, les tests vérifient l’identité du dossier avec `samefile` et le nom exact du fichier. |
+| [`4e8c30f`](https://github.com/lo26lo/portal-turret-v4/actions/runs/49241169396/job/151487790007) | Échec de `test_menu_and_log_fit_at_both_densities`. Un débordement du bouton de 1 pixel a été reproduit sous Linux avec des polices de 9 à 11 pixels. | `498dce6` réserve 16 pixels pour l’icône. Un test à 9 pixels couvre les deux espacements. |
 
-Les contrôles PC ont réussi sur `e5b4586`. Le [travail de construction](https://github.com/lo26lo/portal-turret-v4/actions/runs/49232891043/job/151460774431) distinct a échoué. Le statut global du workflow est donc en échec. Sur la [révision du 13 décembre](https://github.com/lo26lo/portal-turret-v4/actions/runs/49157650040), les deux travaux PC ont réussi et la construction générale a échoué. Sous Linux, une extraction propre de `e5b4586` a passé les 98 tests, les deux seuils de couverture, les analyses ciblées et les 17 contrôles à 200 %. Conserver l’arborescence complète de `Turret_firmware/` pour reproduire ces contrôles. Les deux tests exclus sous Windows sont `test_public_cache_is_rejected` et `test_old_libc_fails_closed`.
+Sur une extraction propre de `498dce6` sous Linux, les 108 tests, les trois seuils de couverture, les analyses ciblées et les 27 contrôles hors écran à 200 % ont réussi. Conserver l’arborescence complète de `Turret_firmware/` pour reproduire ces contrôles. Sous Windows, `test_public_cache_is_rejected` et `test_old_libc_fails_closed` sont exclus.
+
+Le [travail de construction](https://github.com/lo26lo/portal-turret-v4/actions/runs/49241472055/job/151488790708) est distinct des travaux PC. Il a échoué, ce qui laisse le workflow global en échec. La [révision précédente](https://github.com/lo26lo/portal-turret-v4/actions/runs/49232891043) avait réussi les deux travaux PC et échoué à la construction.
+
+## Apparence et performances des vues locales · `498dce6`
+
+Le [guide illustré](client-pc.md#choisir-lapparence) présente des captures Qt des composants. La [galerie](../Turret_firmware/tools/tests/preview_desktop.py) utilise une fenêtre minimale, deux onglets, des valeurs fictives et un fichier de préférences temporaire. Aucune session complète ni connexion externe n’est nécessaire.
+
+- La palette et les couleurs effectives du journal, des légendes et des champs sont vérifiées après bascule. Huit paires de couleurs par palette dépassent le rapport de contraste de 4,5 pour 1. Le changement de préférence du bureau est simulé.
+- Les tests couvrent deux largeurs de fenêtre, 760 et 1 100 pixels, les libellés français et anglais et le passage au champ de recherche par **Tab**. Des essais distincts utilisent les polices de 9 et 24 pixels.
+- Un essai complémentaire hors écran sous Linux a ouvert le menu avec **Tab** puis **Espace**, parcouru les options avec la flèche bas et sélectionné le thème sombre avec **Entrée**. La préférence a changé dans les deux langues. Cet essai ponctuel est distinct des 108 tests.
+- Les quatre séries GitHub de 50 cycles ont chacune libéré les 250 objets suivis. La [fiche de mesures](mesures/pc-498dce6.json) donne les relevés de mémoire. Le suivi de R08 reste ouvert.
+
+| Composant isolé | Avant (`ba16803`) | Après | Méthode et limite |
+|---|---:|---:|---|
+| Journal, reconstruction complète | 9,94 ms | 9,71 ms | Médiane des trois médianes par lot, 200 lots de 50 lignes par série. |
+| Journal, ajout sans filtre | 1,47 ms | 1,82 ms | Même essai sur `498dce6`. Surcoût observé de 0,35 ms par lot. |
+| Courbes, pic mémoire du processus | 152,74 Mio | 153,02 Mio | Cinq paires de processus, trois séries de 100 000 points, comparaison à `4e8c30f`. Le correctif suivant concerne la hauteur des onglets. |
+| Courbes, lecture des données en mémoire et rendu | 321,5 ms | 309,2 ms | Même série de mesures. Les temps varient sensiblement d’un processus à l’autre. |
+
+Ces mesures portent sur les composants isolés sans menu ni feuille de style globale. Elles ne mesurent pas la latence de changement de thème ou le démarrage de l’application. Les trois séries du journal et les cinq paires des courbes sont consignées séparément des essais antérieurs.
 
 ## Couverture Python
 
@@ -35,21 +56,21 @@ Coverage.py combine les instructions et les branches. Les pourcentages sont arro
 
 | Périmètre | Couverture | Interprétation |
 |---|---:|---|
-| Client PC entier | **44 %** | 2 875 instructions et 760 branches. La couverture passe de 43,08 à 43,80 % avant arrondi. Aucun seuil global bloquant. |
-| `app.py` | 13 % | 225 instructions ou branches couvertes sur 1 764 après l’extraction des champs Qt. |
-| `app.py` et `form_fields.py` | 15,58 % | 284 sur 1 823 contre 278 sur 1 822 pour `app.py` avant l’extraction. |
+| Client PC entier | **47 %** | 3 071 instructions et 802 branches. La couverture passe de 43,80 à 47,10 % avant arrondi. Aucun seuil global bloquant. |
+| `app.py` | 13 % | 225 instructions ou branches couvertes sur 1 765. |
+| `app.py` et `form_fields.py` | 15,66 % | 286 sur 1 826. La fenêtre complète reste hors essai. |
 | `client.py` | 27 % | Réponses fictives. |
 | `turret.py` | 56 % | Une partie de la CLI, lecture et sauvegarde. |
 | `worker.py` | 61 % | Erreurs et fichiers sur objets simulés. |
-| `widgets.py` | 96 % | Composants Qt isolés. |
-| `theme.py` | 100 % | Deux palettes simulées. |
+| `widgets.py` | 97 % | Composants Qt isolés. |
+| `theme.py` et `desktop_style.py` | **97,19 % ensemble** | 146 instructions et 32 branches. Le seuil est de 95 %. `theme.py` atteint 96,79 % et `desktop_style.py` 100 %. |
 | `log_tab.py`, `file_dialogs.py` et `file_picker.py` | 100 % chacun | Sélection Qt, annulation, vérification du chemin et écriture réelle pour le journal. Les sélecteurs d’autres fonctions restent simulés. |
 | `reports.py` et `recording.py` | 100 % chacun | Opérations locales sur données de test. |
 | `__main__.py` | 0 % | Lancement complet exclu. |
-| Journal, formulaires, dialogues de fichiers, rapports et CSV | **100 %** | 553 instructions et 120 branches. Seuil CI de 98 % pour ces six fichiers. |
+| Journal, formulaires, dialogues de fichiers, rapports et CSV | **100 %** | 601 instructions et 128 branches. Seuil CI de 98 % pour ces six fichiers. |
 | `previews.py` et `publish.py` | **97 % ensemble** | 115 instructions et 32 branches, seuil CI de 80 %. Le cache atteint 100 % et la publication 88 % sous Linux. Une partie du renommage est propre à Windows. |
 
-Les deux seuils portent sur des groupes de fichiers distincts. Les notes tiennent également compte des tests de panne, des plateformes et des limites documentées.
+Les trois seuils portent sur des groupes de fichiers distincts. Les notes tiennent également compte des tests de panne, des plateformes et des limites documentées.
 
 ## Reproduction
 
@@ -60,17 +81,19 @@ python -m pip install -r tools/tests/requirements-dev.txt
 python -m coverage run --branch --source=tools.turret_app,tools.turret -m unittest discover -s tools/tests -v
 python -m coverage report --skip-empty
 python -m coverage report --include="*/recording.py,*/reports.py,*/log_tab.py,*/file_dialogs.py,*/form_fields.py,*/file_picker.py" --fail-under=98
+python -m coverage report --include="*/theme.py,*/desktop_style.py" --fail-under=95
 python -m coverage report --include="*/publish.py,*/previews.py" --fail-under=80
 python -m ruff check --ignore E741 tools/turret_app/app.py
 python -m ruff check --exclude app.py tools/turret.py tools/turret_app tools/tests
-python -m ruff check --select C901 tools/turret_app/reports.py tools/turret_app/recording.py tools/turret_app/log_tab.py tools/turret_app/file_dialogs.py tools/turret_app/previews.py tools/turret_app/publish.py tools/turret_app/form_fields.py tools/turret_app/file_picker.py
-python -m mypy --strict tools/turret_app/reports.py tools/turret_app/recording.py tools/turret_app/previews.py tools/turret_app/publish.py tools/turret_app/form_fields.py tools/turret_app/file_picker.py
+python -m ruff check --select C901 tools/turret_app/reports.py tools/turret_app/recording.py tools/turret_app/log_tab.py tools/turret_app/file_dialogs.py tools/turret_app/previews.py tools/turret_app/publish.py tools/turret_app/form_fields.py tools/turret_app/file_picker.py tools/turret_app/desktop_style.py tools/turret_app/theme.py
+python -m mypy --strict tools/turret_app/reports.py tools/turret_app/recording.py tools/turret_app/previews.py tools/turret_app/publish.py tools/turret_app/form_fields.py tools/turret_app/file_picker.py tools/turret_app/desktop_style.py
 ```
 
-Sous Linux, pour répéter les 17 essais à 200 % et les mesures facultatives dans un terminal, utiliser les commandes suivantes. Sous Windows, le travail PC définit `QT_SCALE_FACTOR` à `2` pour la même commande `unittest`.
+Sous Linux, pour répéter les 27 essais à 200 % et les mesures facultatives dans un terminal, utiliser les commandes suivantes. Sous Windows, le travail PC définit `QT_SCALE_FACTOR` à `2` pour la même commande `unittest`.
 
 ```sh
-QT_SCALE_FACTOR=2 python -m unittest tools.tests.test_dialogs.DialogTests.test_keyboard_navigation_and_language tools.tests.test_desktop_views tools.tests.test_local_architecture.LocalViewTests tools.tests.test_dialog_lifecycle
+QT_SCALE_FACTOR=2 python -m unittest tools.tests.test_dialogs.DialogTests.test_keyboard_navigation_and_language tools.tests.test_desktop_views tools.tests.test_appearance tools.tests.test_local_architecture.LocalViewTests tools.tests.test_dialog_lifecycle
+python -m tools.tests.preview_desktop ./captures-qt
 python -m tools.tests.bench_log
 python -m tools.tests.bench_csv
 python -m tools.tests.bench_charts

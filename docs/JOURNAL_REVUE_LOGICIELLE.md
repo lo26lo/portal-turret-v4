@@ -2,6 +2,12 @@
 
 **12 décembre 2026 · Première revue · `main` à `cb4970e44b36629ad83c15d209489b829cc0ff23`**
 
+## 14 décembre 2026 · Mise à jour depuis GitHub conservée, tests natifs réparés
+
+**Décision du propriétaire.** La mise à jour depuis GitHub (`update check`, `update now`, page web, client PC) est **conservée**. Le code de `Updater.cpp`, les textes de la page, le simulateur et l’onglet Maintenance du client reviennent à leur état de `cb4970e`. Le risque décrit en F02 est accepté en connaissance de cause et reste suivi dans le [suivi des défauts](BUG_TRACKER.md). Les autres corrections de la branche (F01, F03 à F05) sont gardées.
+
+**Tests natifs.** Le travail de construction échouait depuis `cb4970e`, sur `main` comme sur cette branche : `test_main.cpp` utilise `AudioLoop`, dont le fichier `.cpp` n’est pas compilé par l’environnement `native`. Le test l’inclut désormais directement. Les étapes suivantes du travail, qui ne s’exécutaient plus, ont été rejouées sous Windows : 60 tests natifs, page web, commandes et réglages du README, clang-format, compilation des deux cartes, cppcheck sans défaut haut ni moyen, et 108 tests PC.
+
 ## 14 décembre 2026 · Apparence du client PC
 
 **Avis.** Le [guide illustré](client-pc.md#choisir-lapparence) présente les vues locales en clair et en sombre. Le menu commun conserve le choix du thème et de l’espacement. Je garde **4/5** pour l’affichage et le journal. Les essais avec des données fictives couvrent les changements d’apparence et la mise en page. La lecture sur écran physique et la navigation avec un lecteur d’écran restent à évaluer.
@@ -114,7 +120,7 @@ Les corrections partent du commit `cb4970e`. Cette revue n’a donné lieu à au
 | Point | Changement et preuve | État |
 |---|---|---|
 | F01 | Les échos de réglages s’arrêtent après la clé. Même règle dans le simulateur. Le test C++ vérifie la longueur du préfixe. Le test Python vérifie l’absence de valeurs acceptées et refusées dans les sorties. | Vérifié hors ligne. RAM, console et mémoire RTC réelles à confirmer |
-| F02 | Le téléchargement direct depuis GitHub est désactivé. Aucun appel réseau dans `Updater.cpp`. Les interfaces signalent l’indisponibilité. L’envoi de fichier existant reste distinct et hors périmètre. | Risque de téléchargement non authentifié écarté sur ce parcours. Signature des versions, validation TLS et politique de version restent à établir avant réactivation |
+| F02 | Le téléchargement direct depuis GitHub est désactivé. Aucun appel réseau dans `Updater.cpp`. Les interfaces signalent l’indisponibilité. L’envoi de fichier existant reste distinct et hors périmètre. | Annulé le 14 décembre à la demande du propriétaire : la mise à jour est rétablie telle quelle. Risque ouvert, voir F02 dans le suivi des défauts |
 | F03 | Un fichier temporaire par requête, contrôle de longueur après fermeture et remplacement par renommage. Tests de stockage simulé et aller-retour HTTP local avec comparaison des octets, y compris après un remplacement refusé. | Vérifié sur ordinateur. Interruptions, concurrence des callbacks et remplacement sur LittleFS réel à confirmer |
 | F04 | La demande d’arrêt ne peut plus être oubliée avant le premier tour. Le test Unity vérifie les cinq positions d’arrêt précoce, la fin du son et le silence. | Vérifié sur données synthétiques |
 | F05 | Le premier en-tête MP3 est vérifié après ID3. Les 55 voix passent. Les fréquences non prises en charge sont rejetées. | Vérifié hors ligne. Ni décodage intégral ni essai d’écoute |

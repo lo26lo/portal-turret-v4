@@ -94,7 +94,7 @@ state = {
     "wifiOn": True, "joinAt": None, "timeSet": False, "scanUntil": 0, "crash": False,
     "debug": True, "fullPower": False, "oled": True, "selftest": "", "cycles": 0,
     "sleep": "awake",
-    "simTarget": None, "script": None, "scriptLine": 0, "updateResult": "GitHub updates disabled: release signatures cannot be verified", "updateAvailable": False,
+    "simTarget": None, "script": None, "scriptLine": 0, "updateResult": "", "updateAvailable": False,
     "history": [], "faults": [], "voices": {}, "profiles": {}, "friendUntil": 0, "scripts": {}, "servoMoves": [120, 95, 300, 298, 1500, 1480],
     "servoSeconds": [3600, 2900, 400, 410, 7200, 7300],
     # Dart cannon: leftTop, leftBottom, rightTop, rightBottom loaded; shot in progress until (left, right).
@@ -540,8 +540,14 @@ def execute(line):
             return f"script {name}: running (script stop to end it)"
         return "scripts on LittleFS: " + json.dumps(scripts())
     if cmd == "update":
-        state["updateAvailable"] = False
-        state["updateResult"] = "GitHub updates disabled: release signatures cannot be verified"
+        if args[:1] == ["now"]:
+            if not state["updateAvailable"]:
+                return 'refused: run "update check" first'
+            return "Update: installing v9.9 (simulated), restarting"
+        if sta_connected():
+            state["updateAvailable"], state["updateResult"] = True, "update available: v9.9 (this firmware: mock; update now)"
+        else:
+            state["updateAvailable"], state["updateResult"] = False, "cannot check: home network not connected (StaSsid, wifi join)"
         return state["updateResult"]
     if cmd == "aim" and args[:1] == ["test"]:
         return "aim test: measuring, then turning 20 deg (result in the log)"

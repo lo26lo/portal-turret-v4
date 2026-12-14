@@ -340,8 +340,17 @@ String Actions::CmdProfile(const String &args) {
 // ------------------------------------------------------------------ update from GitHub
 
 String Actions::CmdUpdate(const String &args) {
-  if (args.length() == 0 || args == "check" || args == "now") {
-    return Updater::LastResult();
+  if (args == "now") {
+    String refused;
+    if (!Updater::CanInstall(refused)) {
+      return refused;
+    }
+    // Never returns on success (the turret restarts into the new firmware);
+    // on failure it restarts too (everything was shut down first).
+    return Updater::Install(*this);
+  }
+  if (args.length() == 0 || args == "check") {
+    return Updater::Check();
   }
   return "usage: update [check|now]";
 }

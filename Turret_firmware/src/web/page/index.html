@@ -295,7 +295,12 @@
       </div>
       <div class="card">
         <h2 data-i18n="upd.title">Update from GitHub</h2>
-        <small data-i18n="upd.help">Disabled until release signatures can be verified.</small>
+        <div class="row">
+          <button data-cmd="update check" data-i18n="upd.check">Check</button>
+          <button class="primary" id="updateInstallButton" data-i18n="upd.install">Install</button>
+          <span id="updateState" style="color:var(--muted)" data-i18n="upd.none">not checked yet</span>
+        </div>
+        <small data-i18n="upd.help">Compares the firmware with the latest release (home network needed), then installs it: the turret stops, downloads and reboots.</small>
       </div>
       <div class="card">
         <h2 data-i18n="hist.title">Cycle history</h2>
@@ -573,6 +578,10 @@
 
       if (st.script) {
         byId("scriptState").textContent = st.script.running ? tf("script.running", "running, line {n}", {n: st.script.line}) : "";
+      }
+      if (st.update) {
+        byId("updateState").textContent = st.update.result || t("upd.none", "not checked yet");
+        byId("updateInstallButton").disabled = !st.update.available;
       }
       if (st.stats && st.stats.cycles10Min !== undefined) {
         byId("historyState").textContent = tf("hist.cycles10", "cycles in the last 10 min: {n}", {n: st.stats.cycles10Min});
@@ -853,6 +862,9 @@
     };
     byId("coredumpEraseButton").onclick = () => {
       if (confirm(t("confirm.erase", "Erase the core dump? Download it first if you want to analyse it."))) post("/api/coredump/erase", {});
+    };
+    byId("updateInstallButton").onclick = () => {
+      if (confirm(t("confirm.update", "Install the update? The turret stops and reboots when done."))) runCommand("update now");
     };
     byId("historyButton").onclick = async () => {
       const pre = byId("historyText");

@@ -48,11 +48,16 @@ class PrivacyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_part(invalid)
 
-    def test_update_disabled(self):
-        with patch.dict(mock_server.state, updateAvailable=True):
-            for option in ("check", "now"):
-                self.assertIn("disabled", mock_server.execute("update " + option))
+    def test_update_needs_a_check_and_the_home_network(self):
+        with patch.dict(mock_server.state, updateAvailable=False, updateResult=""):
+            self.assertIn("run \"update check\" first", mock_server.execute("update now"))
+            with patch.object(mock_server, "sta_connected", return_value=False):
+                self.assertIn("home network not connected", mock_server.execute("update check"))
                 self.assertFalse(mock_server.state["updateAvailable"])
+            with patch.object(mock_server, "sta_connected", return_value=True):
+                self.assertIn("update available", mock_server.execute("update check"))
+                self.assertTrue(mock_server.state["updateAvailable"])
+            self.assertIn("installing", mock_server.execute("update now"))
 
     def test_origin_matches_both_clients(self):
         with patch("urllib.request.urlopen", side_effect=lambda *a, **kw: io.BytesIO(b"{}")) as send:

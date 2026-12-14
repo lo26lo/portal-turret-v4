@@ -1265,8 +1265,10 @@ class MainWindow(QMainWindow):
         fw.addStretch()
         layout.addWidget(self.group("Firmware update (file)", fw))
         update = QVBoxLayout()
-        update.addWidget(QLabel("Disabled until release signatures can be verified."))
-        layout.addWidget(self.group("Update from GitHub", update))
+        self.update_label = QLabel("not checked yet")
+        update.addWidget(self.update_label)
+        update.addLayout(self.buttons_row([("Check GitHub", "update check"), ("Install", self.install_update)]))
+        layout.addWidget(self.group("Update from GitHub (home network needed)", update))
         history = QVBoxLayout()
         self.history_label = QLabel("")
         history.addWidget(self.history_label)
@@ -1349,6 +1351,10 @@ class MainWindow(QMainWindow):
     def selftest_full(self):
         if self.confirm("Full self-test: the servos and the wings will move. Go?"):
             self.run("selftest")
+
+    def install_update(self):
+        if self.confirm("Install the update? The turret stops and reboots when done."):
+            self.run("update now")
 
     def reboot(self):
         if self.confirm("Reboot the turret?"):
@@ -1583,6 +1589,8 @@ class MainWindow(QMainWindow):
         self.wifi_label.setText("Not connected to a home network yet." if not sta["enabled"]
                                 else f"Connected to {sta['ssid']}: http://{sta['ip']}/ or http://portal-turret.local/"
                                 if sta["connected"] else f"Connecting to {sta['ssid']}…")
+        update = st.get("update", {})
+        self.update_label.setText(update.get("result") or "not checked yet")
         crash = st.get("crash", {})
         self.crash_label.setText(f"Core dump: {crash['coredump']} bytes, {crash['summary']}" if crash.get("coredump")
                                  else "No core dump." + (" A log of the previous run is available." if crash.get("previousLog") else ""))

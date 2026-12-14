@@ -275,8 +275,16 @@ static const Text TEXTS[] = {
     {"fw.failed", "Upload failed", "Envoi échoué"},
     // Maintenance tab: update from GitHub and cycle history
     {"upd.title", "Update from GitHub", "Mise à jour depuis GitHub"},
-    {"upd.help", "Disabled until release signatures can be verified.",
-     "Désactivée tant que la signature des versions ne peut pas être vérifiée."},
+    {"upd.help",
+     "Compares the firmware with the latest release (home network needed), then installs it: the turret "
+     "stops, downloads and reboots.",
+     "Compare le firmware avec la dernière version publiée (réseau de la maison nécessaire), puis l'installe : la "
+     "tourelle s'arrête, télécharge et redémarre."},
+    {"upd.check", "Check", "Vérifier"},
+    {"upd.install", "Install", "Installer"},
+    {"upd.none", "not checked yet", "pas encore vérifié"},
+    {"confirm.update", "Install the update? The turret stops and reboots when done.",
+     "Installer la mise à jour ? La tourelle s'arrête et redémarre ensuite."},
     {"hist.title", "Cycle history", "Historique des cycles"},
     {"hist.help", "Every firing cycle with its time and the target that started it. CSV file on the turret.",
      "Chaque cycle de tir avec son heure et la cible qui l'a déclenché. Fichier CSV sur la tourelle."},

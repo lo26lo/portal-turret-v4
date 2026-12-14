@@ -11,6 +11,9 @@
 #include <string>
 
 #include "audio/AudioLoop.h"
+// The native environment compiles no file of src/ (platformio.ini): the only
+// non-header class under test, free of Arduino, is built into this unit.
+#include "audio/AudioLoop.cpp"
 #include "control/CommandTable.h"
 #include "logic/AudioLogic.h"
 #include "logic/Json.h"

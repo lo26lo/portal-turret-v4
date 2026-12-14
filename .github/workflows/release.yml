@@ -1,7 +1,8 @@
 # Release: on every tag v* (git tag v1.0 && git push origin v1.0), builds the
 # firmware of both boards and publishes a GitHub release with turret2.bin,
-# turret2_v2.bin and manifest.json. The manifest is retained for compatibility.
-# On-device downloads are disabled pending signed releases.
+# turret2_v2.bin and manifest.json. The turret's "update check" / "update now"
+# (web/Updater) read the manifest of the latest release through
+# UPDATE_MANIFEST_URL (platformio.ini) and install the binary of their board.
 name: Release
 
 on:

@@ -124,15 +124,28 @@ class AppearanceTests(unittest.TestCase):
                 self.app.processEvents()
                 self.assertLessEqual(self.tabs.width(), width)
                 self.assertFalse(self.tabs.tabBar().geometry().intersects(self.button.geometry()))
-                self.assertTrue(self.tabs.rect().contains(self.button.geometry()))
+                self.assertTrue(self.tabs.rect().contains(self.button.geometry()), self.button.geometry())
                 for control in (panel.search, panel.language, panel.auto, panel.export, panel.recover):
-                    self.assertTrue(panel.rect().contains(control.geometry()))
+                    self.assertTrue(panel.rect().contains(control.geometry()),
+                                    (control, control.geometry(), panel.rect()))
                     self.assertFalse(control.geometry().intersects(panel.view.geometry()))
                 self.assertGreaterEqual(panel.view.height(), panel.view.minimumSizeHint().height())
         self.assertEqual(self.button.focusPolicy(), Qt.StrongFocus)
         panel.level.setFocus()
         QTest.keyClick(panel.level, Qt.Key_Tab)
-        self.assertTrue(panel.search.hasFocus())
+        self.assertTrue(panel.search.hasFocus(), self.app.focusWidget())
+
+    def test_small_font_keeps_the_corner_icon_inside_the_tab_strip(self):
+        self.addCleanup(self.app.setFont, self.app.font())
+        font = self.app.font()
+        font.setPixelSize(9)
+        self.app.setFont(font)
+        self.start(LogPanel())
+        for _ in range(2):
+            self.actions[-1].trigger()
+            self.app.processEvents()
+            self.assertGreaterEqual(self.button.y(), 0, self.button.geometry())
+            self.assertTrue(self.tabs.rect().contains(self.button.geometry()), self.button.geometry())
 
     def test_large_application_font_wraps_controls_and_preserves_log_size(self):
         self.addCleanup(self.app.setFont, self.app.font())

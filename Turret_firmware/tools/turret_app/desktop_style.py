@@ -41,7 +41,8 @@ def stylesheet(c: Colors, compact: bool) -> str:
     QMainWindow, QTabWidget::pane {{ background: {c.window}; }}
     QTabWidget::pane {{ border: 1px solid {c.border}; border-radius: 8px; }}
     QTabBar::tab {{
-        color: {c.muted}; padding: {y + 3}px {x}px;
+        /* Leave room for the corner button's 16px icon even at small font sizes. */
+        color: {c.muted}; min-height: 16px; padding: {y + 3}px {x}px;
         border: 0; border-bottom: 3px solid transparent;
     }}
     QTabBar::tab:hover {{ background: {c.hover}; color: {c.text}; }}

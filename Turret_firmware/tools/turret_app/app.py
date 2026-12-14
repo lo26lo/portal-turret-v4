@@ -37,7 +37,7 @@ if __package__:
     from .form_fields import create_form_field
     from .log_tab import LogPanel
     from .recording import CsvRecording, read_recording
-    from .theme import ACCENT, BAD, OK, apply_theme
+    from .theme import ACCENT, BAD, OK, Appearance, apply_theme as apply_theme
     from .widgets import HISTORY_SECONDS as HISTORY_SECONDS, KeyValueGrid, ScreenView, TimeSeries
     from .worker import Poller
     from .reports import mask_line
@@ -48,7 +48,7 @@ else:  # python tools/turret_app/app.py
     from form_fields import create_form_field
     from log_tab import LogPanel
     from recording import CsvRecording, read_recording
-    from theme import ACCENT, BAD, OK, apply_theme
+    from theme import ACCENT, BAD, OK, Appearance, apply_theme as apply_theme
     from widgets import HISTORY_SECONDS as HISTORY_SECONDS, KeyValueGrid, ScreenView, TimeSeries
     from worker import Poller
     from reports import mask_line
@@ -1703,7 +1703,7 @@ def main():
         # The turret on USB (Espressif VID first in the list) if one is plugged in, otherwise its WiFi.
         options.host = find_turret_port() or "192.168.4.1"
     app = QApplication(sys.argv)
-    apply_theme(app)
+    appearance = Appearance(app)
     icon = os.path.join(ASSETS, "turret_icon.png")
     if os.path.exists(icon):
         app.setWindowIcon(QIcon(icon))
@@ -1711,6 +1711,7 @@ def main():
             import ctypes
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("portal.turret.desktop")
     window = MainWindow(options.host, options.user, options.password)
+    appearance.attach(window.tabs)
     window.user_edit.setText(options.user)
     window.password_edit.setText(options.password)
     window.show()

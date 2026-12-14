@@ -1,7 +1,7 @@
 """Local log viewer and file comparison. No API or device access."""
 
 from PySide6.QtCore import QEvent, QLocale, QPoint, QRect, QSize, Qt, Signal, Slot
-from PySide6.QtGui import QFontDatabase, QKeySequence, QShortcut
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QKeySequence, QPalette, QShortcut, QTextCursor
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -11,16 +11,19 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPlainTextEdit,
     QPushButton,
+    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
 
 if __package__:
+    from .desktop_style import LIGHT, DARK
     from .file_dialogs import LogDialogs
-    from .reports import MAX_LINES, LogBuffer, summary
+    from .reports import MAX_LINES, LogBuffer, severity, summary
 else:
+    from desktop_style import LIGHT, DARK
     from file_dialogs import LogDialogs
-    from reports import MAX_LINES, LogBuffer, summary
+    from reports import MAX_LINES, LogBuffer, severity, summary
 
 
 class ActionRow(QLayout):
@@ -81,6 +84,40 @@ class ActionRow(QLayout):
         return y + height
 
 
+class LogView(QPlainTextEdit):
+    """Colour visible, already-masked lines without altering the copied text."""
+
+    def __init__(self):
+        super().__init__()
+        self.textChanged.connect(self.update_colors)
+        self.verticalScrollBar().valueChanged.connect(self.update_colors)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.PaletteChange:
+            self.update_colors()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.update_colors()
+
+    def update_colors(self):
+        colors = DARK if self.palette().color(QPalette.Base).lightness() < 128 else LIGHT
+        block = self.firstVisibleBlock()
+        last = self.cursorForPosition(self.viewport().rect().bottomRight()).blockNumber()
+        selections = []
+        while block.isValid() and block.blockNumber() <= last:
+            level = severity(block.text())
+            if level != "info":
+                selection = QTextEdit.ExtraSelection()
+                selection.cursor = QTextCursor(block)
+                selection.cursor.movePosition(QTextCursor.EndOfBlock, QTextCursor.KeepAnchor)
+                selection.format.setForeground(QColor(colors.error if level == "error" else colors.warning))
+                selections.append(selection)
+            block = block.next()
+        self.setExtraSelections(selections)
+
+
 class LogPanel(QWidget):
     refresh_requested = Signal()
 
@@ -99,23 +136,36 @@ class LogPanel(QWidget):
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
         self.count = QLabel()
-        self.view = QPlainTextEdit()
+        self.count.setObjectName("logCount")
+        self.title = QLabel()
+        title_font = self.title.font()
+        title_font.setWeight(QFont.Weight.DemiBold)
+        if title_font.pointSizeF() > 0:
+            title_font.setPointSizeF(title_font.pointSizeF() * 1.35)
+        else:
+            title_font.setPixelSize(round(title_font.pixelSize() * 1.35))
+        self.title.setFont(title_font)
+        self.view = LogView()
         self.view.setReadOnly(True)
         self.view.setMaximumBlockCount(MAX_LINES)
-        self.view.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        fixed = self.view.font()
+        fixed.setFamily(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family())
+        self.view.setFont(fixed)
         self.export = QPushButton()
+        self.export.setObjectName("logPrimary")
         self.compare = QPushButton()
         self.recover = QPushButton()
         self.result = QLabel()
+        self.result.setObjectName("logHint")
         self.result.setWordWrap(True)
         self.result.setTextFormat(Qt.TextFormat.PlainText)
         self.view.setTabChangesFocus(True)
 
         layout = QVBoxLayout(self)
         filters = QHBoxLayout()
-        for widget in (self.level, self.search, self.count):
+        for widget in (self.title, self.level, self.search, self.count):
             filters.addWidget(widget)
-        filters.setStretch(1, 1)
+        filters.setStretch(2, 1)
         layout.addLayout(filters)
         self.controls = ActionRow(align_last=True)
         layout.addLayout(self.controls)
@@ -127,6 +177,7 @@ class LogPanel(QWidget):
         for button in (self.export, self.compare, self.recover):
             self.actions.addWidget(button)
         layout.addWidget(self.result)
+        self.find_key = QKeySequence(QKeySequence.StandardKey.Find)
         self.translate()
         self.language.currentIndexChanged.connect(self.translate)
         self.refresh.clicked.connect(self.refresh_requested)
@@ -137,7 +188,7 @@ class LogPanel(QWidget):
         self.export.clicked.connect(self.save_report)
         self.compare.clicked.connect(self.dialogs.compare)
         self.recover.clicked.connect(self.dialogs.recover)
-        self.find = QShortcut(QKeySequence.StandardKey.Find, self)
+        self.find = QShortcut(self.find_key, self)
         self.find.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self.find.activated.connect(self.focus_search)
 
@@ -175,6 +226,8 @@ class LogPanel(QWidget):
 
     def translate(self):
         t = self.tr_local
+        self.title.setText(t("Journal", "Log"))
+        self.count.setAccessibleName(t("Lignes visibles et total", "Visible lines and total"))
         self.auto.setText(t("Actualisation auto", "Auto refresh"))
         self.refresh.setText(t("Actualiser", "Refresh"))
         self.clear.setText(t("Effacer la vue", "Clear view"))
@@ -185,7 +238,9 @@ class LogPanel(QWidget):
         self.search.setAccessibleName(t("Recherche", "Search"))
         self.language.setAccessibleName(t("Langue des dialogues", "Dialog language"))
         self.view.setAccessibleName(t("Journal filtré", "Filtered log"))
-        self.search.setPlaceholderText(t("Rechercher dans le journal", "Search log"))
+        shortcut = self.find_key.toString(QKeySequence.NativeText)
+        self.search.setPlaceholderText(t("Recherche", "Search") + f"   ·   {shortcut}")
+        self.search.setToolTip(t("Rechercher dans le journal", "Search log") + f" ({shortcut})")
         self.result.setText(
             t(
                 "Le bilan contient uniquement le nombre de lignes par niveau, tous filtres confondus.",

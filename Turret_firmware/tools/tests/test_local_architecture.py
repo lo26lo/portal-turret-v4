@@ -11,7 +11,7 @@ import weakref
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PySide6.QtCore import QCoreApplication, QEvent, QObject, Qt, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QLocale, QObject, Qt, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -187,6 +187,8 @@ class LocalViewTests(unittest.TestCase):
                 self.assertEqual(row["value"], initial)
 
     def test_private_caption_skips_public_hints(self):
+        self.addCleanup(QLocale.setDefault, QLocale())
+        QLocale.setDefault(QLocale("en_US"))
         widget, _ = create_form_field(
             {"key": "Example", "default": "hidden", "min": 1, "max": 8, "reboot": True},
             private=True,

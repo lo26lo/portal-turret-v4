@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QLocale, Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -38,29 +38,31 @@ def _public_editor(row: Mapping[str, Any]) -> tuple[QWidget, Callable[[], str]]:
 
 def create_form_field(row: Mapping[str, Any], *, private: bool) -> tuple[QWidget, Callable[[], str]]:
     """Return a local widget and a reader for its current text, without a window reference."""
+    french = QLocale().language() == QLocale.Language.French
     hint = str(row["key"])
     if private:
         password = QLineEdit()
         password.setEchoMode(QLineEdit.EchoMode.Password)
-        password.setPlaceholderText("unchanged")
+        password.setPlaceholderText("inchangé" if french else "unchanged")
         editor: QWidget = password
         value_of: Callable[[], str] = password.text
     else:
         editor, value_of = _public_editor(row)
         default = row["options"][row["default"]] if row.get("options") else row["default"]
-        hint += f" · default {default}"
+        hint += f" · par défaut {default}" if french else f" · default {default}"
         if row.get("min") is not None and not row.get("options"):
             hint += f" · {row['min']}…{row['max']}"
     if row.get("reboot"):
-        hint += " · applied at the next boot"
+        hint += " · au prochain démarrage" if french else " · applied at the next boot"
 
     caption = QLabel(hint)
     caption.setTextFormat(Qt.TextFormat.PlainText)
-    caption.setStyleSheet("color: gray; font-size: 11px")
+    caption.setObjectName("formHint")
+    caption.setWordWrap(True)
+    editor.setAccessibleName(str(row["key"]))
     container = QWidget()
     layout = QHBoxLayout(container)
     layout.setContentsMargins(0, 0, 0, 0)
     layout.addWidget(editor)
-    layout.addWidget(caption)
-    layout.addStretch()
+    layout.addWidget(caption, 1)
     return container, value_of

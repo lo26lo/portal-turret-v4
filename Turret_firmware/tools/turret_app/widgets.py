@@ -6,12 +6,7 @@ import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QGridLayout, QLabel, QVBoxLayout, QWidget
-
-if __package__:
-    from .theme import BAD
-else:
-    from theme import BAD
+from PySide6.QtWidgets import QFrame, QGridLayout, QLabel, QVBoxLayout, QWidget
 
 HISTORY_SECONDS = 120
 
@@ -25,21 +20,40 @@ class KeyValueGrid(QWidget):
         grid = QGridLayout(self)
         grid.setContentsMargins(0, 0, 0, 0)
         for i, (key, title) in enumerate(keys):
-            box = QVBoxLayout()
+            tile = QFrame()
+            tile.setObjectName("metricTile")
+            box = QVBoxLayout(tile)
+            box.setContentsMargins(10, 6, 10, 6)
+            box.setSpacing(3)
             caption = QLabel(title)
+            caption.setObjectName("metricCaption")
+            caption.setTextFormat(Qt.TextFormat.PlainText)
             value = QLabel("–")
+            value.setObjectName("metricValue")
+            value.setAccessibleName(title)
             value.setTextFormat(Qt.TextFormat.PlainText)
             value.setTextInteractionFlags(Qt.TextSelectableByMouse)
-            value.setStyleSheet("font-weight: bold")
+            font = value.font()
+            font.setWeight(QFont.Weight.DemiBold)
+            if font.pointSizeF() > 0:
+                font.setPointSizeF(font.pointSizeF() * 1.2)
+            else:
+                font.setPixelSize(round(font.pixelSize() * 1.2))
+            value.setFont(font)
             box.addWidget(caption)
             box.addWidget(value)
-            grid.addLayout(box, i // columns, i % columns)
+            grid.addWidget(tile, i // columns, i % columns)
             self.values[key] = value
 
     def set(self, key, text, bad=False):
         value = self.values[key]
         value.setText(str(text))
-        value.setStyleSheet("font-weight: bold; color: %s" % (BAD if bad else "palette(text)"))
+        # A value refresh should not reapply the entire style unless its role changed.
+        if bool(value.property("problem")) != bool(bad):
+            value.setProperty("problem", bool(bad))
+            value.style().unpolish(value)
+            value.style().polish(value)
+            value.update()
 
 
 class TimeSeries(pg.PlotWidget):

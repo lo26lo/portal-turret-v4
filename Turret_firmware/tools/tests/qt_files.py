@@ -29,8 +29,13 @@ def choose(panel, path):
         dialog.setDirectory(str(path.parent))
         dialog.findChild(QLineEdit, "fileNameEdit").setText(path.name)
         selected = [Path(value) for value in dialog.selectedFiles()]
-        if selected != [path]:
-            raise AssertionError(f"Unexpected file selection: {selected}")
+        # Windows temporary directories can use a short name while Qt expands it.
+        if (
+            len(selected) != 1
+            or selected[0].name != path.name
+            or not selected[0].parent.samefile(path.parent)
+        ):
+            raise AssertionError(f"Unexpected file selection: {selected}, expected {path}")
         dialog.accept()
     else:
         dialog.reject()

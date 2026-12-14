@@ -70,7 +70,9 @@ class DialogLifecycleTests(unittest.TestCase):
         self.window.showNormal()
         self.qt.processEvents()
         self.assertIs(current_dialog(self.panel), dialog)
-        self.assertEqual([Path(name) for name in dialog.selectedFiles()], [self.root / "résumé.json"])
+        (selected,) = dialog.selectedFiles()
+        self.assertTrue(Path(selected).parent.samefile(self.root))
+        self.assertEqual(Path(selected).name, "résumé.json")
         dialog.reject()
         self.assertFalse(list(self.root.iterdir()))
 

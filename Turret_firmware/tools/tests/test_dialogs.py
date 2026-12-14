@@ -59,7 +59,8 @@ class DialogTests(unittest.TestCase):
 
     def test_recovery_success_and_conflict(self):
         suggestion = self.recover(self.part, self.out.with_suffix(""))
-        self.assertEqual(suggestion, self.part.with_name("préférences-récupéré.csv"))
+        self.assertTrue(suggestion.parent.samefile(self.part.parent))
+        self.assertEqual(suggestion.name, "préférences-récupéré.csv")
         self.assertIn("2 lignes", self.panel.result.text())
         self.assertEqual(self.out.read_bytes(), self.complete)
         self.out.write_bytes(b"other file")

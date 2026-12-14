@@ -9,8 +9,9 @@ CLAUDE.md
 .vscode/
 docs/firmware-journal.md
 
-# Generated at build time by Turret_firmware/scripts/embed_page.py
+# Generated at build time by Turret_firmware/scripts/ (embed_page, embed_certs, git_version)
 Turret_firmware/src/web/page_gz.h
+Turret_firmware/src/web/cert_bundle_gen.h
 Turret_firmware/src/version_gen.h
 
 # Python bytecode

@@ -2,7 +2,7 @@
 """Checks (or applies, with --fix) the code style of src/ and test/ with clang-format.
 
 Uses the .clang-format at the project root. Skips the data and generated
-files (GunShotAudio.h, page_gz.h, version_gen.h). clang-format comes from
+files (GunShotAudio.h, page_gz.h, version_gen.h, cert_bundle_gen.h). clang-format comes from
 the PATH or from `pip install clang-format` (same Python as this script).
 Exit code 1 if a file would change.
 """
@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SKIP = {"GunShotAudio.h", "GunShotAudio.cpp", "page_gz.h", "version_gen.h"}
+SKIP = {"GunShotAudio.h", "GunShotAudio.cpp", "page_gz.h", "version_gen.h", "cert_bundle_gen.h"}
 
 
 def binary():

@@ -1,6 +1,7 @@
 -r ../turret_app/requirements.txt
 
 coverage==7.13.1
+cryptography==51.0.1
 mypy==1.19.1
 ruff==0.14.10
 psutil==7.2.2

@@ -50,6 +50,8 @@ boards/turret2.json         board: 8 MB QIO flash, no PSRAM, partitions default_
 variants/turret2/           Arduino variant: I2C on IO35/IO36, LED_BUILTIN = IO33, no RGB_BUILTIN
 scripts/embed_page.py       pre-build: gzips src/web/page/index.html into src/web/page_gz.h
 scripts/git_version.py      pre-build: firmware version from git into src/version_gen.h
+scripts/embed_certs.py      pre-build: root certificates of certs/cacert.pem into src/web/cert_bundle_gen.h
+certs/cacert.pem            Mozilla root certificates for the update from GitHub (section 12)
 tools/mock_server.py        web page test bench (simulated turret, no board needed)
 tools/mock_menu.py          debug menu for the simulator (reads src/ui/MenuTree.h)
 tools/check_web.py          automatic check of the page and API against the simulator
@@ -66,7 +68,7 @@ src/
   board/I2cBus.*            I2C start on IO35/IO36, bus recovery, scan
   board/Log.*               console output: Serial + 4 kB RAM buffer (GET /api/log) + 2 kB crash log in RTC memory
   board/CoreDump.*          core dump in flash: summary, download, erase
-  logic/*.h                 pure logic without Arduino (radar frame parser and zone, firing cycle, Hall, buttons, LED code, gain, sleep, debug menu navigation), tested natively
+  logic/*.h                 pure logic without Arduino (radar frame parser and zone, firing cycle, Hall, buttons, LED code, gain, sleep, debug menu navigation, release versions), tested natively
   ui/MenuTree.h             debug menu tree, English and French (pure data)
   ui/Display.*              OLED 128x64 on J11 (U8g2: SSD1306, SSD1309, SH1106)
   ui/DebugUi.*              debug menu and status page: information pages, hooks to the commands
@@ -523,7 +525,7 @@ USB, 115200 baud. Type `help`.
 | `tone <Hz> [ms]`, `gain 9\|12\|15`, `mute [on\|off]` | audio tests (gain not saved) |
 | `voice [activate\|collision\|shutdown\|pickup\|retire\|search\|tipped\|alarm\|stop\|rescan]` | a random line of that folder; without a name, the folders and their file counts; `rescan` counts the files again (after an upload or a deletion through `/api/voices`) |
 | `wifi [on\|off\|scan\|join\|forget]`, `time` | WiFi state and control (`forget` drops the home network), local time. `join` is refused while `WebPassword` is still `1234`: on the home network anyone could reach the page and flash a firmware (the page and the PC client show a warning too) |
-| `update [check\|now]` | firmware from GitHub (section 12): `check` reads the manifest of the latest release and compares its version with this firmware; `now` installs the binary of this board found by the last check, then reboots |
+| `update [check\|now]` | firmware from GitHub (section 12): `check` reads the manifest of the latest release and compares its version with this firmware (only a newer release is offered); `now` installs the binary of this board found by the last check, then reboots |
 | `friend [minutes\|off]` | friend mode for `FriendMin` minutes (or the given number): a target in the zone gets the `FriendVoice` line instead of a cycle, the ring breathes green; the v2 remote button toggles it with a short press |
 | `profile [save <name>\|load <name>\|delete <name>]` | settings profiles on LittleFS (`/profiles/<name>.txt`, every setting but the passwords): without argument the list; `load` applies and saves every value like `set` |
 | `script [run <name>\|stop]` | scenarios: without argument the files of `/scripts` on LittleFS; `run` executes `/scripts/<name>.txt` line by line from `loop()` (one console command per line, `wait <ms>` pauses, `#` comments; 500 lines at most); `stop`, a power fault or `resume` ends it. `data/scripts/demo.txt` is an example (`pio run -t uploadfs`) |
@@ -563,7 +565,7 @@ If `portal-turret.local` does not resolve on the computer, use the IP address sh
 
 The credentials are checked on the first block of the upload. The turret then stops (servos detached, amplifier off, I2S stopped, LEDs off) **before** accepting the data, and reboots afterwards whether the update succeeded or not.
 
-**Update from GitHub.** `.github/workflows/release.yml` builds both boards on every tag `v*` and publishes a release with `turret2.bin`, `turret2_v2.bin` and `manifest.json` (`{"version":"v1.2","turret2":"<url>","turret2_v2":"<url>"}`). On the turret, `update check` (console, page *Maintenance*, PC client) fetches the manifest of the latest release (`UPDATE_MANIFEST_URL` in `platformio.ini`) through the home network and compares its version with `FIRMWARE_VERSION` (`git describe`, so a build at the tag matches); `update now` shuts the turret down (plan §3.3), downloads the binary of its board with `HTTPUpdate` and reboots, whether the install succeeded or not. TLS runs without certificate check (the turret cannot keep a root bundle up to date for years; the binary comes from this project's own releases). To publish: `git tag v1.0 && git push origin v1.0`.
+**Update from GitHub.** `.github/workflows/release.yml` builds both boards on every tag `v*` and publishes a release with `turret2.bin`, `turret2_v2.bin` and `manifest.json` (`{"version":"v1.2","turret2":"<url>","turret2_v2":"<url>"}`). On the turret, `update check` (console, page *Maintenance*, PC client) fetches the manifest of the latest release of the repository (`UPDATE_REPOSITORY_URL` in `platformio.ini`) through the home network and compares its version with `FIRMWARE_VERSION` (`git describe`): a newer release is offered, the same or an older one never (a build made after a tag, `v1.2-3-g…`, already contains `v1.2`); a firmware built without any tag (only a hash) cannot be compared, so the latest release is offered with that warning. The release version must be `vX.Y` or `vX.Y.Z`, and the binary is only downloaded from `<repository>/releases/download/<version>/<board>.bin`: a manifest pointing anywhere else is refused. `update now` shuts the turret down (plan §3.3), downloads the binary of its board with `HTTPUpdate` and reboots, whether the install succeeded or not. **TLS is checked** against the Mozilla root certificates built into the firmware (`certs/cacert.pem`, turned into a bundle by `scripts/embed_certs.py`, about 52 kB of flash): if GitHub ever moves to a root this firmware does not know, `update check` fails with a TLS error and a newer firmware must be installed by file or USB (refresh `certs/cacert.pem` from time to time, see its header). The binaries are not signed: whoever can publish a release in the repository can install a firmware. To publish: `git tag v1.0 && git push origin v1.0`.
 
 ## 13. Hardware safety rules
 
@@ -623,7 +625,7 @@ The **debug menu can be tried in the browser**: Tests → *Debug screen*, button
 - The reboot-loop counter also counts three presses of RESET within a minute (the EN pin reports a power-on reset and the RTC memory is lost, so the two cannot be told apart); the counter clears itself after one minute of uptime.
 - `Power::On()` (v2 rails) waits up to 25 ms with `delay()`; it is called from `loop()` only when a rail comes back (wake-up, Hall sensors): to measure on a v2 board.
 - `aim test` assumes the radar turns with the head (as on the V4, where the eye and the radar sit on the rotating body); `cal hall auto` runs a wing against its mechanical end for up to 3 s per direction.
-- `update now` blocks `loop()` during the download (the loop watchdog is disabled for it) and trusts the server without a certificate.
+- `update now` blocks `loop()` during the download (the loop watchdog is disabled for it). The release binaries are not signed (TLS and the repository address are checked, not the author of the binary).
 - `AimLeadMs` extrapolates the sideways move between two radar frames, which are noisy: keep it small (100 to 300 ms) and smoothed by `AimZ`. The radar gives no height: `TiltNearDeg` is a guess from the distance only.
 
 ## 17. PC client

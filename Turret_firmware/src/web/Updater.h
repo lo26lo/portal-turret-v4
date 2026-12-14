@@ -8,17 +8,22 @@ class Actions;
 // Maintenance). The CI publishes, on every tag, a release with turret2.bin,
 // turret2_v2.bin and a manifest.json:
 //   {"version":"v1.2","turret2":"https://...bin","turret2_v2":"https://...bin"}
-// UPDATE_MANIFEST_URL (platformio.ini) points at the manifest of the latest
-// release; the version is compared with FIRMWARE_VERSION (git describe at the
-// tag), and the binary of this board is installed with HTTPUpdate.
-// Needs the home network (Internet). TLS without certificate check: the
-// turret cannot keep a root certificate bundle up to date for years; the
-// binary comes from this project's own releases.
+// UPDATE_REPOSITORY_URL (platformio.ini) names the repository; the manifest of
+// its latest release gives the version, compared with FIRMWARE_VERSION (git
+// describe) by logic::CompareRelease: only a newer release is offered (or any
+// release when this firmware has no tag), never an older one. The binary is
+// downloaded from <repository>/releases/download/<version>/<board>.bin, built
+// here; the manifest must give exactly that address.
+// Needs the home network (Internet). TLS is checked against the Mozilla root
+// certificates built into the firmware (scripts/embed_certs.py, certs/): if
+// GitHub ever moves to a root this firmware does not know, the check fails
+// with a TLS error and a newer firmware must be installed by file or USB.
+// The binaries themselves are not signed (docs/BUG_TRACKER.md, F02).
 namespace Updater {
 // Fetches the manifest and compares: "up to date (v1.2)", "update available:
 // v1.3 (update now)", or why it could not check. Caches the result.
 String Check();
-// After a successful Check() that found a newer version. False (and why) otherwise.
+// After a successful Check() that found a release to install. False (and why) otherwise.
 bool CanInstall(String &refused);
 // Shuts the turret down (Actions::ShutdownForRestart), downloads and installs
 // the binary found by Check(), then restarts. Returns only on failure, after

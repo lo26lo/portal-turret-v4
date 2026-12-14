@@ -2,6 +2,19 @@
 
 **12 décembre 2026 · Première revue · `main` à `cb4970e44b36629ad83c15d209489b829cc0ff23`**
 
+## 14 décembre 2026 · Mise à jour depuis GitHub renforcée
+
+**Changements.** Trois des quatre points de F02 sont traités sans retirer la fonction.
+
+| Point | Correction | Preuve |
+|---|---|---|
+| TLS | `setInsecure()` est supprimé. Les connexions au manifeste et au binaire vérifient la chaîne de GitHub avec un paquet de 113 racines Mozilla (`certs/cacert.pem`, certifi 2026.11.20). Le paquet est généré au build par `scripts/embed_certs.py` et occupe 51,6 Ko de flash. | `test_cert_bundle` compare chaque sujet et chaque clé à la bibliothèque `cryptography`, comme le générateur d’ESP-IDF. Il vérifie aussi le tri et la présence des racines de github.com (USERTrust ECC) et des fichiers de release (ISRG Root X1). |
+| Ordre des versions | `logic::CompareRelease` distingue une version plus récente, identique, plus ancienne, non comparable (firmware sans tag) et un manifeste invalide. Une version plus ancienne n’est jamais proposée. | `test_release_order` couvre 29 cas, dont `v1.9` < `v1.10` et `v1.2-3-g…` postérieur à `v1.2`. |
+| Adresse du binaire | La tourelle construit elle-même `<dépôt>/releases/download/<version>/<carte>.bin` et refuse un manifeste qui pointe ailleurs. | Revue de code. Pas d’essai sur carte. |
+| Signature | Non traitée : les binaires ne sont pas signés. | Reste ouvert dans le [suivi](BUG_TRACKER.md). |
+
+**Limites.** La vérification TLS n’a pas encore été essayée sur une carte : aucune release n’est publiée à ce jour. Le premier tag `v*` servira d’essai réel.
+
 ## 14 décembre 2026 · Mise à jour depuis GitHub conservée, tests natifs réparés
 
 **Décision du propriétaire.** La mise à jour depuis GitHub (`update check`, `update now`, page web, client PC) est **conservée**. Le code de `Updater.cpp`, les textes de la page, le simulateur et l’onglet Maintenance du client reviennent à leur état de `cb4970e`. Le risque décrit en F02 est accepté en connaissance de cause et reste suivi dans le [suivi des défauts](BUG_TRACKER.md). Les autres corrections de la branche (F01, F03 à F05) sont gardées.

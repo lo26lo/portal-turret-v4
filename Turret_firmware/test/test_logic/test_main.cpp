@@ -25,6 +25,7 @@
 #include "logic/ServoLogic.h"
 #include "logic/SleepLogic.h"
 #include "logic/StateLogic.h"
+#include "logic/VersionLogic.h"
 #include "ui/MenuTree.h"
 #include "web/PageText.h"
 
@@ -1138,6 +1139,44 @@ void test_plausible_speed() {
 
 // ------------------------------------------------------------------ JSON writer
 
+void test_release_order() {
+  using logic::CompareRelease;
+  using logic::ReleaseOrder;
+  // A newer release is offered, never an older one.
+  TEST_ASSERT_TRUE(CompareRelease("v1.2", "v1.3") == ReleaseOrder::Newer);
+  TEST_ASSERT_TRUE(CompareRelease("v1.2", "v1.2.1") == ReleaseOrder::Newer);
+  TEST_ASSERT_TRUE(CompareRelease("v1.9", "v1.10") == ReleaseOrder::Newer); // numbers, not text
+  TEST_ASSERT_TRUE(CompareRelease("v1.10", "v1.9") == ReleaseOrder::Older);
+  TEST_ASSERT_TRUE(CompareRelease("v2.0", "v1.99.99") == ReleaseOrder::Older);
+  TEST_ASSERT_TRUE(CompareRelease("v1.2", "v1.2") == ReleaseOrder::Same);
+  TEST_ASSERT_TRUE(CompareRelease("v1.2", "v1.2.0") == ReleaseOrder::Same);
+  TEST_ASSERT_TRUE(CompareRelease("v1.2-dirty", "v1.2") == ReleaseOrder::Same);
+  // git describe after a tag: already contains that release.
+  TEST_ASSERT_TRUE(CompareRelease("v1.2-3-g7a20d46", "v1.2") == ReleaseOrder::Older);
+  TEST_ASSERT_TRUE(CompareRelease("v1.2-3-g7a20d46-dirty", "v1.3") == ReleaseOrder::Newer);
+  // No tag in the clone: cannot compare, but the release is valid.
+  TEST_ASSERT_TRUE(CompareRelease("c93cf5e", "v1.0") == ReleaseOrder::Unknown);
+  TEST_ASSERT_TRUE(CompareRelease("c93cf5e-dirty", "v1.0") == ReleaseOrder::Unknown);
+  TEST_ASSERT_TRUE(CompareRelease("unknown", "v1.0") == ReleaseOrder::Unknown);
+  TEST_ASSERT_TRUE(CompareRelease("v1.2-3-gXYZ", "v1.3") == ReleaseOrder::Unknown);
+  TEST_ASSERT_TRUE(CompareRelease("v1.2-3", "v1.3") == ReleaseOrder::Unknown);
+  TEST_ASSERT_TRUE(CompareRelease("v1.2-beta", "v1.3") == ReleaseOrder::Unknown);
+  // The manifest's version must be a plain release tag.
+  const char *badReleases[] = {"",         "1.3",   "v1",     "v1.",       "v1.3-rc1",
+                               "v1.3.4.5", "v1.3 ", "latest", "v1.3/../x", "v1234567.0"};
+  for (const char *bad : badReleases) {
+    TEST_ASSERT_TRUE_MESSAGE(CompareRelease("v1.2", bad) == ReleaseOrder::BadRelease, bad);
+  }
+  TEST_ASSERT_TRUE(CompareRelease("v1.2", nullptr) == ReleaseOrder::BadRelease);
+  TEST_ASSERT_TRUE(CompareRelease(nullptr, "v1.3") == ReleaseOrder::Unknown);
+  logic::Version v = logic::ParseFirmware("v3.14.15-26-gabcdef0-dirty");
+  TEST_ASSERT_TRUE(v.valid);
+  TEST_ASSERT_EQUAL(3, v.major);
+  TEST_ASSERT_EQUAL(14, v.minor);
+  TEST_ASSERT_EQUAL(15, v.patch);
+  TEST_ASSERT_EQUAL(26, v.ahead);
+}
+
 void test_json_writer() {
   std::string out;
   logic::JsonWriter<std::string> json(out);
@@ -1391,6 +1430,7 @@ int main() {
   RUN_TEST(test_activate_sequence);
   RUN_TEST(test_disengage_sequence);
   RUN_TEST(test_fault_recovery);
+  RUN_TEST(test_release_order);
   RUN_TEST(test_json_writer);
   RUN_TEST(test_json_escaping);
   RUN_TEST(test_audio_loop);

@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from tools import turret
+from tools.tests.qt_files import choose, use_qt_dialogs
 from tools.turret_app import app, client
 from tools.turret_app.reports import backup_name
 
@@ -136,6 +137,7 @@ class LogTests(unittest.TestCase):
         cls.qt = app.QApplication.instance() or app.QApplication([])
 
     def setUp(self):
+        use_qt_dialogs(self)
         self.panel = app.LogPanel()
         self.addCleanup(self.panel.close)
         self.panel.language.setCurrentIndex(0)
@@ -161,8 +163,8 @@ class LogTests(unittest.TestCase):
         self.panel.search.setText("does not exist")
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "report.json"
-            with patch.object(app.QFileDialog, "getSaveFileName", return_value=(str(path), "")):
-                self.panel.export.click()
+            self.panel.export.click()
+            choose(self.panel, path)
             self.assertEqual(
                 json.loads(path.read_bytes()), {"format": 1, "lines": {"info": 4, "warning": 1, "error": 1}}
             )
@@ -172,21 +174,28 @@ class LogTests(unittest.TestCase):
             paths = [Path(folder) / name for name in ("a", "b")]
             paths[0].write_text('{"private":"example","option":1}')
             paths[1].write_text('{"other":"new","option":true}')
-            with patch.object(app.QFileDialog, "getOpenFileName", side_effect=[(str(p), "") for p in paths]):
-                self.panel.compare.click()
+            self.panel.compare.click()
+            for path in paths:
+                choose(self.panel, path)
             self.assertEqual(self.panel.result.text(), "Clés ajoutées 1   ·   supprimées 1   ·   modifiées 1")
             self.assertEqual(paths[0].read_text(), '{"private":"example","option":1}')
 
     def test_invalid_comparison_and_failed_export(self):
-        with patch.object(app.QFileDialog, "getOpenFileName", return_value=("missing-file.json", "")):
+        with tempfile.TemporaryDirectory() as folder:
+            first = Path(folder) / "first.json"
+            second = Path(folder) / "second.json"
+            for path in (first, second):
+                path.write_text('{"label":"example"}')
             self.panel.compare.click()
-        self.assertIn("invalide", self.panel.result.text())
-        with (
-            patch.object(app.QFileDialog, "getSaveFileName", return_value=("unused", "")),
-            patch.object(turret, "save_file", side_effect=OSError("disk error")),
-        ):
-            self.panel.export.click()
-        self.assertIn("Échec", self.panel.result.text())
+            choose(self.panel, first)
+            first.unlink()
+            choose(self.panel, second)
+            self.assertIn("invalide", self.panel.result.text())
+            with patch.object(turret, "save_file", side_effect=OSError("disk error")):
+                self.panel.export.click()
+                choose(self.panel, first)
+            self.assertIn("Échec", self.panel.result.text())
+            self.assertFalse(first.exists())
 
     def test_long_session_is_bounded(self):
         self.panel.replace("")
@@ -206,19 +215,19 @@ class LogTests(unittest.TestCase):
 
     def test_cancel_file_dialogs(self):
         message = self.panel.result.text()
-        with (
-            patch.object(app.QFileDialog, "getSaveFileName", return_value=("", "")),
-            patch.object(turret, "save_file") as save,
-        ):
+        with patch.object(turret, "save_file") as save:
             self.panel.export.click()
+            choose(self.panel, None)
             save.assert_not_called()
-        for choices in ([("", "")], [("a.json", ""), ("", "")]):
-            with (
-                patch.object(app.QFileDialog, "getOpenFileName", side_effect=choices),
-                patch.object(turret, "read_backup") as read,
-            ):
-                self.panel.compare.click()
-                read.assert_not_called()
+        with tempfile.TemporaryDirectory() as folder, patch.object(turret, "read_backup") as read:
+            first = Path(folder) / "a.json"
+            first.write_text('{"label":"example"}')
+            self.panel.compare.click()
+            choose(self.panel, None)
+            self.panel.compare.click()
+            choose(self.panel, first)
+            choose(self.panel, None)
+            read.assert_not_called()
         self.assertEqual(self.panel.result.text(), message)
 
     def test_redacted_diagnostics(self):

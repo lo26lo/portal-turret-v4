@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from types import ModuleType
 
@@ -11,9 +12,11 @@ from PySide6.QtCore import QIODevice, QSaveFile
 from PySide6.QtWidgets import QFileDialog, QMainWindow, QWidget
 
 if __package__:
+    from .file_picker import FilePicker
     from .recording import recover_recording
     from .reports import backup_name, compare_counts
 else:
+    from file_picker import FilePicker
     from recording import recover_recording
     from reports import backup_name, compare_counts
 
@@ -77,55 +80,66 @@ class FileDialogs:
         status.showMessage(self.tr("Capture enregistrée dans ", "Screen saved to ") + path)
 
 
-def save_report_dialog(parent: QWidget, tr: Translate, title: str, report: bytes) -> str | None:
-    """Only the anonymous snapshot taken before the modal dialog crosses this boundary."""
-    path, _ = QFileDialog.getSaveFileName(parent, title, "diagnostic.json", "JSON (*.json)")
-    if not path:
-        return None
-    try:
-        _backup_files().save_file(path, report)
-    except (OSError, ValueError):
-        return tr("Échec de l’écriture du bilan.", "Could not save summary.")
-    return tr("Bilan enregistré sans texte du journal.", "Summary saved without log text.")
+class LogDialogs:
+    """Chain local file selections. Only the frozen report crosses the export dialog."""
+
+    def __init__(self, parent: QWidget, translate: Translate, show: Callable[[str], None]):
+        self.picker = FilePicker(parent)
+        self.tr = translate
+        self.show = show
+
+    def save_report(self, title: str, report: bytes) -> None:
+        self.picker.choose(title, "JSON (*.json)", partial(self._save, report), save_as="diagnostic.json")
+
+    def _save(self, report: bytes, path: str) -> None:
+        try:
+            _backup_files().save_file(path, report)
+        except (OSError, ValueError):
+            self.show(self.tr("Échec de l’écriture du bilan.", "Could not save summary."))
+            return
+        self.show(self.tr("Bilan enregistré sans texte du journal.", "Summary saved without log text."))
+
+    def compare(self) -> None:
+        title = self.tr("Ancienne sauvegarde", "Earlier backup")
+        self.picker.choose(title, "JSON (*.json)", self._choose_second)
+
+    def _choose_second(self, first: str) -> None:
+        title = self.tr("Nouvelle sauvegarde", "Later backup")
+        self.picker.choose(title, "JSON (*.json)", partial(self._compare, first))
+
+    def _compare(self, first: str, second: str) -> None:
+        try:
+            files = _backup_files()
+            added, removed, changed = compare_counts(files.read_backup(first), files.read_backup(second))
+        except (OSError, ValueError):
+            self.show(self.tr("Sauvegarde illisible ou invalide.", "Unreadable or invalid backup."))
+            return
+        self.show(
+            self.tr(
+                f"Clés ajoutées {added}   ·   supprimées {removed}   ·   modifiées {changed}",
+                f"Keys added {added}   ·   removed {removed}   ·   changed {changed}",
+            )
+        )
+
+    def recover(self) -> None:
+        title = self.tr("Ouvrir une session interrompue", "Open an interrupted session")
+        self.picker.choose(title, "Session (*.part)", self._choose_destination)
+
+    def _choose_destination(self, source: str) -> None:
+        name = Path(source).stem + self.tr("-récupéré.csv", "-recovered.csv")
+        self.picker.choose(
+            self.tr("Choisir un nouveau fichier CSV", "Choose a new CSV file"),
+            "CSV (*.csv)",
+            partial(self._recover, source),
+            save_as=str(Path(source).with_name(name)),
+            exclusive=True,
+        )
+
+    def _recover(self, source: str, destination: str) -> None:
+        self.show(_recovery_result(source, destination, self.tr))
 
 
-def compare_backups_dialog(parent: QWidget, tr: Translate) -> str | None:
-    first, _ = QFileDialog.getOpenFileName(
-        parent, tr("Ancienne sauvegarde", "Earlier backup"), "", "JSON (*.json)"
-    )
-    if not first:
-        return None
-    second, _ = QFileDialog.getOpenFileName(
-        parent, tr("Nouvelle sauvegarde", "Later backup"), "", "JSON (*.json)"
-    )
-    if not second:
-        return None
-    try:
-        files = _backup_files()
-        added, removed, changed = compare_counts(files.read_backup(first), files.read_backup(second))
-    except (OSError, ValueError):
-        return tr("Sauvegarde illisible ou invalide.", "Unreadable or invalid backup.")
-    return tr(
-        f"Clés ajoutées {added}   ·   supprimées {removed}   ·   modifiées {changed}",
-        f"Keys added {added}   ·   removed {removed}   ·   changed {changed}",
-    )
-
-
-def recover_csv_dialog(parent: QWidget, tr: Translate) -> str | None:
-    title = tr("Ouvrir une session interrompue", "Open an interrupted session")
-    source, _ = QFileDialog.getOpenFileName(parent, title, "", "Session (*.part)")
-    if not source:
-        return None
-    name = Path(source).with_suffix("").name + tr("-récupéré.csv", "-recovered.csv")
-    destination, _ = QFileDialog.getSaveFileName(
-        parent,
-        tr("Choisir un nouveau fichier CSV", "Choose a new CSV file"),
-        str(Path(source).with_name(name)),
-        "CSV (*.csv)",
-        options=QFileDialog.Option.DontConfirmOverwrite,
-    )
-    if not destination:
-        return None
+def _recovery_result(source: str, destination: str, tr: Translate) -> str:
     if not Path(destination).suffix:
         destination += ".csv"
     try:

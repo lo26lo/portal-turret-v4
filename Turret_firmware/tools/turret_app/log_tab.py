@@ -16,10 +16,10 @@ from PySide6.QtWidgets import (
 )
 
 if __package__:
-    from .file_dialogs import compare_backups_dialog, recover_csv_dialog, save_report_dialog
+    from .file_dialogs import LogDialogs
     from .reports import MAX_LINES, LogBuffer, summary
 else:
-    from file_dialogs import compare_backups_dialog, recover_csv_dialog, save_report_dialog
+    from file_dialogs import LogDialogs
     from reports import MAX_LINES, LogBuffer, summary
 
 
@@ -133,9 +133,10 @@ class LogPanel(QWidget):
         self.clear.clicked.connect(lambda: self.replace(""))
         self.search.textChanged.connect(self.render)
         self.level.currentIndexChanged.connect(self.render)
+        self.dialogs = LogDialogs(self, self.tr_local, self.result.setText)
         self.export.clicked.connect(self.save_report)
-        self.compare.clicked.connect(self.compare_files)
-        self.recover.clicked.connect(self.recover_session)
+        self.compare.clicked.connect(self.dialogs.compare)
+        self.recover.clicked.connect(self.dialogs.recover)
         self.find = QShortcut(QKeySequence.StandardKey.Find, self)
         self.find.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self.find.activated.connect(self.focus_search)
@@ -155,18 +156,19 @@ class LogPanel(QWidget):
         self.search.setFocus()
         self.search.selectAll()
 
-    def show_result(self, message):
-        if message is not None:
-            self.result.setText(message)
+    def hideEvent(self, event):
+        # Closing a containing window hides its children without sending them closeEvent.
+        # Spontaneous hides (for example minimising) are not a cancellation.
+        if not event.spontaneous():
+            self.dialogs.picker.cancel()
+        super().hideEvent(event)
 
-    def recover_session(self):
-        self.show_result(recover_csv_dialog(self, self.tr_local))
+    def closeEvent(self, event):
+        self.dialogs.picker.cancel()
+        super().closeEvent(event)
 
     def save_report(self):
-        self.show_result(save_report_dialog(self, self.tr_local, self.export.text(), summary(self.entries)))
-
-    def compare_files(self):
-        self.show_result(compare_backups_dialog(self, self.tr_local))
+        self.dialogs.save_report(self.export.text(), summary(self.entries))
 
     def tr_local(self, fr, en):
         return fr if self.language.currentIndex() == 0 else en

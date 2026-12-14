@@ -15,6 +15,7 @@ from PySide6.QtCore import QLocale, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog
 from tools.tests.bench_csv import HEADER, ROW
+from tools.tests.qt_files import choose, current_dialog, use_qt_dialogs
 from tools.turret_app import app, file_dialogs
 
 
@@ -24,6 +25,7 @@ class DialogTests(unittest.TestCase):
         cls.qt = QApplication.instance() or QApplication([])
 
     def setUp(self):
+        use_qt_dialogs(self)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.part = Path(folder.name) / "préférences.part"
@@ -37,23 +39,27 @@ class DialogTests(unittest.TestCase):
         self.dialogs = app.MainWindow.file_dialogs(self.window)
 
     def recover(self, source, destination):
-        with (
-            patch.object(QFileDialog, "getOpenFileName", return_value=(str(source), "")),
-            patch.object(QFileDialog, "getSaveFileName", return_value=(str(destination), "")) as save,
-        ):
-            self.panel.recover.click()
-        return save
+        self.panel.recover.click()
+        choose(self.panel, source)
+        if not source:
+            self.assertFalse(self.panel.findChildren(QFileDialog))
+            return None
+        dialog = current_dialog(self.panel)
+        self.assertTrue(dialog.testOption(QFileDialog.Option.DontConfirmOverwrite))
+        suggestion = Path(dialog.selectedFiles()[0])
+        choose(self.panel, destination)
+        return suggestion
 
     def test_recovery_cancel_at_each_prompt(self):
         original = self.panel.result.text()
-        self.recover("", self.out).assert_not_called()
-        self.recover(self.part, "").assert_called_once()
+        self.assertIsNone(self.recover("", self.out))
+        self.assertIsNotNone(self.recover(self.part, ""))
         self.assertEqual(self.panel.result.text(), original)
         self.assertFalse(self.out.exists())
 
     def test_recovery_success_and_conflict(self):
-        dialog = self.recover(self.part, self.out.with_suffix(""))
-        self.assertTrue(dialog.call_args.args[2].endswith("-récupéré.csv"))
+        suggestion = self.recover(self.part, self.out.with_suffix(""))
+        self.assertEqual(suggestion, self.part.with_name("préférences-récupéré.csv"))
         self.assertIn("2 lignes", self.panel.result.text())
         self.assertEqual(self.out.read_bytes(), self.complete)
         self.out.write_bytes(b"other file")
@@ -87,8 +93,8 @@ class DialogTests(unittest.TestCase):
                 self.assertEqual(panel.language.currentText(), "Français")
                 panel.replace("Information")
                 path = self.part.with_suffix(".json")
-                with patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "")):
-                    panel.export.click()
+                panel.export.click()
+                choose(panel, path)
                 self.assertEqual(json.loads(path.read_bytes())["lines"]["info"], 1)
 
     def test_preview_file_open_in_another_process(self):
@@ -156,12 +162,11 @@ with open(sys.argv[1], "rb") as stream:
         self.panel.level.setCurrentIndex(1)
         output = self.out.with_suffix(".json")
 
-        def refresh_during_dialog(*args):
-            self.panel.replace("Warning C")
-            return str(output), ""
-
-        with patch.object(QFileDialog, "getSaveFileName", side_effect=refresh_during_dialog):
-            self.panel.export.click()
+        self.panel.export.click()
+        self.assertEqual(current_dialog(self.panel).windowTitle(), self.panel.export.text())
+        self.panel.replace("Warning C")
+        self.assertFalse(output.exists())
+        choose(self.panel, output)
         self.assertEqual(
             json.loads(output.read_bytes()),
             {

@@ -1,0 +1,422 @@
+{
+  "revision": "e5b458606a6b44238282b033b5c3c7664c70df4e",
+  "baseline": "ce9e7e920de1b2d20afa2382aaee9c6a557108f5",
+  "test_date": "2026-12-14",
+  "local_environment": "Linux x86_64, Python 3.12.14, Qt 6.12.1",
+  "python_tests_passed": 98,
+  "windows_skips": [
+    "test_public_cache_is_rejected",
+    "test_old_libc_fails_closed"
+  ],
+  "qt_scale_2": {
+    "offscreen_tests": 17,
+    "x11_virtual_tests": 31
+  },
+  "pc_ci": [
+    {
+      "completedAt": "2026-12-14T07:11:44Z",
+      "conclusion": "success",
+      "id": 151460774910,
+      "name": "offline (windows-latest)",
+      "status": "completed",
+      "url": "https://github.com/lo26lo/portal-turret-v4/actions/runs/49232891043/job/151460774910",
+      "samples": [
+        {
+          "platform": "windows",
+          "qt": "6.12.1",
+          "cycles": 50,
+          "released": 250,
+          "qt_filename_editors": 0,
+          "rss_kib_every_10": [
+            102936,
+            102224,
+            106900,
+            109760,
+            112980
+          ]
+        },
+        {
+          "platform": "offscreen",
+          "qt": "6.12.1",
+          "cycles": 50,
+          "released": 250,
+          "qt_filename_editors": 50,
+          "rss_kib_every_10": [
+            55960,
+            56368,
+            56736,
+            57024,
+            57268
+          ]
+        }
+      ]
+    },
+    {
+      "completedAt": "2026-12-14T07:11:09Z",
+      "conclusion": "success",
+      "id": 151460775178,
+      "name": "offline (ubuntu-latest)",
+      "status": "completed",
+      "url": "https://github.com/lo26lo/portal-turret-v4/actions/runs/49232891043/job/151460775178",
+      "samples": [
+        {
+          "platform": "xcb",
+          "qt": "6.12.1",
+          "cycles": 50,
+          "released": 250,
+          "qt_filename_editors": 50,
+          "rss_kib_every_10": [
+            83016,
+            83284,
+            83552,
+            83792,
+            84036
+          ]
+        },
+        {
+          "platform": "offscreen",
+          "qt": "6.12.1",
+          "cycles": 50,
+          "released": 250,
+          "qt_filename_editors": 50,
+          "rss_kib_every_10": [
+            82256,
+            83012,
+            83028,
+            83032,
+            83032
+          ]
+        }
+      ]
+    }
+  ],
+  "separate_build": {
+    "url": "https://github.com/lo26lo/portal-turret-v4/actions/runs/49232891043/job/151460774431",
+    "conclusion": "failure"
+  },
+  "local_coverage": {
+    "client": {
+      "num_statements": 2875,
+      "covered_lines": 1299,
+      "num_branches": 760,
+      "covered_branches": 293,
+      "percent": 43.8
+    },
+    "subsets": [
+      {
+        "module_names": [
+          "recording.py",
+          "reports.py",
+          "log_tab.py",
+          "file_dialogs.py",
+          "form_fields.py",
+          "file_picker.py"
+        ],
+        "ci_threshold_percent": 98,
+        "num_statements": 553,
+        "covered_lines": 553,
+        "num_branches": 120,
+        "covered_branches": 120,
+        "percent": 100.0
+      },
+      {
+        "module_names": [
+          "publish.py",
+          "previews.py"
+        ],
+        "ci_threshold_percent": 80,
+        "num_statements": 115,
+        "covered_lines": 112,
+        "num_branches": 32,
+        "covered_branches": 30,
+        "percent": 96.6
+      }
+    ],
+    "modules_percent": {
+      "tools/turret.py": 55.89,
+      "tools/turret_app/__init__.py": 100.0,
+      "tools/turret_app/__main__.py": 0.0,
+      "tools/turret_app/app.py": 12.76,
+      "tools/turret_app/client.py": 27.11,
+      "tools/turret_app/file_dialogs.py": 100.0,
+      "tools/turret_app/file_picker.py": 100.0,
+      "tools/turret_app/form_fields.py": 100.0,
+      "tools/turret_app/log_tab.py": 100.0,
+      "tools/turret_app/previews.py": 100.0,
+      "tools/turret_app/publish.py": 87.8,
+      "tools/turret_app/recording.py": 100.0,
+      "tools/turret_app/reports.py": 100.0,
+      "tools/turret_app/theme.py": 100.0,
+      "tools/turret_app/widgets.py": 96.3,
+      "tools/turret_app/worker.py": 61.04
+    }
+  },
+  "log_stress": {
+    "rows": 100000,
+    "first_retained_id": 95904,
+    "last_retained_id": 99999,
+    "retained": 4096
+  },
+  "long_dialog_runs": {
+    "source": "13c882daa1649022612e5e3e3964e94be191c92d",
+    "script": "Turret_firmware/tools/tests/bench_dialogs.py",
+    "results": [
+      {
+        "platform": "xcb",
+        "qt": "6.12.1",
+        "cycles": 550,
+        "released": 2750,
+        "qt_filename_editors": 550,
+        "rss_kib_every_10": [
+          67496,
+          67752,
+          68012,
+          68260,
+          68488,
+          68732,
+          68976,
+          69232,
+          69456,
+          69700,
+          69932,
+          70180,
+          70420,
+          70660,
+          70884,
+          71204,
+          71404,
+          71632,
+          71856,
+          72092,
+          72328,
+          72576,
+          72812,
+          73064,
+          73304,
+          73544,
+          73780,
+          74016,
+          74248,
+          74472,
+          74708,
+          75128,
+          75248,
+          75476,
+          75700,
+          75920,
+          76144,
+          76392,
+          76620,
+          76848,
+          77076,
+          77316,
+          77548,
+          77804,
+          78016,
+          78268,
+          78500,
+          78752,
+          78996,
+          79228,
+          79476,
+          79708,
+          79956,
+          80176,
+          80424
+        ],
+        "rss_change_kib_cycles_50_550": 11936
+      },
+      {
+        "platform": "offscreen",
+        "qt": "6.12.1",
+        "cycles": 550,
+        "released": 2750,
+        "qt_filename_editors": 550,
+        "rss_kib_every_10": [
+          66692,
+          67436,
+          67440,
+          67448,
+          67456,
+          67456,
+          67464,
+          67464,
+          68424,
+          68424,
+          69164,
+          69168,
+          69168,
+          69172,
+          69196,
+          69196,
+          69196,
+          70180,
+          70180,
+          70916,
+          70916,
+          70920,
+          70920,
+          70920,
+          70920,
+          70920,
+          71940,
+          71944,
+          72676,
+          72676,
+          72676,
+          72676,
+          72688,
+          72688,
+          72688,
+          73376,
+          73380,
+          73384,
+          73388,
+          74060,
+          74060,
+          74060,
+          74800,
+          74828,
+          74828,
+          74828,
+          75844,
+          75848,
+          76580,
+          76580,
+          76580,
+          76580,
+          76604,
+          76604,
+          76604
+        ],
+        "rss_change_kib_cycles_50_550": 9148
+      }
+    ]
+  },
+  "same_window_control": {
+    "cycles": 550,
+    "platform": "offscreen",
+    "sample_every": 50,
+    "columns": [
+      "rss_kib",
+      "qt_widget_count",
+      "direct_children_of_panel"
+    ],
+    "runs": {
+      "qt": [
+        [
+          62236,
+          2,
+          0
+        ],
+        [
+          63348,
+          2,
+          0
+        ],
+        [
+          63784,
+          2,
+          0
+        ],
+        [
+          65400,
+          2,
+          0
+        ],
+        [
+          66508,
+          2,
+          0
+        ],
+        [
+          66680,
+          2,
+          0
+        ],
+        [
+          67660,
+          2,
+          0
+        ],
+        [
+          68980,
+          2,
+          0
+        ],
+        [
+          70004,
+          2,
+          0
+        ],
+        [
+          70516,
+          2,
+          0
+        ],
+        [
+          72148,
+          2,
+          0
+        ]
+      ],
+      "journal": [
+        [
+          65428,
+          38,
+          15
+        ],
+        [
+          68336,
+          38,
+          15
+        ],
+        [
+          69380,
+          38,
+          15
+        ],
+        [
+          69672,
+          38,
+          15
+        ],
+        [
+          70612,
+          38,
+          15
+        ],
+        [
+          71584,
+          38,
+          15
+        ],
+        [
+          72644,
+          38,
+          15
+        ],
+        [
+          73664,
+          38,
+          15
+        ],
+        [
+          74684,
+          38,
+          15
+        ],
+        [
+          76268,
+          38,
+          15
+        ],
+        [
+          76372,
+          38,
+          15
+        ]
+      ]
+    }
+  }
+}

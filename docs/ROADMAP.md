@@ -1,6 +1,6 @@
 # Feuille de route du client PC
 
-**13 décembre 2026 · Proposition fondée sur les [résultats d’essai](TEST_MATRIX.md)**
+**14 décembre 2026 · Proposition fondée sur les [résultats d’essai](TEST_MATRIX.md)**
 
 ## Livré de `eae3842` à `20a9d54`
 
@@ -30,6 +30,12 @@
 - Le bilan correspond aux lignes présentes au clic, même si l’utilisateur prend le temps de choisir un fichier et que la vue change entre-temps.
 - Les 92 essais Linux comprennent 11 nouveaux cas. Les cinq modules locaux soumis au seuil de 98 % atteignent ensemble 100 %. La couverture de `app.py` et des champs extraits passe de 15,26 à 15,58 %.
 
+## Livré de `13c882d` à `e5b4586`
+
+- Les trois actions sur fichiers du journal utilisent un [sélecteur non bloquant](architecture-client-pc.md). La fermeture de la fenêtre annule une sélection, sa réduction la conserve.
+- Les tests du journal et du champ privé fonctionnent ensemble dans une fenêtre minimale. La [grille qualité](QUALITY_REVIEW.md) attribue 5/5 à leur architecture locale. L’architecture du client entier reste à 3/5.
+- Les [mesures](mesures/pc-e5b4586.json) incluent quatre essais de 50 cycles sous Windows et Ubuntu et deux essais Linux de 550 cycles. Aucun objet suivi ne subsiste après chaque cycle. La mémoire résidente continue d’augmenter.
+
 ## Ordre recommandé
 
 | Priorité | Travail proposé | Preuve pour décider que c’est terminé |
@@ -38,7 +44,7 @@
 | 2 · Sauvegardes et journaux | Compléter les essais de comparaison par un corpus utilisateur anonymisé. | Les totaux correspondent à des résultats déterminés à l’avance. Le bilan exporté omet les noms de clés et les messages. [R04](BUG_TRACKER.md) |
 | 3 · Interface | Vérifier la lisibilité et les parcours au clavier sur des écrans physiques Windows et Linux. | Consigner la résolution, le facteur d’échelle, les parcours en français et en anglais et les éventuels libellés tronqués. Vérifier aussi la lecture des noms accessibles. |
 | 4 · Compatibilité | Répéter les scénarios de récupération sur FAT et exFAT. | Comparer les octets des copies récupérées. En cas d’échec ou de création concurrente, conserver la source et tout fichier préexistant. [R07](BUG_TRACKER.md) |
-| 5 · Architecture | Étendre le contrôle de fermeture des vues locales aux dialogues natifs et aux deux systèmes. | Rejouer les [cycles de fermeture](architecture-client-pc.md) avec les dialogues natifs sur les deux systèmes. Comparer les objets retenus et la mémoire du processus. Mesurer la couverture des modules avant et après chaque extraction. [R05](BUG_TRACKER.md) |
+| 5 · Architecture | Étudier la mémoire des sélecteurs et étendre les essais de composition locale. | Comparer plusieurs versions de Qt dans des processus neufs, avec une fenêtre conservée puis recréée, et contrôler les compteurs après une période de repos. Suivre séparément les objets et la mémoire résidente. [R05 et R08](BUG_TRACKER.md) |
 
 ## Règle de réévaluation proposée
 

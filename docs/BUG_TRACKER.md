@@ -1,8 +1,18 @@
 # Suivi des défauts logiciels
 
-**13 décembre 2026 · Client PC · Base `b9e5d39` · Corrections de `eae3842` à `2815f1b`**
+**14 décembre 2026 · Client PC · Base `b9e5d39` · Corrections de `eae3842` à `e5b4586`**
 
 [Journal des revues](JOURNAL_REVUE_LOGICIELLE.md) · [Notes](QUALITY_REVIEW.md) · [Essais](TEST_MATRIX.md) · [Suites proposées](ROADMAP.md)
+
+## Cinquième passe · `13c882d` et `e5b4586`
+
+Les [six tests de composition et de fermeture](../Turret_firmware/tools/tests/test_dialog_lifecycle.py) passent sur [Ubuntu](https://github.com/lo26lo/portal-turret-v4/actions/runs/49232891043/job/151460775178) et [Windows](https://github.com/lo26lo/portal-turret-v4/actions/runs/49232891043/job/151460774910).
+
+| ID | État | Reproduction et dernier résultat |
+|---|---|---|
+| P26 | Corrigé pendant la refactorisation | Avec le nouveau sélecteur non bloquant, fermer la fenêtre parente laissait le dialogue visible. `test_parent_close_cancels_unfinished_export` échouait avant la correction. Il vérifie une seule annulation et un dossier vide. `test_minimizing_and_restoring_preserves_the_selection` vérifie que la réduction conserve le choix. |
+| P27 | Corrigé dans les tests | Sur [Windows](https://github.com/lo26lo/portal-turret-v4/actions/runs/49232676477/job/151460074316), le nom court du dossier temporaire et le chemin développé par Qt pouvaient désigner le même dossier. Les tests comparent son identité et le nom exact du fichier avant de valider la sélection. |
+| R05 | Vérifié pour les composants locaux | Une fenêtre minimale réunit le journal et un champ privé. Un clic répété et le signal tardif du premier sélecteur ne remplacent pas le second choix. Quatre séries de 50 cycles ont libéré les 1 000 objets suivis. Les tests d’isolation de la passe précédente sont conservés. |
 
 ## Quatrième passe · `6a43ee6` et `2815f1b`
 
@@ -65,14 +75,15 @@ Les tests cités se trouvent dans [test_local_files.py](../Turret_firmware/tools
 
 ## Limites et risques ouverts
 
-Les points ci-dessous restent ouverts après la quatrième passe. Les résultats des essais antérieurs sont conservés dans [la première version du suivi](https://github.com/lo26lo/portal-turret-v4/blob/aa470b9/docs/BUG_TRACKER.md).
+Les points ci-dessous restent ouverts après la cinquième passe. Les résultats des essais antérieurs sont conservés dans [la première version du suivi](https://github.com/lo26lo/portal-turret-v4/blob/aa470b9/docs/BUG_TRACKER.md).
 
 | ID | État et conséquence | Critère de clôture |
 |---|---|---|
 | P07 | Limite déjà documentée. Deux lectures successives identiques sont ambiguës quand un journal tourne. | Distinguer une répétition réelle d’une seconde lecture des mêmes lignes dans un essai sur journal synthétique. |
 | R01b | Un arrêt forcé avant la création du marqueur ou un cache non inscriptible peut laisser un aperçu. | Vérifier la gestion de ces fichiers sans confondre une session active et une session arrêtée. Les copies sans marqueur sont actuellement conservées. |
 | R04 | Le masquage de l’affichage dépend de motifs connus. | Tester les nouveaux formats de journal et un corpus de sauvegardes utilisateur anonymisées. Continuer à exclure le texte libre des bilans. |
-| R05 | La fenêtre conserve 68 méthodes. La couverture de `app.py` seul atteint 12,76 %. Trois avertissements Ruff `E741` persistent. | Étendre les essais de composition locale et de fermeture aux deux plateformes. Suivre la couverture à périmètre comparable après extraction de modules. |
+| R05 | La fenêtre conserve 68 méthodes. La couverture de `app.py` seul atteint 12,76 %. Trois avertissements Ruff `E741` persistent. | Continuer à isoler les responsabilités locales et vérifier leur assemblage. Mesurer la couverture à périmètre comparable lors des extractions. |
+| R08 | La mémoire résidente augmente après des sélections répétées. Un essai témoin avec Qt seul observe également une hausse. | Comparer les distributions sur plusieurs processus et versions de Qt. Contrôler l’effet du repos, des caches et du nombre de dialogues, sans déduire la mémoire native des seules références Python. [Mesures](TEST_MATRIX.md) |
 | R07 | Les essais simulent l’absence de liens physiques. La compatibilité FAT et exFAT reste à établir. | Répéter la récupération, la création concurrente et le refus d’écriture sur de vrais volumes. |
 
 Pour chaque nouvelle clôture, indiquer la date, la révision, le système, le scénario et le résultat obtenu. Garder la ligne de départ dans l’historique.

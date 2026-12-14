@@ -2,6 +2,23 @@
 
 **12 décembre 2026 · Première revue · `main` à `cb4970e44b36629ad83c15d209489b829cc0ff23`**
 
+## 14 décembre 2026 · Cinquième passe sur l’architecture PC
+
+**Avis.** L’architecture du journal et des champs Qt passe de **4 à 5/5**. Les tests d’isolation de la passe précédente tiennent toujours et vérifient maintenant les composants réunis dans une fenêtre minimale, avec de vrais sélecteurs. La [grille](QUALITY_REVIEW.md) conserve **3/5 pour l’architecture du client entier**. La fenêtre principale reste peu couverte.
+
+**Résultats.** Sur `e5b4586`, les travaux PC passent sur [Ubuntu](https://github.com/lo26lo/portal-turret-v4/actions/runs/49232891043/job/151460775178) et [Windows](https://github.com/lo26lo/portal-turret-v4/actions/runs/49232891043/job/151460774910). Les 98 tests Linux couvrent 43,80 % du client et 100 % des six modules locaux suivis par le seuil de 98 %. Les 17 essais graphiques sélectionnés passent à 200 %. Le [travail de construction](https://github.com/lo26lo/portal-turret-v4/actions/runs/49232891043/job/151460774431) distinct a échoué. Le statut global du workflow reste en échec.
+
+| Point | Observation | Décision et preuve |
+|---|---|---|
+| R05 | La sélection de chemins bloquait la fin du traitement du clic. | `FilePicker` ouvre une sélection à la fois. `LogDialogs` enchaîne les opérations après validation. Un second clic ou le signal tardif d’un ancien sélecteur ne détourne pas le choix en cours. |
+| P26 | Pendant la modification, un sélecteur restait ouvert après fermeture de la fenêtre parente. | Le test a reproduit le défaut puis a vérifié l’annulation sans écriture. Réduire puis restaurer la fenêtre conserve le nom saisi. |
+| P27 | Sous Windows les tests confondaient un chemin court et le chemin complet du même dossier. | `samefile` vérifie l’identité du dossier. Le nom du fichier est toujours vérifié exactement. |
+| R08 | Les 250 objets suivis ont été libérés dans chacun des quatre essais de 50 cycles. La mémoire résidente augmente néanmoins. | Le témoin Qt sans journal présente lui aussi une hausse. Les deux séries locales de 550 cycles sont consignées séparément. Garder le suivi ouvert et comparer plusieurs versions de Qt. |
+
+[Architecture et commandes](architecture-client-pc.md) · [Matrice des essais](TEST_MATRIX.md) · [Mesures brutes](mesures/pc-e5b4586.json) · [Défauts et risques](BUG_TRACKER.md) · [Priorités](ROADMAP.md)
+
+---
+
 ## 13 décembre 2026 · Quatrième passe sur l’architecture PC
 
 **Avis.** Le journal et les champs locaux se testent maintenant sans lancer la fenêtre principale. Leur architecture obtient **4/5**. La [note du client pour son architecture globale](QUALITY_REVIEW.md) reste à **3/5**. `MainWindow` conserve 68 méthodes et son assemblage reste peu couvert.
@@ -304,6 +321,8 @@ Dans l’environnement cloud préparé, depuis `/workspace/portal-turret-v4/Turr
 | 13/12/2026 | R06 · `e5cc3c6` | Trois courbes de 100 000 points | Cinq paires de mesures avec contrôle de chaque point | Baisse du pic mémoire confirmée sous Linux |
 | 13/12/2026 | P24 · `6a43ee6` | Figer le bilan avant le choix du chemin | Échec reproduit, puis test avec filtre et actualisation | Vérifié sur Ubuntu et Windows |
 | 13/12/2026 | R05 et P25 · `2815f1b` | Modèle du journal, dialogues, champs et fermeture | Deux tests d’import isolés, signaux Qt et fermeture | Cinq cycles sous Ubuntu et Windows, essais prolongés de 50 et 550 cycles sous Linux |
+| 14/12/2026 | P26, P27 et R05 · `e5b4586` | Sélecteurs Qt non bloquants et fermeture | Régression sur la fermeture parente et chemins courts Windows | Vérifié dans les deux travaux PC |
+| 14/12/2026 | R08 · `e5b4586` | Durée de vie des objets et mémoire | Quatre essais GitHub de 50 cycles et essais Linux prolongés | Objets libérés, hausse de mémoire à suivre |
 | À compléter | Identifiant et commit | Correction retenue ou justification du report | Résultat daté et plateforme | À vérifier |
 
 Pour clôturer un point, ajouter une ligne avec la révision corrigée et le résultat obtenu. Garder l’entrée initiale afin de conserver l’historique des décisions.

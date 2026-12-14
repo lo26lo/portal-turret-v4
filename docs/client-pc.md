@@ -1,6 +1,6 @@
 # Client PC de la tourelle — ligne de commande et application de bureau
 
-> Document créé le 16.11.2026, révisé le 13.12.2026. Le client en ligne de commande `turret.py` utilise la bibliothèque standard de Python. L’application `turret_app/` utilise Qt. Le [journal du projet](firmware-improvements.md) rapporte un essai Qt sur port série sur carte v0.1 le 19 novembre. Les changements des 12 et 13 décembre ont été vérifiés hors ligne dans le [journal de revue logicielle](JOURNAL_REVUE_LOGICIELLE.md).
+> Document créé le 16.11.2026, révisé le 14.12.2026. Le client en ligne de commande `turret.py` utilise la bibliothèque standard de Python. L’application `turret_app/` utilise Qt. Le [journal du projet](firmware-improvements.md) rapporte un essai Qt sur port série sur carte v0.1 le 19 novembre. Les changements du 12 au 14 décembre ont été vérifiés hors ligne dans le [journal de revue logicielle](JOURNAL_REVUE_LOGICIELLE.md).
 
 ## 1. Avant de commencer
 
@@ -123,6 +123,8 @@ Quand la fenêtre est étroite ou la police agrandie, les commandes se répartis
 Le texte d’origine du journal reste inchangé. Dans cet exemple, le filtre anglais **Errors** et la recherche **csv** conservent une seule des sept lignes.
 
 ![Même journal filtré avec les commandes en anglais et un résultat sur sept](img/journal-pc-en.png)
+
+Le journal ouvre un seul sélecteur de fichiers à la fois. **Échap** annule la sélection. Fermer la fenêtre annule aussi l’opération en cours. Une simple réduction de la fenêtre conserve la sélection. Avec deux fichiers à choisir, le second dialogue s’ouvre après validation du premier. L’annulation à chaque étape conserve le message précédent.
 
 **Exporter le bilan anonyme…** crée un fichier JSON local. Il contient la version du format et le nombre de lignes par niveau au moment du clic, tous filtres confondus. Une actualisation pendant le choix du fichier ne change plus le bilan en cours. Aucun message, chemin, nom de clé ou contenu de sauvegarde n’est inclus. Le masquage de certains messages dans l’interface reste partiel. Conserver les journaux bruts et les captures d’écran dans un espace privé.
 

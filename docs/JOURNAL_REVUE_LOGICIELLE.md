@@ -2,6 +2,18 @@
 
 **12 décembre 2026 · Première revue · `main` à `cb4970e44b36629ad83c15d209489b829cc0ff23`**
 
+## 21 décembre 2026 · Compagnon, atelier autonome
+
+**Avis.** Le [répertoire et la démonstration](compagnon.md) mettent en scène un personnage original. Son regard et ses ailes sont animés à l’écran. Les 7 profils, 15 émotions, 30 scènes classiques et 10 surprises utilisent le même catalogue pour Qt et pour un afficheur micro:bit V2 indépendant. L’application fonctionne hors ligne. Elle ne modifie ni le firmware de la tourelle ni le client de commande.
+
+**Essais.** Sur `847bfa1`, les [travaux Ubuntu et Windows](https://github.com/lo26lo/portal-turret-v4/actions/runs/50810908009) ont réussi. Une extraction propre sous Linux a passé 16 tests, dont 7 rejoués à 200 %. Les tests simulent deux heures par profil et vérifient les 40 partitions, les transitions, les entrées et l’affichage sur 25 LED. La vidéo comporte 765 images à 30 images par seconde et une piste audio de 25,5 secondes. Les programmes Windows et Linux ont été lancés hors écran avec une sortie audio virtuelle.
+
+| Point | Observation | Décision et preuve |
+|---|---|---|
+| C01 | Les derniers réglages étaient masqués à 810 × 600 pixels avec les marges initiales. | L’atelier adapte les marges et garde les contrôles accessibles par défilement sur une fenêtre plus petite. Essai à trois tailles, puis à échelle double. |
+| C02 | Le premier exécutable Linux ne trouvait pas `_cffi_backend` au chargement de miniaudio. | Import explicite lors de la création du paquet. `--check` vérifie le chargement des ressources, une scène et la sortie virtuelle dans l’exécutable. |
+| C03 | Les entrées, l’écran et le son de la micro:bit ont été simulés. | La génération du fichier HEX, la vérification des sommes de contrôle et la compilation MicroPython ont réussi localement. Tester l’affichage et l’écoute sur une micro:bit V2 physique avant de noter ce support. |
+
 ## 14 décembre 2026 · Mise à jour depuis GitHub renforcée
 
 **Changements.** Trois des quatre points de F02 sont traités sans retirer la fonction.
@@ -356,6 +368,7 @@ Dans l’environnement cloud préparé, depuis `/workspace/portal-turret-v4/Turr
 | 14/12/2026 | P26, P27 et R05 · `e5b4586` | Sélecteurs Qt non bloquants et fermeture | Régression sur la fermeture parente et chemins courts Windows | Vérifié dans les deux travaux PC |
 | 14/12/2026 | R08 · `e5b4586` | Durée de vie des objets et mémoire | Quatre essais GitHub de 50 cycles et essais Linux prolongés | Objets libérés, hausse de mémoire à suivre |
 | 14/12/2026 | P28–P30 et R09 · `498dce6` | Thèmes, contraste, taille de police et menu | Dix tests d’apparence et six captures Qt | Vérifié sur vues isolées, lecture sur écran physique à compléter |
+| 21/12/2026 | C01–C03 · `847bfa1` | Compagnon autonome, affichage et paquet Windows | 16 tests et 7 reprises à 200 %, vérifications Ubuntu et Windows | Essai micro:bit V2 physique à compléter |
 | À compléter | Identifiant et commit | Correction retenue ou justification du report | Résultat daté et plateforme | À vérifier |
 
 Pour clôturer un point, ajouter une ligne avec la révision corrigée et le résultat obtenu. Garder l’entrée initiale afin de conserver l’historique des décisions.

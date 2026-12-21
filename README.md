@@ -189,6 +189,12 @@ Pictures/                  photos and renders
 
 Open `Turret2_portable/Turret2.kicad_pro` with **KiCad 10.0.6 or later**. The PCB embeds all its footprints, so it opens as is. To edit the schematic or run *Update PCB from Schematic*, the project-specific libraries (`samsic` SamacSys imports such as `USB412003C` and `LGA-14_1`, and `TC2050-IDC`) must be available as project libraries.
 
+## Compagnon
+
+[Offline desktop companion and optional micro:bit V2 display](docs/compagnon.md) · [Video with sound](docs/img/compagnon.mp4)
+
+The independent [Compagnon](Compagnon/) project animates an original winged character with seven personalities. It does not connect to the controller. The desktop app and LED display share the same scene catalogue.
+
 ## Documentation
 
 - **Offline software review, 13 December 2026 (French)** — [quality ratings](docs/QUALITY_REVIEW.md), [issue log](docs/BUG_TRACKER.md), [test results](docs/TEST_MATRIX.md) and [priorities](docs/ROADMAP.md).

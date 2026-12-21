@@ -1,0 +1,2 @@
+PySide6-Essentials>=6.6
+miniaudio>=1.61,<2

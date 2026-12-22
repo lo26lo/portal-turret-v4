@@ -36,6 +36,7 @@ if __package__:
     from .file_dialogs import FileDialogs
     from .form_fields import create_form_field
     from .log_tab import LogPanel
+    from .personality import PersonalityPanel
     from .recording import CsvRecording, read_recording
     from .theme import ACCENT, BAD, OK, Appearance, apply_theme as apply_theme
     from .widgets import HISTORY_SECONDS as HISTORY_SECONDS, KeyValueGrid, ScreenView, TimeSeries
@@ -47,6 +48,7 @@ else:  # python tools/turret_app/app.py
     from file_dialogs import FileDialogs
     from form_fields import create_form_field
     from log_tab import LogPanel
+    from personality import PersonalityPanel
     from recording import CsvRecording, read_recording
     from theme import ACCENT, BAD, OK, Appearance, apply_theme as apply_theme
     from widgets import HISTORY_SECONDS as HISTORY_SECONDS, KeyValueGrid, ScreenView, TimeSeries
@@ -612,6 +614,9 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.build_screen_tab(), "Screen")
         self.tabs.addTab(self.log_panel, "Log")
         self.tabs.addTab(self.build_maintenance_tab(), "Maintenance")
+        self.personality_panel = PersonalityPanel()
+        self.personality_panel.command.connect(self.run)
+        self.tabs.addTab(self.personality_panel, "Personnalité")
         self.tabs.currentChanged.connect(self.on_tab)
 
         self.setStatusBar(QStatusBar())
@@ -1306,6 +1311,7 @@ class MainWindow(QMainWindow):
 
     # ---------------------------------------------------------- actions
     def reconnect(self):
+        self.personality_panel.offline()
         self.session_id += 1
         self.log_panel.replace("")
         self.crash_view.clear()
@@ -1449,6 +1455,7 @@ class MainWindow(QMainWindow):
         if online:
             self.statusBar().showMessage("connected to " + self.api.host)
         else:
+            self.personality_panel.offline()
             self.state_label.setText("offline")
             self.turret_picture.set_state(False)
             self.turret_picture.set_caption("offline", self.api.host)
@@ -1536,6 +1543,7 @@ class MainWindow(QMainWindow):
     @Slot(dict)
     def on_status(self, st):
         self.status_data = st
+        self.personality_panel.sync(st)
         now = time.time()
         self.state_label.setText(st["state"])
         faults = st.get("faults", [])

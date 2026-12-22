@@ -2,6 +2,23 @@
 
 **12 décembre 2026 · Première revue · `main` à `cb4970e44b36629ad83c15d209489b829cc0ff23`**
 
+## 22 décembre 2026 · Mode Personnalité sur Turret2
+
+**Avis.** La première proposition visait la mauvaise carte. Cette branche repart de `dd436d0` et ajoute le [mode Personnalité](personnalite-turret2.md) au code de la Turret2 et au client Qt. Le mode reste désactivé au démarrage. L’œil, les éclairages latéraux, l’OLED et les sons portent les expressions. Les ailes sont illustrées à l’écran. Le mode ne commande aucun mouvement.
+
+| Point observé | Correction ou contrôle |
+|---|---|
+| Une scène lancée après une longue pause pouvait perdre sa première étape. | Réinitialisation du chronomètre à chaque lancement manuel et vérification de la durée de chaque étape. |
+| Le titre de certaines expressions dépassait les 21 caractères de l’OLED. | Séparateur raccourci et contrôle des titres et coordonnées pour les sept profils, dans les deux langues. |
+| Les actualisations périodiques pouvaient écraser le profil en cours de sélection. | Synchronisation des choix uniquement quand la carte signale un changement. Test avec plusieurs actualisations avant validation. |
+| Un test d’apparence laissait le thème actif pour les suivants à 200 %. | Restauration de la palette, de la feuille de style et des paramètres graphiques après le test. |
+
+**Compatibilité vérifiée dans les sources.** Les 55 commandes existantes et leurs fonctions associées gardent leur ordre, ainsi que les dix onglets du client. Les 118 entrées de menu précédentes sont présentes. Les 74 réglages sont inchangés. Pendant Personnalité, les actions incompatibles sont temporairement refusées. L’arrêt laisse la carte en état manuel.
+
+**Vérifications hors ligne.** Les 116 tests Python de l’environnement virtuel et les six tests de certificats avec le Python système passent. Parmi eux, 23 tests Qt ont été rejoués à 200 %. Les contrôles web, les correspondances des commandes et réglages, Ruff et le formatage C++ passent. Le moteur de présentation isolé a joué les 40 scènes et simulé deux heures par profil sous les détecteurs d’erreurs mémoire et de comportements indéfinis. L’onglet Qt a lu 280 états produits par le moteur, soit un par couple profil et scène.
+
+**À valider.** La compilation complète et l’essai sur carte n’ont pas été réalisés. Il reste à confirmer le rendu des LED, la lisibilité sur le petit écran, le son et la restitution des effets habituels à la sortie. Ces contrôles hors ligne ne suffisent pas pour déclarer l’ensemble du firmware exempt de régression.
+
 ## 14 décembre 2026 · Mise à jour depuis GitHub renforcée
 
 **Changements.** Trois des quatre points de F02 sont traités sans retirer la fonction.

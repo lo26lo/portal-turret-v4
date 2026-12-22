@@ -5,6 +5,7 @@
 #include "logic/RadarLogic.h"
 #include "pins.h"
 #include "ui/ApertureLogo.h"
+#include "ui/PersonalityFace.h"
 
 namespace {
 const uint8_t LINE_HEIGHT = 10; // 6 lines of the 6x10 font on 64 pixels
@@ -124,6 +125,10 @@ void Display::Draw(const logic::MenuScreen &screen) {
   u8g2->clearBuffer();
   u8g2->setDrawColor(1);
   switch (screen.graphic) {
+  case logic::Graphic::Personality:
+    DrawFrameLines(screen);
+    personality::DrawFace(*u8g2, screen);
+    break;
   case logic::Graphic::Wings:
     DrawFrameLines(screen);
     DrawWings(screen);

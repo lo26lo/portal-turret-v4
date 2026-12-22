@@ -11,6 +11,7 @@
 #include "Turret.h"
 #include "control/CommandTable.h"
 #include "logic/MenuLogic.h"
+#include "logic/Personality.h"
 #include "web/AccessPoint.h"
 #include "web/Station.h"
 
@@ -27,9 +28,10 @@ class Sleep;
 // needs (test mode, full power). HANDLERS maps each id to a method, in the
 // order of the table. "help" is generated from the table;
 // scripts/check_commands.py checks that the README lists every row. Handlers
-// live in three files by subject: Actions.cpp (dispatch, settings, system,
+// live in files by subject: Actions.cpp (dispatch, settings, system,
 // audio, network, status), ActionsHardware.cpp (servos, wings, guns, LEDs,
-// calibration), ActionsLab.cpp (pins, rails, sweeps, load test).
+// calibration), ActionsLab.cpp (pins, rails, sweeps, load test),
+// ActionsPersonality.cpp (optional decorative mode).
 class Actions {
 public:
   typedef String (Actions::*Handler)(const String &args);
@@ -87,8 +89,23 @@ public:
   // GET /api/profiles: ["salon", ...] (the files of /profiles on LittleFS).
   String ProfilesJson() const;
   bool IsScriptRunning() const { return scriptRunning; }
+  // Snapshot for the display and the status API. The animation is owned by loop().
+  personality::Frame PersonalityFrame();
 
 private:
+  bool CanDisplayPersonality();
+  bool cuePlaying = false;
+  uint32_t lastExpressionMs = 0;
+  personality::Show show;
+  personality::Frame lastFrame;
+  portMUX_TYPE frameLock = portMUX_INITIALIZER_UNLOCKED;
+  String CmdPersonality(const String &args);
+  void UpdatePersonality(bool immediate = false);
+  void StopPersonality();
+  void PublishPersonality();
+  String PersonalityJson();
+  bool AllowedDuringShow(commands::Id id) const;
+
   // ---- Actions.cpp: dispatch, settings, system, audio, network, status
   // Tests need the state machine stopped (Manual). False (and a message) if not possible.
   bool EnterTestMode(String &error);

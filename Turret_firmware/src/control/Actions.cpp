@@ -11,6 +11,7 @@
 #include "control/Sleep.h"
 #include "logic/CycleLogic.h"
 #include "logic/Json.h"
+#include "logic/PersonalityProtocol.h"
 #include "logic/ServoLogic.h"
 #include "pins.h"
 #include "states/FiringState.h"
@@ -67,7 +68,7 @@ const Actions::Handler Actions::HANDLERS[(size_t)commands::Id::Count] = {
     &Actions::CmdWifi,          &Actions::CmdTime,         &Actions::CmdUpdate,      &Actions::CmdKey,
     &Actions::CmdScreen,        &Actions::CmdSelfTest,     &Actions::CmdDemo,        &Actions::CmdResume,
     &Actions::CmdSleep,         &Actions::CmdScript,       &Actions::CmdFriend,      &Actions::CmdProfile,
-    &Actions::CmdReboot,        &Actions::CmdSweep,        &Actions::CmdLoadTest,
+    &Actions::CmdReboot,        &Actions::CmdSweep,        &Actions::CmdLoadTest,    &Actions::CmdPersonality,
 };
 
 // help: every category; help <category>: that one (the whole list is ~4 kB,
@@ -114,6 +115,9 @@ String Actions::Execute(const String &line) {
   const commands::Spec *command = commands::Find(name.c_str());
   if (command == nullptr) {
     return "unknown command \"" + name + "\" (help)";
+  }
+  if (show.View().active && !AllowedDuringShow(command->id)) {
+    return "refused: personality active (personality off first)";
   }
   if ((command->needs & commands::FullPower) && turret->board.IsServoLimited()) {
     return "refused: one servo at a time (power full first)";
@@ -189,6 +193,7 @@ void Actions::Update() {
     Log.println(Execute(String(item.text)));
   }
 
+  UpdatePersonality();
   if (otaRequested && !otaReady) {
     Log.println("OTA: stopping everything before accepting the data");
     stateMachine->GoToState(StateId::Manual);
@@ -251,6 +256,7 @@ void Actions::SaveVolume() {
 }
 
 void Actions::ShutdownForRestart() {
+  StopPersonality();
   // A volume change from the knob not saved yet is kept across the restart.
   if (volumeSavePending) {
     SaveVolume();
@@ -821,6 +827,7 @@ String Actions::StatusJson() {
   if (sleep != nullptr) {
     json.Key("sleep").Raw(sleep->StatusJson().c_str());
   }
+  personality::WriteStatus(json.Key("personality"), PersonalityFrame());
   json.Key("script").BeginObject();
   json.Key("running").Bool(scriptRunning);
   json.Key("line").Int(scriptLine);

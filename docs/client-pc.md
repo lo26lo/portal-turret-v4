@@ -103,6 +103,7 @@ Ces captures Qt proviennent d’une [fenêtre de démonstration](../Turret_firmw
 | **Screen** | *Save screenshot (PNG)…* enregistre l'écran ; les six lignes de l'écran de debug comme sur l'OLED (titre et ligne sélectionnée inversés), rafraîchies chaque seconde, et les touches : tourner, appui, appui long, A, A long, B, B long. Fonctionne sans OLED (écran virtuel du firmware) |
 | **Log** | Journal en français ou anglais, actualisation manuelle ou automatique, recherche, filtre par niveau, effacement de la vue, bilan anonyme, comparaison de sauvegardes et récupération d’une session CSV interrompue. |
 | **Maintenance** | envoi d'un `firmware.bin` (choix du fichier, confirmation), **téléchargement depuis GitHub désactivé** en attendant des versions signées et vérifiables, **historique des cycles** (affichage, enregistrement en CSV, résumé console), **journal des défauts** (chaque défaut apparu avec l'heure), rapport de plantage (journal précédent, téléchargement et effacement du core dump), système (reboot, remise à zéro des réglages, **export** et **import** des réglages en JSON) |
+| **Personnalité** | [Expressions de la Turret2](personnalite-turret2.md), choix du profil, cinq jauges, scènes à la demande et options. Les commandes sont désactivées si la carte ne propose pas le mode. |
 
 Toute action dangereuse (auto-test complet, veille profonde, mise à jour, reboot, remise à zéro, effacement du core dump, défauts d'un groupe) demande confirmation.
 

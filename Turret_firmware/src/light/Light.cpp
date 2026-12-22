@@ -83,6 +83,13 @@ void Light::SetBitPattern(bool enabled) {
   }
 }
 
+void Light::ShowExpression(uint32_t rgb, uint8_t percent, uint8_t sides) {
+  expressionColor = CRGB(rgb);
+  expressionColor.nscale8((uint8_t)(percent * 255U / 100U));
+  expressionSides = sides;
+  expressing = true;
+}
+
 void Light::Update() {
   // v2: nothing is sent while the LED rail is off (plan v2 §2.1).
   if (!enabled || !Power::IsOn(Rail::Led)) {
@@ -104,6 +111,15 @@ void Light::Update() {
     fill_solid(centerLeds, RING_LEDS, (testMask & 1) ? testColor : CRGB::Black);
     fill_solid(leftLeds, GUN_LEDS, (testMask & 2) ? testColor : CRGB::Black);
     fill_solid(rightLeds, GUN_LEDS, (testMask & 4) ? testColor : CRGB::Black);
+    Show();
+    return;
+  }
+  if (expressing) {
+    fill_solid(centerLeds, RING_LEDS, expressionColor);
+    CRGB accent = expressionColor;
+    accent.nscale8(128);
+    fill_solid(leftLeds, GUN_LEDS, (expressionSides & 1) ? accent : CRGB::Black);
+    fill_solid(rightLeds, GUN_LEDS, (expressionSides & 2) ? accent : CRGB::Black);
     Show();
     return;
   }

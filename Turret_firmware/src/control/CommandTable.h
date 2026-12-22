@@ -77,6 +77,7 @@ enum class Id : uint8_t {
   Reboot,
   Sweep,
   LoadTest,
+  Personality,
   Count
 };
 
@@ -184,6 +185,9 @@ static const Spec TABLE[] = {
      "Lab", Id::Sweep, None},
     {"loadtest", "loadtest <gap 0..2000 ms>", "six servos attached gap ms apart, PWR_FLT watched", "Lab", Id::LoadTest,
      TestMode | FullPower},
+
+    {"personality", "personality [on [profile flags] | set profile flags | play 1..40 | off]",
+     "decorative display and sound", "Personality", Id::Personality, None},
 };
 
 const size_t COUNT = sizeof(TABLE) / sizeof(TABLE[0]);

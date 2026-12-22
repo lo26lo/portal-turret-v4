@@ -529,6 +529,7 @@ USB, 115200 baud. Type `help`.
 | `friend [minutes\|off]` | friend mode for `FriendMin` minutes (or the given number): a target in the zone gets the `FriendVoice` line instead of a cycle, the ring breathes green; the v2 remote button toggles it with a short press |
 | `profile [save <name>\|load <name>\|delete <name>]` | settings profiles on LittleFS (`/profiles/<name>.txt`, every setting but the passwords): without argument the list; `load` applies and saves every value like `set` |
 | `script [run <name>\|stop]` | scenarios: without argument the files of `/scripts` on LittleFS; `run` executes `/scripts/<name>.txt` line by line from `loop()` (one console command per line, `wait <ms>` pauses, `#` comments; 500 lines at most); `stop`, a power fault or `resume` ends it. `data/scripts/demo.txt` is an example (`pio run -t uploadfs`) |
+| `personality` | optional light, OLED and sound mode. `on [profile flags]`, `set profile flags`, `play 1..40`, `off`. [Guide](../docs/personnalite-turret2.md) |
 | `demo` | one activation cycle (from `Idle`) |
 | `resume` | leaves the tests: homing, then `Idle` |
 | `reboot` | restart with the shutdown sequence |

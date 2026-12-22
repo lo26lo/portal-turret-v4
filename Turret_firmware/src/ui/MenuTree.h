@@ -52,6 +52,7 @@ enum MenuIndex : int16_t {
   MenuLeds,
   MenuSound,
   MenuWizard, // guided calibration: its children are the steps
+  MenuPersonality,
 };
 
 #define M_MENU(en, fr, parent) {en, fr, logic::ItemKind::Menu, parent, nullptr, nullptr, nullptr, 0, 0, 0, 0}
@@ -82,6 +83,7 @@ static const logic::MenuItem MENU_TREE[] = {
     M_MENU("LEDs", "LEDs", MenuTests),
     M_MENU("Sound", "Son", MenuTests),
     M_WIZ("Guided setup", "Assistant", MenuCalibration),
+    M_MENU("Personality", "Personnalité", MenuRoot),
 
     // Guided calibration, step by step. The servos are released in debug
     // mode, so the wings can be moved by hand.
@@ -210,6 +212,20 @@ static const logic::MenuItem MENU_TREE[] = {
     M_CMD("WiFi on", "WiFi marche", MenuWifi, "wifi on"),
     M_ASK("WiFi off", "WiFi arrêt", MenuWifi, "wifi off"),
     M_ASK("Factory AP password", "MdP tourelle usine", MenuWifi, "set ApPassword stillalive"),
+
+    // Personality. The presets use silent spontaneous scenes.
+    M_CMD("Start Pixel", "Activer Pixel", MenuPersonality, "personality on"),
+    M_CMD("Stop", "Arrêter", MenuPersonality, "personality off"),
+    M_CMD("Think", "Réfléchir", MenuPersonality, "personality play 3"),
+    M_CMD("Sulking", "Bouder", MenuPersonality, "personality play 4"),
+    M_CMD("Sneeze", "Éternuer", MenuPersonality, "personality play 1"),
+    M_CMD("Luna", "Luna", MenuPersonality, "personality set Luna 13"),
+    M_CMD("Pixel", "Pixel", MenuPersonality, "personality set Pixel 13"),
+    M_CMD("Grumpy", "Grumpy", MenuPersonality, "personality set Grumpy 13"),
+    M_CMD("Diva", "Diva", MenuPersonality, "personality set Diva 13"),
+    M_CMD("Sleepy", "Sleepy", MenuPersonality, "personality set Sleepy 13"),
+    M_CMD("Chaos", "Chaos", MenuPersonality, "personality set Chaos 13"),
+    M_CMD("Zen", "Zen", MenuPersonality, "personality set Zen 13"),
 
     // System
     M_CMD("Resume (homing)", "Reprendre (homing)", MenuSystem, "resume"),

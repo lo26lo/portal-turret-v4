@@ -79,6 +79,7 @@ enum class Graphic : uint8_t {
   Graph, // data[0..dataLength-1] = samples 0..255, value[0] / value[1] = the two thresholds 0..255
   Qr,    // data = modules, row by row, MSB first; value[0] = modules per side
   Logo,  // aperture logo (normal mode), lines 4 and 5 = subtitles
+  Personality, // value[0..3] = expression, brightness, side accents, nap
 };
 
 struct MenuScreen {

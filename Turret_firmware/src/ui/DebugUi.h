@@ -87,6 +87,8 @@ private:
   logic::MenuScreen shown = {};
   ulong lastRender = 0;
   bool dirty = true;
+  bool showingExpression = false;
+  bool expressionActive = false;
   bool animating = false;
   ulong animationUntil = 0;
 

@@ -39,6 +39,9 @@ public:
   // colour wheel over the 9 LEDs), the guns following the colour of LED 1.
   void SetRainbow(uint8_t stripMask);
   void ClearTest();
+  bool IsTesting() const { return testMode || bitPattern; }
+  void ShowExpression(uint32_t rgb, uint8_t percent, uint8_t sides);
+  void ClearExpression() { expressing = false; }
   // L3 (lab aid): fixed frame with a single bit set, readable on an
   // oscilloscope: first LED of the ring = red 0x80 (bit 9 of 24, GRB order),
   // everything else 0; brightness 255 and no dithering so that the bytes
@@ -58,6 +61,9 @@ private:
   CRGB leftLeds[GUN_LEDS];
   CRGB rightLeds[GUN_LEDS];
   bool enabled = true;
+  bool expressing = false;
+  CRGB expressionColor;
+  uint8_t expressionSides = 0;
   bool testMode = false;
   bool rainbow = false;
   Effect effect = Effect::RedEye;

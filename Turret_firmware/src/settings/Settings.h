@@ -80,6 +80,7 @@ enum class SettingId : uint8_t {
   GunBottomDeg,
   GunBothDeg,
   GunFireMs,
+  EyeLink,
   Count
 };
 

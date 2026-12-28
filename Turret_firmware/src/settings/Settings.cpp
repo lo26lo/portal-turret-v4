@@ -190,6 +190,9 @@ Settings::Settings()
           {"GunBottomDeg", "Darts: cam angle that fires the bottom dart (deg, left wing)", "Guns", SettingType::Int, (int32_t)13, (int32_t)-24, (int32_t)24},
           {"GunBothDeg", "Darts: cam angle that fires both darts (deg, left wing)", "Guns", SettingType::Int, (int32_t)21, (int32_t)-24, (int32_t)24},
           {"GunFireMs", "Darts: time at the fire angle before going back to neutral (ms)", "Guns", SettingType::Int, (int32_t)150, (int32_t)50, (int32_t)1000},
+          // AMOLED eye in place of the LED ring (light/EyeLink): target frames on the TX line of the radar
+          // UART. J5 pin 2 must go to the eye, not to the radar.
+          {"EyeLink", "AMOLED eye on J5 pin 2 (that wire off the radar)", "Lights", SettingType::Bool, false},
       },
       prefsReady(false) {}
 

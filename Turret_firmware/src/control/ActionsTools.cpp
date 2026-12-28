@@ -56,6 +56,8 @@ String Actions::CmdRadar(const String &args) {
                (radar.IsAlive(RADAR_ALIVE_MS) ? "alive" : "SILENT") + "; bytes " + String(radar.GetByteCount()) +
                ", frames " + String(radar.GetFrameCount()) + ", bad " + String(radar.GetBadFrameCount()) +
                (radar.IsSimulated() ? "; SIMULATED target" : "") + (radar.IsRawDumping() ? "; raw dump on" : "") +
+               (turret->eyeLink.IsEnabled() ? "; eye link: " + String(turret->eyeLink.GetFrameCount()) + " frames sent"
+                                            : String("")) +
                "; targets " + String(radar.GetTargetCount());
   for (uint8_t i = 0; i < TRACK_COUNT; i++) {
     const RadarTarget &t = radar.GetTarget(i);

@@ -68,7 +68,7 @@ src/
   board/I2cBus.*            I2C start on IO35/IO36, bus recovery, scan
   board/Log.*               console output: Serial + 4 kB RAM buffer (GET /api/log) + 2 kB crash log in RTC memory
   board/CoreDump.*          core dump in flash: summary, download, erase
-  logic/*.h                 pure logic without Arduino (radar frame parser and zone, firing cycle, Hall, buttons, LED code, gain, sleep, debug menu navigation, release versions), tested natively
+  logic/*.h                 pure logic without Arduino (radar frame parser and zone, frames for the AMOLED eye, firing cycle, Hall, buttons, LED code, gain, sleep, debug menu navigation, release versions), tested natively
   ui/MenuTree.h             debug menu tree, English and French (pure data)
   ui/Display.*              OLED 128x64 on J11 (U8g2: SSD1306, SSD1309, SH1106)
   ui/DebugUi.*              debug menu and status page: information pages, hooks to the commands
@@ -78,6 +78,7 @@ src/
   audio/AudioLoop.*         plays a sample with a loop section
   audio/GunShotAudio.cpp    gunshot sample (16-bit mono, 44.1 kHz, 16 420 samples; declared in GunShotAudio.h)
   light/Light.*             NeoPixels: ring (9) and guns (2 + 2), power cap, test colours
+  light/EyeLink.*           AMOLED eye in place of the ring: target frames on the TX line of the radar UART
   motion/ServoChannel.*     one servo output with deferred, staggered attachment
   motion/Gun.*              gun servo (positional)
   motion/Wing.*             wing servo (continuous rotation) + Hall sensor
@@ -242,6 +243,26 @@ MAX98357A on I2S (BCLK IO11, LRCLK IO12, DIN IO10), 44.1 kHz, 16-bit, mono (the 
 
 WS2812 through the SN74AHCT125 level shifter: ring on IO14 (9 LEDs, GRB; the upstream ring had its last LED with red and green swapped, which `LedRingSwap` undoes: run `led ring FF0000` and set it to false if LED 9 shows green), left gun IO15 and right gun IO16 (2 LEDs each, RGB). The ring shows red, the guns a flickering fire colour; `LedEffect` = 1 is a turning rainbow, `LedEffect` = 2 a *living eye* that follows the state machine (breathing red at rest, steady red on acquisition, blinking during a burst, cold white while searching). `LedBright`, `LedMaxmA`, test colours from the console or page.
 
+### AMOLED eye (`light/EyeLink.*`)
+
+Optional, off by default (`EyeLink`): a **Waveshare ESP32-S3-Touch-AMOLED-1.32** in place of the LED ring, whose pupil follows the target. It runs its own firmware ("Œil de tourelle" v1.2, not in this repository), which can read LD2450 frames. The turret sends it such frames on the TX line of the radar UART (J5 pin 2, 3.3 V, 256000 baud), which it does not use otherwise: one after each radar frame, or every 200 ms if the radar is silent, with the target the firing cycle reacts to (first one in the detection zone) or nobody. Nobody during a power fault. **Not tried on the hardware yet.**
+
+| Turret | Eye (12-pin connector J1) |
+|---|---|
+| J14 pin 1, +5 V | pin 2, VSYS |
+| J14 pin 3, GND | pin 1, GND |
+| J5 pin 2, UART TX | pin 5, GPIO1, through 1 kΩ on the v0.1 (R42 is already there on the v2) |
+| J14 pin 2, ring data (5 V) | **not connected, insulated** |
+
+J5 pin 2 goes to the eye **instead of** the radar's RX (pin 4 of the RD-03D), left open: the radar must not receive these frames. J5 pins 1, 3 and 4 stay on the radar.
+
+- **Never a battery on the eye**: fed through VSYS, its board has a path from the 5 V to the battery without the charger.
+- **Never its USB and the 5 V of J14 together**: the computer would feed the whole turret, servos included. Unplug J14 before connecting the USB.
+- Once, over USB: `entree radar` on the eye's console (115200 baud), then restart it. `miroir 1` if the pupil goes the wrong way.
+- Then `set EyeLink true` on the turret. `radar sim 500 2000` moves the eye without a radar, and `radar` tells how many frames were sent.
+- v2: the eye is off with the LED rail (sleep, power fault), and the line to it is released meanwhile. v0.1: 5 V always on, the eye stays lit (red standby) while the turret sleeps.
+- The angle sent is the one of the radar: with a radar fixed to the base and `AimZ` on, the head and the pupil both turn, and the eye looks too far.
+
 ### Settings (`settings/*`)
 
 Table of typed entries (int, float, bool, string) with default, min and max, stored in NVS namespace `turret`. Values are clamped. Modules keep a copy and reload it when a setting changes (`Actions::ApplyAllSettings`).
@@ -392,6 +413,7 @@ All settings are listed, with their limits, in the *Settings* tab of the web pag
 | `FriendVoice` | Detection | 3 | 0..7 | the greeting line of the friend mode (activate, collision, shutdown, pickup, retire, search, tipped, alarm) |
 | `LedEffect` = 2 | Lights | | | *Living eye*: ring breathing red at rest, steady red when a target is acquired, blinking red during a burst, cold white while searching; the guns glow as usual (see Lights) |
 | `LedRingSwap` | Lights | true | true / false | swap red and green on the 9th LED of the ring (the upstream ring needed it); `led ring FF0000` shows whether yours does |
+| `EyeLink` | Lights | false | true / false | AMOLED eye in place of the ring: target frames on J5 pin 2, whose wire must go to the eye and not to the radar (see AMOLED eye) |
 | `LedMaxmA` | Power | 500 | 100..1500 | LED current limit (mA) |
 | `GreenLedMode` | Status LEDs | 0 | 0..3 | green LED after boot: 0 breathing, 1 heartbeat, 2 steady, 3 off |
 | `GreenLedPeriod` | Status LEDs | 4000 | 1000..10000 | one breath, or one heartbeat (ms) |

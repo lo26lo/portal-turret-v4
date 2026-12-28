@@ -30,6 +30,7 @@ Motion motion;
 Radar radar;
 Audio audio;
 Light light;
+EyeLink eyeLink;
 Ota ota;
 Settings settings;
 Board board;
@@ -52,7 +53,7 @@ const ulong RADAR_TIMEOUT_MS = 3000;
 // A4: loop() must come back within this time, or the task watchdog panics.
 const uint32_t LOOP_WATCHDOG_S = 8;
 
-Turret turret{gantry, motion, radar, audio, light, server, settings, board, stats};
+Turret turret{gantry, motion, radar, audio, light, server, settings, board, stats, eyeLink};
 
 // Voice line when the turret is knocked over (IMU, ImuUpAxis calibrated).
 logic::TipWatch tipWatch;
@@ -149,6 +150,8 @@ void setup() {
   Power::On(Rail::Radar);
   radar.Initialize();
   radar.ApplySettings(settings); // detection zone (DetectMaxMm, DetectAngle, MaxSpeedCms)
+  eyeLink.ApplySettings(settings);
+  eyeLink.Update(radar, millis(), false); // v2 patrol: LED rail off, the line to the eye is released now
   Board::Mark("step 7 radar");
 
   // 8. Hall sensors: initial wing state. No servo attached yet. v2: Hall rail on first.
@@ -406,4 +409,6 @@ void loop() {
   // before Idle reacts to it.
   sleepControl.Update(currentTime);
   stateMachine.Update(deltaTime);
+  // Last: a rail or a state changed in this loop is seen at once.
+  eyeLink.Update(radar, currentTime, stateMachine.GetCurrentStateId() != StateId::Fault);
 }

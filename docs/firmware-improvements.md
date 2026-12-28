@@ -1382,3 +1382,12 @@ Demande de l'utilisateur : avis sur l'archive « Tourelle-LD2450 v1.2 » (firmwa
 - **Corrigé** : `docs/experiments.md` donnait les broches 2 et 3 de J5 inversées (tableau et fiche X8). Le fichier de la carte et le README étaient justes.
 - Vérifié sur PC : tests natifs 64 / 64 ; `Radar.cpp` et `EyeLink.cpp` compilés avec des substituts d'Arduino pour les deux brochages, leur flux relu par le code de l'œil : 520 trames sur 520, bonne direction, veille sans cible, pendant un défaut et radar muet. **Rien sur la carte ni sur l'écran.**
 - À voir sur le matériel : images par seconde et consommation de l'œil, sa place dans la coque, le radar avec sa broche RX en l'air.
+
+### 28.12.2026 (2ᵉ entrée) — Micro de l'œil
+
+Demande de l'utilisateur : se servir du micro de la carte Waveshare. Choix : l'œil réagit seul aux bruits forts, sans fil en plus, coupé par défaut.
+
+- **Œil, version 1.3** (hors dépôt, archive remise à l'utilisateur) : lecture du micro par l'ES8311 (I²C IO47 / IO48, I²S IO38 à IO41), réaction « surprise » 1,3 s, ouverture 3 s s'il était en veille ; commandes `micro 0..9` et `micro` (mesure). 31 Ko de plus, 86 Ko libres.
+- **Tourelle** : `EYE_NOISE_MARK` (`0xB217`) dans la troisième case de la trame quand elle parle, tire ou bouge les ailes ; une trame part dès que cet état change. L'œil 1.2 ignore cette marque.
+- Vérifié sur PC : tests natifs 64 / 64 ; firmware de l'œil compilé avec Arduino esp32 3.3.7 (la 1.2 recompilée de la même façon donne un code de même taille que l'original) ; réglage de la puce identique, écriture par écriture, au pilote Espressif ; œil complet avec micro et radar simulés ; trames de la tourelle relues par l'œil 1.3 et 1.2. **Rien sur le matériel.**
+- À régler sur la tourelle : la sensibilité, micro monté dans la coque ; la cadence d'image avec le micro actif (`etat`).

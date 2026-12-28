@@ -151,7 +151,7 @@ void setup() {
   radar.Initialize();
   radar.ApplySettings(settings); // detection zone (DetectMaxMm, DetectAngle, MaxSpeedCms)
   eyeLink.ApplySettings(settings);
-  eyeLink.Update(radar, millis(), false); // v2 patrol: LED rail off, the line to the eye is released now
+  eyeLink.Update(radar, millis(), false, true); // v2 patrol: LED rail off, the line to the eye is released now
   Board::Mark("step 7 radar");
 
   // 8. Hall sensors: initial wing state. No servo attached yet. v2: Hall rail on first.
@@ -410,5 +410,8 @@ void loop() {
   sleepControl.Update(currentTime);
   stateMachine.Update(deltaTime);
   // Last: a rail or a state changed in this loop is seen at once.
-  eyeLink.Update(radar, currentTime, stateMachine.GetCurrentStateId() != StateId::Fault);
+  StateId state = stateMachine.GetCurrentStateId();
+  bool atRest = state == StateId::Idle || state == StateId::Manual || state == StateId::Fault;
+  bool noisy = !atRest || audio.IsPlaying() || gantry.WingsMoving();
+  eyeLink.Update(radar, currentTime, state != StateId::Fault, noisy);
 }

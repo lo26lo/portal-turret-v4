@@ -1051,25 +1051,35 @@ void test_eye_frame() {
   logic::RadarFrameTarget target = {true, -120, 1500, -25, 360};
   uint8_t frame[logic::EYE_FRAME_LENGTH];
   TEST_ASSERT_EQUAL(30, sizeof(frame));
-  logic::BuildEyeFrame(&target, frame);
+  logic::BuildEyeFrame(&target, false, frame);
   TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, frame, 30);
   // Nobody: a whole frame without a target, not a silence.
   logic::RadarParser parser;
   TEST_ASSERT_EQUAL_INT(1, FeedAll(parser, frame, 30));
   TEST_ASSERT_TRUE(parser.Frame().target[0].present);
-  logic::BuildEyeFrame(nullptr, frame);
+  logic::BuildEyeFrame(nullptr, false, frame);
   TEST_ASSERT_EQUAL_INT(1, FeedAll(parser, frame, 30));
   for (const logic::RadarFrameTarget &t : parser.Frame().target) {
     TEST_ASSERT_FALSE(t.present);
   }
+  // Noise mark: the target is unchanged, the third slot has no position.
+  logic::BuildEyeFrame(&target, true, frame);
+  const uint8_t mark[8] = {0, 0, 0, 0, 0, 0, 0x17, 0xB2};
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, frame, 20);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(mark, frame + 20, 8);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(expected + 28, frame + 28, 2);
+  TEST_ASSERT_EQUAL_INT(1, FeedAll(parser, frame, 30));
+  TEST_ASSERT_EQUAL_INT16(0, parser.Frame().target[2].x);
+  TEST_ASSERT_EQUAL_INT16(0, parser.Frame().target[2].y);
 }
 
 void test_eye_frame_due() {
-  TEST_ASSERT_TRUE(logic::EyeFrameDue(true, 1000, 1000)); // follows the radar
-  TEST_ASSERT_FALSE(logic::EyeFrameDue(false, 1199, 1000));
-  TEST_ASSERT_TRUE(logic::EyeFrameDue(false, 1200, 1000)); // silent radar
-  TEST_ASSERT_FALSE(logic::EyeFrameDue(false, 50, 0xFFFFFFF0u));
-  TEST_ASSERT_TRUE(logic::EyeFrameDue(false, 200, 0xFFFFFFF0u)); // across the wrap-around
+  TEST_ASSERT_TRUE(logic::EyeFrameDue(true, false, 1000, 1000)); // follows the radar
+  TEST_ASSERT_TRUE(logic::EyeFrameDue(false, true, 1000, 1000)); // noise starts or ends
+  TEST_ASSERT_FALSE(logic::EyeFrameDue(false, false, 1199, 1000));
+  TEST_ASSERT_TRUE(logic::EyeFrameDue(false, false, 1200, 1000)); // silent radar
+  TEST_ASSERT_FALSE(logic::EyeFrameDue(false, false, 50, 0xFFFFFFF0u));
+  TEST_ASSERT_TRUE(logic::EyeFrameDue(false, false, 200, 0xFFFFFFF0u)); // across the wrap-around
 }
 
 // ------------------------------------------------------------------ firing cycle

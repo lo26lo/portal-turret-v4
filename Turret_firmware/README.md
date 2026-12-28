@@ -245,7 +245,7 @@ WS2812 through the SN74AHCT125 level shifter: ring on IO14 (9 LEDs, GRB; the ups
 
 ### AMOLED eye (`light/EyeLink.*`)
 
-Optional, off by default (`EyeLink`): a **Waveshare ESP32-S3-Touch-AMOLED-1.32** in place of the LED ring, whose pupil follows the target. It runs its own firmware ("Œil de tourelle" v1.2, not in this repository), which can read LD2450 frames. The turret sends it such frames on the TX line of the radar UART (J5 pin 2, 3.3 V, 256000 baud), which it does not use otherwise: one after each radar frame, or every 200 ms if the radar is silent, with the target the firing cycle reacts to (first one in the detection zone) or nobody. Nobody during a power fault. **Not tried on the hardware yet.**
+Optional, off by default (`EyeLink`): a **Waveshare ESP32-S3-Touch-AMOLED-1.32** in place of the LED ring, whose pupil follows the target. It runs its own firmware ("Œil de tourelle" v1.2 or later, not in this repository), which can read LD2450 frames. The turret sends it such frames on the TX line of the radar UART (J5 pin 2, 3.3 V, 256000 baud), which it does not use otherwise: one after each radar frame, or every 200 ms if the radar is silent, with the target the firing cycle reacts to (first one in the detection zone) or nobody. Nobody during a power fault. **Not tried on the hardware yet.**
 
 | Turret | Eye (12-pin connector J1) |
 |---|---|
@@ -261,6 +261,7 @@ J5 pin 2 goes to the eye **instead of** the radar's RX (pin 4 of the RD-03D), le
 - Once, over USB: `entree radar` on the eye's console (115200 baud), then restart it. `miroir 1` if the pupil goes the wrong way.
 - Then `set EyeLink true` on the turret. `radar sim 500 2000` moves the eye without a radar, and `radar` tells how many frames were sent.
 - v2: the eye is off with the LED rail (sleep, power fault), and the line to it is released meanwhile. v0.1: 5 V always on, the eye stays lit (red standby) while the turret sleeps.
+- Microphone (eye firmware 1.3, off by default): `micro 4` on the eye's console, and it looks surprised, or wakes up, at a sudden loud noise (1 to 9 = sensitivity, `micro` measures for 10 s, `micro 0` turns it off). So that it does not react to the turret itself, each frame says when the turret speaks, fires or moves its wings (third slot, resolution `0xB217`); the eye ignores the noise then. Other readers see an empty slot.
 - The angle sent is the one of the radar: with a radar fixed to the base and `AimZ` on, the head and the pupil both turn, and the eye looks too far.
 
 ### Settings (`settings/*`)

@@ -698,7 +698,8 @@ void test_mood_gauges() {
   logic::MoodTick(mood, normal, false);
   TEST_ASSERT_EQUAL_INT(70, mood.energy);
   logic::MoodApply(mood, normal, logic::MoodEvent::PickedUp);
-  TEST_ASSERT_EQUAL_INT(60 - 3 - 3 - 30, mood.trust); // two hesitations, then picked up
+  // Two hesitations, two ticks of the clock (trust back towards 60 by 1 each), then picked up.
+  TEST_ASSERT_EQUAL_INT(60 - 3 - 3 + 2 - 30, mood.trust);
 }
 
 void test_mood_idle_moves() {

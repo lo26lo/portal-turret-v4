@@ -60,7 +60,7 @@ All wire-to-board connectors are **2 mm JST-PH** (vertical), except Qwiic and UA
 | J15 | Speaker | OUT+ / OUT− (BTL — never tie OUT− to ground), 4–8 Ω | front |
 | J1 | USB extender | VBUS, D+, D−, GND to a remote USB-C socket | front, label on back |
 
-**Radar cable (J5 → Ai-Thinker RD-03D V2):** the radar's connector is 1 5 V · 2 GND · 3 TX · 4 RX · 5 DP · 6 DM, so the cable is **not straight**: J5.1 → radar 1 (5 V), J5.4 → radar 2 (GND), J5.3 → radar 3 (TX), J5.2 → radar 4 (RX); radar 5 and 6 (programming) not connected. A straight cable would leave the radar without ground and short IO18 to it. *(Before 20.10.2026 this table had J5 pins 2 and 3 swapped; the board file is the reference.)*
+**Radar cable (J5 → Ai-Thinker RD-03D V2):** the radar's connector is 1 5 V · 2 GND · 3 TX · 4 RX · 5 DP · 6 DM, so the cable is **not straight**: J5.1 → radar 1 (5 V), J5.4 → radar 2 (GND), J5.3 → radar 3 (TX), J5.2 → radar 4 (RX); radar 5 and 6 (programming) not connected. A straight cable would leave the radar without ground and short IO18 to it. With the optional **AMOLED eye**, J5.2 goes to the eye instead of radar 4: wiring in [Turret_firmware/README.md](Turret_firmware/README.md#amoled-eye-lighteyelink). *(Before 20.10.2026 this table had J5 pins 2 and 3 swapped; the board file is the reference.)*
 
 **Check the pin order against the schematic before crimping cables.** Servo, gun, ring and Hall connectors share the same family: use different cable colours. A mix-up can never put 5 V on IO8/IO9, but a Hall sensor plugged into a servo socket would be reverse-powered.
 

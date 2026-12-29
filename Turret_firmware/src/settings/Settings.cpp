@@ -201,6 +201,9 @@ Settings::Settings()
           {"EyeFlipX", "Pupil eye: follows the radar x the other way", "Mood", SettingType::Bool, false},
           {"EyeCentre", "Pupil eye: centre LED when the pupil is there (%, 0 = off)", "Mood", SettingType::Int, (int32_t)40, (int32_t)0, (int32_t)100},
           {"EyeStyle", "Pupil eye: style", "Mood", SettingType::Int, (int32_t)5, (int32_t)0, (int32_t)5, "Bright pupil on a dark ring|Iris in the mood colour and a bright pupil|Lit iris and a dark pupil|Lit iris and lids only|Pupil in the centre moving left and right|Blinks only: red centre and the ring in the mood colour"},
+          // AMOLED eye in place of the LED ring (light/EyeLink): target frames on the TX line of the radar
+          // UART. J5 pin 2 must go to the eye, not to the radar.
+          {"EyeLink", "AMOLED eye on J5 pin 2 (that wire off the radar)", "Lights", SettingType::Bool, false},
       },
       prefsReady(false) {}
 

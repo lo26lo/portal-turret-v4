@@ -89,6 +89,7 @@ enum class SettingId : uint8_t {
   EyeFlipX,
   EyeCentre,
   EyeStyle,
+  EyeLink,
   Count
 };
 

@@ -3,6 +3,7 @@
 #include "audio/Audio.h"
 #include "board/Board.h"
 #include "control/Stats.h"
+#include "light/EyeLink.h"
 #include "light/Light.h"
 #include "motion/Gantry.h"
 #include "sensors/Motion.h"
@@ -23,4 +24,5 @@ struct Turret {
   Board &board;
   Stats &stats;
   Character &character;
+  EyeLink &eyeLink;
 };

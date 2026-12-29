@@ -26,6 +26,12 @@ public:
   // switched off (v2: a TX line left high feeds the unpowered radar).
   void End();
   bool IsRunning() const { return running; }
+  // The TX line (J5 pin 2) carries nothing for the radar: light/EyeLink sends
+  // its frames there. Send() never waits: false if there is no room, or if the
+  // UART or the line is off. ConnectTx(false) turns the pin into an input
+  // (unpowered eye), the reception goes on.
+  bool Send(const uint8_t *data, size_t length);
+  void ConnectTx(bool connected);
   // millis() of the last Initialize(): the radar needs time to send frames.
   ulong GetStartedAt() const { return startedAt; }
   void Update(ulong deltaTime);
@@ -77,6 +83,7 @@ private:
   int32_t zoneMaxSpeedCms = 0;
   ulong lastFrameAt = 0;
   bool running = false;
+  bool txConnected = false;
   ulong startedAt = 0;
 
   bool simulated = false;

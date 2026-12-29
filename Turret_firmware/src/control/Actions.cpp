@@ -275,6 +275,7 @@ void Actions::ApplyAllSettings() {
   turret->gantry.ApplySettings();
   turret->audio.ApplySettings();
   turret->light.ApplySettings(turret->settings, turret->board.IsReducedMode());
+  turret->eyeLink.ApplySettings(turret->settings);
   turret->board.ApplySettings(turret->settings);
   Log.SetTimestamps(turret->settings.GetBool(SettingId::LogTimestamps));
   if (settingsListener) {

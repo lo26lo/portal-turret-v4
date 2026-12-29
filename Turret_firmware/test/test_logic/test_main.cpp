@@ -19,6 +19,7 @@
 #include "logic/Json.h"
 #include "logic/BoardLogic.h"
 #include "logic/CycleLogic.h"
+#include "logic/EyeLinkLogic.h"
 #include "logic/EyeLogic.h"
 #include "logic/GestureLogic.h"
 #include "logic/HallLogic.h"
@@ -1398,6 +1399,62 @@ void test_radar_parser_resync_and_bad_frame() {
   TEST_ASSERT_EQUAL_UINT32(1, parser.BadFrames());
 }
 
+// ------------------------------------------------------------------ AMOLED eye
+
+void test_eye_coordinates_round_trip() {
+  // Every value the radar can send comes back through the decoder unchanged.
+  uint8_t b[2];
+  for (int32_t v = -32767; v <= 32767; v++) {
+    logic::EncodeLd2450((int16_t)v, b);
+    if (logic::DecodeLd2450(b[0], b[1]) != v) {
+      TEST_ASSERT_EQUAL_INT32(v, logic::DecodeLd2450(b[0], b[1]));
+    }
+  }
+  logic::EncodeLd2450(-32768, b); // no 16th bit of magnitude: the nearest value
+  TEST_ASSERT_EQUAL_INT16(-32767, logic::DecodeLd2450(b[0], b[1]));
+}
+
+void test_eye_frame() {
+  // The frame of a target is byte for byte the one of the radar (PutTarget).
+  uint8_t expected[30] = {0xAA, 0xFF, 0x03, 0x00};
+  memset(expected + 4, 0, 24);
+  PutTarget(expected + 4, -120, 1500, -25, 360);
+  expected[28] = 0x55;
+  expected[29] = 0xCC;
+  logic::RadarFrameTarget target = {true, -120, 1500, -25, 360};
+  uint8_t frame[logic::EYE_FRAME_LENGTH];
+  TEST_ASSERT_EQUAL(30, sizeof(frame));
+  logic::BuildEyeFrame(&target, false, frame);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, frame, 30);
+  // Nobody: a whole frame without a target, not a silence.
+  logic::RadarParser parser;
+  TEST_ASSERT_EQUAL_INT(1, FeedAll(parser, frame, 30));
+  TEST_ASSERT_TRUE(parser.Frame().target[0].present);
+  logic::BuildEyeFrame(nullptr, false, frame);
+  TEST_ASSERT_EQUAL_INT(1, FeedAll(parser, frame, 30));
+  for (const logic::RadarFrameTarget &t : parser.Frame().target) {
+    TEST_ASSERT_FALSE(t.present);
+  }
+  // Noise mark: the target is unchanged, the third slot has no position.
+  logic::BuildEyeFrame(&target, true, frame);
+  const uint8_t mark[8] = {0, 0, 0, 0, 0, 0, 0x17, 0xB2};
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(expected, frame, 20);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(mark, frame + 20, 8);
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(expected + 28, frame + 28, 2);
+  TEST_ASSERT_EQUAL_INT(1, FeedAll(parser, frame, 30));
+  TEST_ASSERT_EQUAL_INT16(0, parser.Frame().target[2].x);
+  TEST_ASSERT_EQUAL_INT16(0, parser.Frame().target[2].y);
+}
+
+void test_eye_frame_due() {
+  TEST_ASSERT_TRUE(logic::EyeFrameDue(true, false, 1000, 1000)); // follows the radar
+  TEST_ASSERT_TRUE(logic::EyeFrameDue(false, true, 1000, 1000)); // noise starts or ends
+  TEST_ASSERT_FALSE(logic::EyeFrameDue(false, false, 1199, 1000));
+  TEST_ASSERT_TRUE(logic::EyeFrameDue(false, false, 1200, 1000)); // silent radar
+  TEST_ASSERT_FALSE(logic::EyeFrameDue(false, false, 50, 0xFFFFFFF0u));
+  TEST_ASSERT_TRUE(logic::EyeFrameDue(false, false, 200, 0xFFFFFFF0u)); // across the wrap-around
+}
+
 // ------------------------------------------------------------------ firing cycle
 
 void test_aim_angle() {
@@ -1813,6 +1870,9 @@ int main() {
   RUN_TEST(test_radar_parser_nominal_frame);
   RUN_TEST(test_radar_parser_footer_bytes_inside_data);
   RUN_TEST(test_radar_parser_resync_and_bad_frame);
+  RUN_TEST(test_eye_coordinates_round_trip);
+  RUN_TEST(test_eye_frame);
+  RUN_TEST(test_eye_frame_due);
   RUN_TEST(test_aim_angle);
   RUN_TEST(test_firing_and_search_steps);
   RUN_TEST(test_search_sweep);

@@ -2,6 +2,8 @@
 #include "Radar.h"
 #include "pins.h"
 
+#include <driver/uart.h>
+
 namespace {
 // No complete frame for this long: the targets in memory are stale (radar
 // unplugged or hung). The LD2450 (and the RD-03D) send about 10 frames per second.
@@ -14,6 +16,7 @@ const ulong RAW_LINE_MAX_MS = 200;     // a partial line is flushed after this
 void Radar::Initialize() {
   Serial1.begin(256000, SERIAL_8N1, PIN_RADAR_RX, PIN_RADAR_TX);
   running = true;
+  txConnected = true;
   startedAt = millis();
 }
 
@@ -24,8 +27,28 @@ void Radar::End() {
   Serial1.end();
   pinMode(PIN_RADAR_TX, INPUT);
   running = false;
+  txConnected = false;
   parser.Reset();
   ClearTargets();
+}
+
+bool Radar::Send(const uint8_t *data, size_t length) {
+  if (!running || !txConnected || Serial1.availableForWrite() < (int)length) {
+    return false;
+  }
+  return Serial1.write(data, length) == length;
+}
+
+void Radar::ConnectTx(bool connected) {
+  if (!running || connected == txConnected) {
+    return;
+  }
+  if (connected) {
+    uart_set_pin(UART_NUM_1, PIN_RADAR_TX, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+  } else {
+    pinMode(PIN_RADAR_TX, INPUT);
+  }
+  txConnected = connected;
 }
 
 void Radar::ClearTargets() {

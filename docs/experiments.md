@@ -31,7 +31,7 @@ Créé le 26.09.2026. Des expériences pour **comprendre et vérifier** la carte
 | J7–J10 (servos) | 1 GND · 2 +5 V · **3 PWM** | |
 | J3 / J4 (canons) | 1 +5 V · **2 PWM servo** · **3 données LED** · 4 GND | |
 | J14 (anneau) | 1 +5 V · **2 données LED** (5 V, après l'AHCT125) · 3 GND | |
-| J5 (radar) | 1 +5 V · **2 IO17 ← TX radar** · **3 IO18 → RX radar** · 4 GND | |
+| J5 (radar) | 1 +5 V · **2 IO18 → RX radar** (ou l'œil AMOLED) · **3 IO17 ← TX radar** · 4 GND | |
 | J11 (Qwiic) | 1 GND · 2 +3,3 V · **3 SDA** · **4 SCL** | |
 | J17 / J18 (Hall) | 1 +3,3 V · **2 signal** · 3 GND | |
 | J15 (haut-parleur) | OUT+ / OUT− | **règle n°1** |
@@ -107,7 +107,7 @@ Créé le 26.09.2026. Des expériences pour **comprendre et vérifier** la carte
 
 ### X8. UART du radar
 
-- **Montage** : voie 1 sur J5 broche 2 (sortie du radar vers IO17).
+- **Montage** : voie 1 sur J5 broche 3 (sortie du radar vers IO17). Avec l'œil AMOLED (`EyeLink`), les mêmes trames sortent de la carte sur la broche 2.
 - **Réglages** : 1 V/div, 20 µs/div ; décodage UART **256 000 bauds, 8N1** si l'oscilloscope le permet.
 - **Attendu** : une trame toutes les ~100 ms environ, qui commence par `AA FF 03 00` et finit par `55 CC` ; niveau 3,3 V.
 - **On apprend** : une liaison série, le débit, le format de trame du LD2450 (3 cibles × 8 octets), le même sur l'Ai-Thinker RD-03D V2 monté sur la première carte.

@@ -79,6 +79,9 @@ enum class Graphic : uint8_t {
   Graph, // data[0..dataLength-1] = samples 0..255, value[0] / value[1] = the two thresholds 0..255
   Qr,    // data = modules, row by row, MSB first; value[0] = modules per side
   Logo,  // aperture logo (normal mode), lines 4 and 5 = subtitles
+  Mood,  // the face of the mood and four gauges: value[0..3] = energy, annoyance, curiosity, trust (0..100),
+         // value[4] = logic::MoodFace, value[5] = gaze (pixels), value[6] = 1 eye closed (blink);
+         // the first three characters of lines 1..4 label the gauges
 };
 
 struct MenuScreen {
@@ -143,6 +146,44 @@ inline uint8_t WrapText(const char *text, char lines[][SCREEN_LINE_BYTES], uint8
     }
   }
   return line;
+}
+
+// Mood page (setting OledMood in normal mode, Information > Mood in the debug
+// menu): profile, the four gauges as text bars, what it is doing; the OLED
+// draws a face instead (Graphic::Mood). gauges: energy, annoyance, curiosity,
+// trust (0..100); face: logic::MoodFace; faceName in the screen language;
+// gesture "" = none.
+inline void RenderMood(MenuScreen &screen, Lang lang, const char *profile, const int16_t gauges[4], uint8_t face,
+                       const char *faceName, const char *gesture, int8_t gazePx, bool blink) {
+  memset(&screen, 0, sizeof(screen));
+  screen.highlight = -1;
+  screen.graphic = Graphic::Mood;
+  bool french = lang == Lang::French;
+  snprintf(screen.line[0], SCREEN_LINE_BYTES, french ? "Humeur : %s" : "Mood: %s", profile);
+  static const char *const labelsEn[] = {"Energy", "Annoyance", "Curiosity", "Trust"};
+  static const char *const labelsFr[] = {"Énergie", "Agacement", "Curiosité", "Confiance"};
+  for (uint8_t i = 0; i < 4; i++) {
+    int value = gauges[i] < 0 ? 0 : gauges[i] > 100 ? 100 : gauges[i];
+    screen.value[i] = (int16_t)value;
+    const char *label = french ? labelsFr[i] : labelsEn[i];
+    // "Énergie    70 #####  ": the label on 9 columns, the value, a bar of 7.
+    char bar[8];
+    int filled = (value * 7 + 50) / 100;
+    for (int k = 0; k < 7; k++) {
+      bar[k] = k < filled ? '#' : ' ';
+    }
+    bar[7] = '\0';
+    int pad = 9 - Utf8Length(label);
+    snprintf(screen.line[1 + i], SCREEN_LINE_BYTES, "%s%*s %3d %s", label, pad > 0 ? pad : 0, "", value, bar);
+  }
+  if (gesture != nullptr && gesture[0] != '\0') {
+    snprintf(screen.line[5], SCREEN_LINE_BYTES, french ? "Geste : %s" : "Gesture: %s", gesture);
+  } else {
+    snprintf(screen.line[5], SCREEN_LINE_BYTES, french ? "Elle est %s" : "Feeling %s", faceName);
+  }
+  screen.value[4] = face;
+  screen.value[5] = gazePx;
+  screen.value[6] = blink ? 1 : 0;
 }
 
 // Screen shown while a wing moves: "[]===(O)===[]" with the gaps growing as

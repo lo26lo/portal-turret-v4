@@ -60,6 +60,10 @@ public:
 
   void ResetMood();
   const logic::Mood &GetMood() const { return mood; }
+  logic::MoodFace Face() const;
+  // The gesture under way ("" = none) and the gaze, for the mood page of the OLED.
+  const char *GestureName() const { return gesture ? gesture->name : ""; }
+  const logic::EyeLook &GetLook() const { return look; }
   const char *ProfileName() const { return logic::TraitsOf(profile).name; }
   String Report(uint32_t now) const;
   // /api/status "mood": profile, gauges, gesture, the nine eye levels.

@@ -45,6 +45,7 @@ enum class SettingId : uint8_t {
   OledContrast,
   OledSleepS,
   OledFace,
+  OledMood,
   SleepMode,
   RadarSleepMin,
   DeepSleepMin,

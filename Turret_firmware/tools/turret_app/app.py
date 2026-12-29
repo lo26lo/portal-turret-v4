@@ -37,9 +37,10 @@ if __package__:
     from .form_fields import create_form_field
     from .log_tab import LogPanel
     from .mood_tab import MoodPanel, led_hue
+    from .oled_tab import OledPanel
     from .recording import CsvRecording, read_recording
     from .theme import ACCENT, BAD, OK, Appearance, apply_theme as apply_theme
-    from .widgets import HISTORY_SECONDS as HISTORY_SECONDS, KeyValueGrid, ScreenView, TimeSeries
+    from .widgets import HISTORY_SECONDS as HISTORY_SECONDS, KeyValueGrid, ScreenView as ScreenView, TimeSeries
     from .worker import Poller
     from .reports import mask_line
     from .client import SerialTurretApi, TurretApi, find_turret_port, is_serial_port, list_serial_ports
@@ -49,9 +50,10 @@ else:  # python tools/turret_app/app.py
     from form_fields import create_form_field
     from log_tab import LogPanel
     from mood_tab import MoodPanel, led_hue
+    from oled_tab import OledPanel
     from recording import CsvRecording, read_recording
     from theme import ACCENT, BAD, OK, Appearance, apply_theme as apply_theme
-    from widgets import HISTORY_SECONDS as HISTORY_SECONDS, KeyValueGrid, ScreenView, TimeSeries
+    from widgets import HISTORY_SECONDS as HISTORY_SECONDS, KeyValueGrid, ScreenView as ScreenView, TimeSeries
     from worker import Poller
     from reports import mask_line
     from client import (SerialTurretApi, TurretApi, find_turret_port, is_serial_port,  # type: ignore
@@ -638,7 +640,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.build_calibration_tab(), "Calibration")
         self.tabs.addTab(self.build_tests_tab(), "Tests")
         self.tabs.addTab(self.build_voices_tab(), "Voices")
-        self.tabs.addTab(self.build_screen_tab(), "Screen")
+        self.tabs.addTab(self.build_oled_tab(), "OLED")
         self.tabs.addTab(self.log_panel, "Log")
         self.tabs.addTab(self.build_maintenance_tab(), "Maintenance")
         self.tabs.currentChanged.connect(self.on_tab)
@@ -1256,26 +1258,15 @@ class MainWindow(QMainWindow):
         if name and self.confirm(f"Delete the scenario {name} from the turret?"):
             self.call.emit("scriptdelete", name)
 
-    def build_screen_tab(self):
-        page = QWidget()
-        layout = QHBoxLayout(page)
-        self.screen_view = ScreenView()
-        layout.addWidget(self.screen_view)
-        keys = QVBoxLayout()
-        shot = QPushButton("Save screenshot (PNG)…")
-        shot.clicked.connect(lambda: self.files.save_screenshot(self.screen_view))
-        keys.addWidget(shot)
-        for label, key in (("↺ Turn", "ccw"), ("Turn ↻", "cw"), ("Push", "push"), ("Push held", "hold"),
-                           ("A", "a"), ("A long", "al"), ("B", "b"), ("B long", "bl")):
-            button = QPushButton(label)
-            button.clicked.connect(lambda _=False, k=key: self.run("key " + k))
-            keys.addWidget(button)
-        self.screen_info = QLabel("")
-        keys.addWidget(self.screen_info)
-        keys.addStretch()
-        layout.addLayout(keys)
-        layout.addStretch()
-        return page
+    def build_oled_tab(self):
+        """The debug screen: its mirror and keys, all its settings, the mood page (oled_tab.py)."""
+        self.oled_panel = OledPanel()
+        self.oled_panel.command.connect(self.run)
+        self.oled_panel.save.connect(self.set_values)
+        self.oled_panel.reboot.connect(self.reboot)
+        self.screen_view = self.oled_panel.screen_view
+        self.oled_panel.screenshot.connect(lambda: self.files.save_screenshot(self.screen_view))
+        return self.oled_panel
 
     def sync_log_refresh(self):
         self.poller.want_log = self.tabs.currentWidget() is self.log_panel and self.log_panel.auto.isChecked()
@@ -1356,7 +1347,7 @@ class MainWindow(QMainWindow):
     def on_tab(self, index):
         name = self.tabs.tabText(index)
         self.sync_log_refresh()
-        self.poller.want_screen = name == "Screen"
+        self.poller.want_screen = name == "OLED"
         if name == "Settings":
             self.call.emit("profiles", None)
         if name in ("Settings", "Fire", "Mood") and not self.settings_rows:
@@ -1484,6 +1475,7 @@ class MainWindow(QMainWindow):
             self.front_picture.set_state(False)
             self.front_picture.set_caption("offline", self.api.host)
             self.mood_panel.sync(None, "offline")
+            self.oled_panel.sync(None, "offline")
 
     @Slot(str)
     def on_error(self, text):
@@ -1557,11 +1549,7 @@ class MainWindow(QMainWindow):
 
     @Slot(dict)
     def on_screen(self, screen):
-        self.screen_view.set_lines(screen.get("lines", []), screen.get("highlight", -1))
-        self.screen_info.setText(("OLED connected" if screen.get("present") else "no OLED") +
-                                 ("" if screen.get("menu") else " · normal mode") +
-                                 (" · asleep" if screen.get("on") is False else "") +
-                                 (" · drawing on the OLED" if screen.get("graphic") else ""))
+        self.oled_panel.set_screen(screen)
 
     @Slot(dict)
     def on_status(self, st):
@@ -1654,6 +1642,7 @@ class MainWindow(QMainWindow):
         self.turret_picture.set_caption(st["state"], f"{wings_text} · {in_zone} target(s) in zone")
         self.update_fire_tab(st, in_zone, alert=in_zone > 0 or bool(aim.get("on")))
         self.mood_panel.sync(st.get("mood"), st["state"])
+        self.oled_panel.sync(st.get("mood"), st["state"])
         self.front_picture.set_eye(st.get("mood"))
 
     @staticmethod
@@ -1700,6 +1689,7 @@ class MainWindow(QMainWindow):
         self.radar_view.set_zone(zone_mm, zone_deg)
         self.fire_radar.set_zone(zone_mm, zone_deg, fit=True)
         self.mood_panel.load_settings(self.settings_rows)
+        self.oled_panel.load_settings(self.settings_rows)
 
     def setting_widget(self, row):
         container, value_of = create_form_field(row, private=backup.confidential(row))

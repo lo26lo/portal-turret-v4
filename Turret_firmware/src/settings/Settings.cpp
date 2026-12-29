@@ -129,6 +129,8 @@ Settings::Settings()
           // OLEDs burn in: the screen goes off after this time without a key press or activity
           {"OledSleepS", "Screen off after (s, 0 = never)", "Display", SettingType::Int, (int32_t)300, (int32_t)0, (int32_t)3600},
           {"OledFace", "Aperture logo and subtitles in normal mode", "Display", SettingType::Bool, true},
+          // Mood page (face and gauges, ui/DebugUi): in turn = 6 s out of 16 while the turret waits
+          {"OledMood", "Mood page in normal mode", "Display", SettingType::Int, (int32_t)2, (int32_t)0, (int32_t)2, "Never|Always|In turn with the logo"},
           // Lot F2.6, sleep (docs/carte-v2-plan.md §1). Options in the order of
           // logic::SleepMode / logic::SleepWifi (logic/SleepLogic.h). Deep sleep,
           // patrols, IMU wake-up and Hall power: v2 board only, normal mode (SW1 open).

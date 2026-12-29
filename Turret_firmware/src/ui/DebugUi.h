@@ -68,6 +68,8 @@ private:
   void InfoGraphic(int16_t page, logic::MenuScreen &screen);
   void RenderStatus(logic::MenuScreen &screen, bool french);
   void RenderFace(logic::MenuScreen &screen, bool french, ulong now);
+  bool ShowMood(ulong now) const;
+  void RenderMoodPage(logic::MenuScreen &screen, bool french);
   void FillQr(logic::MenuScreen &screen, const char *text);
   void SampleHall(ulong now);
   void UpdateSleep(ulong now, bool moving);

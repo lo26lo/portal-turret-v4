@@ -651,6 +651,35 @@ void test_mood_reaction() {
   TEST_ASSERT_EQUAL_STRING("normal", logic::TraitsOf(200).name);
 }
 
+void test_mood_page() {
+  using logic::MoodFace;
+  logic::Mood mood; // the calm defaults
+  TEST_ASSERT_TRUE(logic::FaceOf(mood, false) == MoodFace::Calm);
+  TEST_ASSERT_TRUE(logic::FaceOf(mood, true) == MoodFace::Friend);
+  mood.trust = 10;
+  TEST_ASSERT_TRUE(logic::FaceOf(mood, false) == MoodFace::Nervous);
+  mood.energy = 20; // sleepy before nervous, angry before all
+  TEST_ASSERT_TRUE(logic::FaceOf(mood, false) == MoodFace::Sleepy);
+  mood.annoyance = 80;
+  TEST_ASSERT_TRUE(logic::FaceOf(mood, false) == MoodFace::Angry);
+  // The page: text bars for the web page, the values for the drawing.
+  logic::MenuScreen screen;
+  const int16_t gauges[4] = {70, 20, 145, -5};
+  logic::RenderMood(screen, logic::Lang::French, "Normal", gauges, (uint8_t)MoodFace::Calm, "calme", "", 3, false);
+  TEST_ASSERT_TRUE(screen.graphic == logic::Graphic::Mood);
+  TEST_ASSERT_EQUAL_STRING("Humeur : Normal", screen.line[0]);
+  TEST_ASSERT_EQUAL_STRING("Énergie    70 #####  ", screen.line[1]);
+  TEST_ASSERT_EQUAL_INT(21, logic::Utf8Length(screen.line[3]));
+  TEST_ASSERT_EQUAL_INT16(100, screen.value[2]); // clamped
+  TEST_ASSERT_EQUAL_INT16(0, screen.value[3]);
+  TEST_ASSERT_EQUAL_STRING("Elle est calme", screen.line[5]);
+  TEST_ASSERT_EQUAL_INT16(3, screen.value[5]);
+  logic::RenderMood(screen, logic::Lang::English, "Grumpy", gauges, (uint8_t)MoodFace::Angry, "angry", "sulk", 0, true);
+  TEST_ASSERT_EQUAL_STRING("Gesture: sulk", screen.line[5]);
+  TEST_ASSERT_EQUAL_STRING("Annoyance  20 #      ", screen.line[2]);
+  TEST_ASSERT_EQUAL_INT16(1, screen.value[6]);
+}
+
 void test_mood_gauges() {
   const logic::MoodTraits &normal = logic::TraitsOf((uint8_t)logic::MoodProfile::Normal);
   logic::Mood mood;
@@ -1921,6 +1950,7 @@ int main() {
   RUN_TEST(test_eye_animator);
   RUN_TEST(test_mood_reaction);
   RUN_TEST(test_mood_gauges);
+  RUN_TEST(test_mood_page);
   RUN_TEST(test_mood_idle_moves);
   RUN_TEST(test_gesture_catalogue);
   RUN_TEST(test_gesture_player);

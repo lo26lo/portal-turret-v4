@@ -170,7 +170,7 @@ def mood_status():
         colours = blink_colours(mood, 0.6 if targets else 0.0)
     if state["eyeLed"] is not None:
         colours = [(255, 255, 255) if i == state["eyeLed"] else (0, 0, 0) for i in range(9)]
-    return {"profile": mood_profile(), **mood, "gesture": state["gesture"] or "",
+    return {"profile": mood_profile(), **mood, "gesture": state["gesture"] or "", "face": mood_face(mood),
             "moves": setting("MoodMoves")["value"] is True, "movesHour": state["movesHour"],
             "pupil": int(setting("LedEffect")["value"]) == 3, "gaze": [round(x, 2), round(y, 2)],
             "eye": [max(c) for c in colours], "eyeRgb": ["%02x%02x%02x" % c for c in colours], "style": style,
@@ -377,6 +377,7 @@ def menu_info(page, line, french):
                       ("fermé: " if french else "closed: ") + str(setting("HallClose" + side)["value"])]
     pages["PageQrWifi"] = ["(QR code)", setting("ApSsid")["value"][:10], "Turn:page", ""]
     pages["PageQrWeb"] = ["(QR code)", "192.168.1.42" if sta_connected() else "192.168.4.1", "Turn:page", ""]
+    pages["PageMood"] = mood_lines(french, with_title=False)[:4]
     pages["PageLog"] = ([l[:40] for l in log_lines[-4:]] + [""] * 4)[:4]
     pages["PageCrash"] = (["Coredump: 24576 " + ("o" if french else "B"), "task loopTask, PC 0x4", "2012345, backtrace 0x", "42012345 0x42009876"]
                           if state["crash"] else
@@ -967,6 +968,39 @@ def menu_execute(command):
 menu = mock_menu.MenuNav(mock_menu.parse_tree(), menu_execute, menu_value, menu_info)
 
 
+def mood_face(mood):
+    """logic::FaceOf, without the friend mode."""
+    if mood["annoyance"] >= 60:
+        return "angry"
+    if mood["energy"] < 30:
+        return "sleepy"
+    if mood["curiosity"] >= 65:
+        return "curious"
+    return "nervous" if mood["trust"] < 25 else "calm"
+
+
+FACE_FR = {"calm": "calme", "angry": "fâchée", "sleepy": "endormie", "curious": "curieuse", "nervous": "nerveuse",
+           "friendly": "amicale"}
+
+
+def mood_lines(french, with_title=True):
+    """The text version of the mood page (logic::RenderMood)."""
+    mood = state["mood"]
+    labels = ("Énergie", "Agacement", "Curiosité", "Confiance") if french else ("Energy", "Annoyance", "Curiosity",
+                                                                                 "Trust")
+    lines = [("Humeur : " if french else "Mood: ") + mood_profile()] if with_title else []
+    for label, key in zip(labels, ("energy", "annoyance", "curiosity", "trust")):
+        value = max(0, min(100, mood[key]))
+        filled = (value * 7 + 50) // 100
+        lines.append("%-9s %3d %s" % (label, value, "#" * filled + " " * (7 - filled)))
+    face = mood_face(mood)
+    if state["gesture"]:
+        lines.append(("Geste : " if french else "Gesture: ") + state["gesture"])
+    else:
+        lines.append(("Elle est " + FACE_FR[face]) if french else "Feeling " + face)
+    return lines
+
+
 def screen():
     french = int(setting("Language")["value"]) != 0
     # Wing animation (logic::RenderWings): text version of what the OLED draws.
@@ -981,8 +1015,13 @@ def screen():
         lines = ["Ailes" if french else "Wings", "", art, "", "%s %3d%%     %s %3d%%" % (side[0], percent, side[1], percent),
                  (("en mouvement..." if french else "moving...") if moving else ("arrêtées" if french else "stopped"))]
         return {"present": state["oled"], "menu": state["debug"], "highlight": -1, "lines": lines, "animation": True}
+    mode = int(setting("OledMood")["value"])
+    waiting = state["state"] in ("Idle", "Manual")
     if state["debug"]:
         lines, highlight = menu.render(french)
+    elif mode == 1 or (mode == 2 and waiting and time.time() % 16 >= 10):
+        return {"present": state["oled"], "menu": False, "highlight": -1, "lines": mood_lines(french),
+                "graphic": 6}  # logic::Graphic::Mood
     else:
         lines, highlight = ["Portal Turret", menu_info("PageState", 0, french), menu_info("PageState", 1, french),
                             menu_info("PageNetwork", 2, french), menu_info("PageNetwork", 3, french), "mock"], -1

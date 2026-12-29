@@ -2,6 +2,7 @@
 
 #include "board/I2cBus.h"
 #include "board/Log.h"
+#include "logic/MoodLogic.h"
 #include "logic/RadarLogic.h"
 #include "pins.h"
 #include "ui/ApertureLogo.h"
@@ -138,6 +139,10 @@ void Display::Draw(const logic::MenuScreen &screen) {
     break;
   case logic::Graphic::Qr: DrawQr(screen); break;
   case logic::Graphic::Logo: DrawLogo(screen); break;
+  case logic::Graphic::Mood:
+    DrawFrameLines(screen);
+    DrawMood(screen);
+    break;
   default:
     for (uint8_t i = 0; i < logic::SCREEN_LINES; i++) {
       uint8_t top = i * LINE_HEIGHT + (i > 0 ? 2 : 0); // small gap under the title
@@ -270,6 +275,74 @@ void Display::DrawQr(const logic::MenuScreen &screen) {
   }
   for (uint8_t i = 0; i < logic::SCREEN_LINES; i++) {
     u8g2->drawUTF8(67, i * LINE_HEIGHT + BASELINE + 1, screen.line[i]);
+  }
+}
+
+// Mood page: an eye on the left whose lid and pupil tell the mood, the four
+// gauges on the right, labelled by the first three letters of lines 1..4.
+void Display::DrawMood(const logic::MenuScreen &screen) {
+  const int cx = 22, cy = 31, r = 15;
+  int face = screen.value[4];
+  int gaze = constrain((int)screen.value[5], -8, 8);
+  bool closed = screen.value[6] != 0;
+  if (face == (int)logic::MoodFace::Friend) {
+    // Smiling eye: an arch, the eye closed with pleasure.
+    u8g2->drawCircle(cx, cy + 6, 13, U8G2_DRAW_UPPER_LEFT | U8G2_DRAW_UPPER_RIGHT);
+    u8g2->drawCircle(cx, cy + 6, 12, U8G2_DRAW_UPPER_LEFT | U8G2_DRAW_UPPER_RIGHT);
+  } else if (closed) {
+    u8g2->drawHLine(cx - r, cy, 2 * r + 1); // a blink
+    u8g2->drawHLine(cx - r + 2, cy + 1, 2 * r - 3);
+  } else {
+    u8g2->drawCircle(cx, cy, r);
+    int pupil = face == (int)logic::MoodFace::Curious   ? 7 // wide open
+                : face == (int)logic::MoodFace::Nervous ? 2 // a pinpoint
+                                                        : 5;
+    u8g2->drawDisc(cx + gaze, cy + (face == (int)logic::MoodFace::Sleepy ? 5 : 0), pupil);
+    if (face == (int)logic::MoodFace::Sleepy) {
+      // The upper lid half down, and a "z".
+      u8g2->setDrawColor(0);
+      u8g2->drawBox(cx - r - 1, cy - r - 1, 2 * r + 3, r + 1);
+      u8g2->setDrawColor(1);
+      u8g2->drawHLine(cx - r, cy, 2 * r + 1);
+      u8g2->drawStr(cx + r - 2, AREA_TOP + 8, "z");
+    } else if (face == (int)logic::MoodFace::Angry) {
+      // A slanted lid: lower towards the middle of the face.
+      u8g2->setDrawColor(0);
+      for (int x = cx - r - 1; x <= cx + r + 1; x++) {
+        int lid = cy - 10 + (x - (cx - r)) * 7 / (2 * r);
+        u8g2->drawVLine(x, cy - r - 1, lid - (cy - r - 1));
+      }
+      u8g2->setDrawColor(1);
+      u8g2->drawLine(cx - r, cy - 10, cx + r, cy - 3);
+      u8g2->drawLine(cx - r, cy - 11, cx + r, cy - 4);
+    } else if (face == (int)logic::MoodFace::Curious) {
+      u8g2->drawLine(cx - 10, AREA_TOP + 2, cx + 10, AREA_TOP); // raised brow
+    } else if (face == (int)logic::MoodFace::Nervous) {
+      u8g2->drawDisc(cx + r + 3, cy - r + 3, 2); // a drop of sweat
+      u8g2->drawLine(cx + r + 3, cy - r - 1, cx + r + 1, cy - r + 2);
+    }
+  }
+  // Gauges.
+  for (uint8_t i = 0; i < 4; i++) {
+    int top = AREA_TOP + 1 + i * 10;
+    char label[16];
+    const char *source = screen.line[1 + i];
+    size_t bytes = 0;
+    for (int characters = 0; source[bytes] != '\0' && bytes < sizeof(label) - 1;) {
+      if (((uint8_t)source[bytes] & 0xC0) != 0x80) {
+        if (characters == 3) {
+          break;
+        }
+        characters++;
+      }
+      bytes++;
+    }
+    memcpy(label, source, bytes);
+    label[bytes] = '\0';
+    u8g2->drawUTF8(46, top + 7, label);
+    int value = constrain((int)screen.value[i], 0, 100);
+    u8g2->drawFrame(66, top, 60, 8);
+    u8g2->drawBox(68, top + 2, value * 56 / 100, 4);
   }
 }
 

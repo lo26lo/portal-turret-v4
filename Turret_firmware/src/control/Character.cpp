@@ -485,28 +485,34 @@ logic::EyePalette Character::Palette(uint32_t now, StateId state) const {
   return p;
 }
 
+logic::MoodFace Character::Face() const {
+  return logic::FaceOf(mood, turret != nullptr && turret->board.IsFriend());
+}
+
 // EyeStyle Blink: the ring in the colour of the mood (the centre stays red), white when all is well.
 logic::EyePalette Character::BlinkPalette(uint32_t now, StateId state) const {
   logic::EyePalette p;
   p.irisLevel = 120;
+  p.pupil = logic::EYE_RED;
   if (state == StateId::Searching) {
     p.iris = logic::EyeColour(60, 90, 255); // cold blue: "are you still there?"
-  } else if (turret->board.IsFriend()) {
-    p.iris = logic::EyeColour(0, 200, 40);
-  } else if (mood.annoyance >= 60) { // angry: orange, throbbing (red is for targets)
+    return p;
+  }
+  switch (Face()) {
+  case logic::MoodFace::Friend: p.iris = logic::EyeColour(0, 200, 40); break;
+  case logic::MoodFace::Angry: // orange, throbbing (red is for targets)
     p.iris = logic::EyeColour(255, 70, 0);
     p.irisLevel = (uint8_t)(120 * (0.7f + 0.3f * sinf((now % 700) / 700.0f * 6.2831853f)));
-  } else if (mood.energy < 30) { // sleepy: purple
-    p.iris = logic::EyeColour(90, 0, 170);
+    break;
+  case logic::MoodFace::Sleepy:
+    p.iris = logic::EyeColour(90, 0, 170); // purple
     p.irisLevel = 90;
-  } else if (mood.curiosity >= 65) { // curious: amber
-    p.iris = logic::EyeColour(255, 130, 0);
-  } else if (mood.trust < 25) { // nervous: yellow
-    p.iris = logic::EyeColour(255, 210, 0);
-  } else { // calm: warm white
-    p.iris = logic::EyeColour(255, 220, 180);
+    break;
+  case logic::MoodFace::Curious: p.iris = logic::EyeColour(255, 130, 0); break; // amber
+  case logic::MoodFace::Nervous: p.iris = logic::EyeColour(255, 210, 0); break; // yellow
+  case logic::MoodFace::Calm:
+  case logic::MoodFace::Count: p.iris = logic::EyeColour(255, 220, 180); break; // warm white
   }
-  p.pupil = logic::EYE_RED;
   return p;
 }
 
@@ -550,6 +556,7 @@ void Character::WriteJson(logic::JsonWriter<String> &json, uint32_t now) const {
   json.Key("curiosity").Int(mood.curiosity);
   json.Key("trust").Int(mood.trust);
   json.Key("gesture").String(gesture ? gesture->name : "");
+  json.Key("face").String(logic::FaceName(Face(), false)); // the face of the OLED mood page
   json.Key("moves").Bool(turret->settings.GetBool(SettingId::MoodMoves));
   json.Key("movesHour").Uint(MovesLastHour(now));
   json.Key("pupil").Bool(turret->light.IsPupil());

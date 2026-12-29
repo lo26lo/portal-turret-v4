@@ -30,6 +30,7 @@ enum InfoPage : int16_t {
   PageHallGraphRight,
   PageQrWifi, // QR code to join the turret network
   PageQrWeb,  // QR code of the web page address
+  PageMood,   // the face of the mood and its four gauges
   // Text pages
   PageLog,      // last lines of the log
   PageCrash,    // core dump summary, last lines before the reset
@@ -110,6 +111,7 @@ static const logic::MenuItem MENU_TREE[] = {
     M_INFO("Radar view", "Vue radar", MenuInfo, PageRadarView),
     M_INFO("Hall L curve", "Courbe Hall G", MenuInfo, PageHallGraphLeft),
     M_INFO("Hall R curve", "Courbe Hall D", MenuInfo, PageHallGraphRight),
+    M_INFO("Mood", "Humeur", MenuInfo, PageMood),
     M_INFO("Statistics", "Statistiques", MenuInfo, PageStats),
     M_INFO("Log", "Journal", MenuInfo, PageLog),
     M_INFO("Last crash", "Dernier crash", MenuInfo, PageCrash),

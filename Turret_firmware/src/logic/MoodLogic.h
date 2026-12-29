@@ -46,6 +46,42 @@ struct Mood {
   int16_t trust = 60;
 };
 
+// What the mood looks like: the colour of the ring (EyeStyle Blink) and the
+// face of the mood page on the OLED. The first that applies wins.
+enum class MoodFace : uint8_t { Calm, Angry, Sleepy, Curious, Nervous, Friend, Count };
+
+inline MoodFace FaceOf(const Mood &mood, bool friendMode) {
+  if (friendMode) {
+    return MoodFace::Friend;
+  }
+  if (mood.annoyance >= 60) {
+    return MoodFace::Angry;
+  }
+  if (mood.energy < 30) {
+    return MoodFace::Sleepy;
+  }
+  if (mood.curiosity >= 65) {
+    return MoodFace::Curious;
+  }
+  if (mood.trust < 25) {
+    return MoodFace::Nervous;
+  }
+  return MoodFace::Calm;
+}
+
+inline const char *FaceName(MoodFace face, bool french) {
+  switch (face) {
+  case MoodFace::Angry: return french ? "fâchée" : "angry";
+  case MoodFace::Sleepy: return french ? "endormie" : "sleepy";
+  case MoodFace::Curious: return french ? "curieuse" : "curious";
+  case MoodFace::Nervous: return french ? "nerveuse" : "nervous";
+  case MoodFace::Friend: return french ? "amicale" : "friendly";
+  case MoodFace::Calm:
+  case MoodFace::Count: break;
+  }
+  return french ? "calme" : "calm";
+}
+
 inline int16_t MoodClamp(int value) {
   return (int16_t)(value < 0 ? 0 : value > 100 ? 100 : value);
 }

@@ -100,7 +100,198 @@ state = {
     # Dart cannon: leftTop, leftBottom, rightTop, rightBottom loaded; shot in progress until (left, right).
     "darts": {"leftTop": True, "leftBottom": True, "rightTop": True, "rightBottom": False}, "dartsFired": 7,
     "firingUntil": [0.0, 0.0],
+    # Mood (control/Character): gauges, gesture under way (name, end time), the eye looking at.
+    "mood": {"energy": 70, "annoyance": 20, "curiosity": 45, "trust": 60}, "gesture": None, "gestureUntil": 0.0,
+    "eyeLook": None, "eyeLookUntil": 0.0, "eyeLed": None, "movesHour": 0,
 }
+
+# The mood, as logic/MoodLogic.h and logic/GestureLogic.h (names, resting levels; gesture length in s, moves).
+MOOD_PROFILES = {"off": (70, 20, 40, 60), "normal": (70, 20, 45, 60), "grumpy": (60, 45, 25, 35),
+                 "curious": (75, 15, 75, 60), "sleepy": (30, 20, 25, 70), "diva": (80, 25, 50, 55),
+                 "nervous": (75, 35, 60, 25)}
+GESTURES = {"hesitate": (5.6, True), "hesitate-fire": (4.2, True), "suspicious": (4.6, True), "sulk": (5.3, True),
+            "glance": (2.6, True), "peek": (2.8, True), "stretch": (2.3, True), "nap": (5.9, False),
+            "impatience": (1.1, True), "fake-alarm": (2.2, True), "pride": (2.6, True), "bow": (1.7, True),
+            "panic": (1.4, False)}
+
+
+def mood_profile():
+    return list(MOOD_PROFILES)[int(setting("MoodProfile")["value"])]
+
+
+def eye_levels(x, y, pupil, top, reverse, centre_percent=25):
+    """The nine LED levels of the pupil eye, as logic::RenderEye (squint and lid left out)."""
+    m = math.hypot(x, y)
+    if m > 1:
+        x, y, m = x / m, y / m, 1.0
+    edge = min(1.0, m * 2)
+    phi = math.atan2(x, y)
+    wide = pupil / 255
+    sharp = 3 + (1 - wide) * 17
+    iris = 0.02 + 0.06 * wide
+
+    def gamma(v):
+        return round(max(0.0, min(1.0, v)) ** 2.2 * 255)
+
+    out = []
+    for k in range(8):
+        slot = ((top - k) if reverse else (k - top)) % 8
+        c = math.cos(slot * math.pi / 4 - phi)
+        lobe = c ** sharp if c > 0 else 0
+        out.append(gamma(iris + edge * lobe))
+    out.append(gamma(centre_percent / 100 * (1 - edge) * (0.6 + 0.4 * wide)))
+    return out
+
+
+def mood_status():
+    now = time.time()
+    if state["gesture"] and now >= state["gestureUntil"]:
+        state["gesture"] = None
+        if state["state"] == "Gesture":
+            state["state"] = "Manual"
+    if state["eyeLook"] is not None and now >= state["eyeLookUntil"]:
+        state["eyeLook"] = state["eyeLed"] = None
+    targets = radar_targets(1 if state["simTarget"] else 0)
+    if state["eyeLook"] is not None:
+        x, y = state["eyeLook"]
+    elif targets and targets[0]["y"] > 0:
+        x = max(-1.0, min(1.0, math.degrees(math.atan2(targets[0]["x"], targets[0]["y"])) / 40))
+        y = 0.0
+    else:  # wandering: a new point every 1.5 s or so
+        slot = int(now / 1.5)
+        x, y = math.sin(slot * 2.39) * 0.5, math.cos(slot * 1.7) * 0.3
+    mood = state["mood"]
+    pupil = 40 if state["eyeLook"] is not None else max(20, 150 - mood["curiosity"])
+    levels = eye_levels(x, y, pupil, int(setting("EyeTopLed")["value"]), setting("EyeReverse")["value"] is True,
+                        int(setting("EyeCentre")["value"]))
+    style = int(setting("EyeStyle")["value"])
+    colours = eye_colours(levels, style, eye_palette(mood), min(1.0, math.hypot(x, y) * 2), x)
+    if style == 5:
+        colours = blink_colours(mood, 0.6 if targets else 0.0)
+    if state["eyeLed"] is not None:
+        colours = [(255, 255, 255) if i == state["eyeLed"] else (0, 0, 0) for i in range(9)]
+    return {"profile": mood_profile(), **mood, "gesture": state["gesture"] or "",
+            "moves": setting("MoodMoves")["value"] is True, "movesHour": state["movesHour"],
+            "pupil": int(setting("LedEffect")["value"]) == 3, "gaze": [round(x, 2), round(y, 2)],
+            "eye": [max(c) for c in colours], "eyeRgb": ["%02x%02x%02x" % c for c in colours], "style": style,
+            "ringTop": int(setting("EyeTopLed")["value"]), "ringReverse": setting("EyeReverse")["value"] is True}
+
+
+def eye_palette(mood):
+    """(iris, pupil, iris level) as Character::Palette, for the mood only (Idle)."""
+    if state["state"] == "Searching":
+        return (60, 90, 255), (230, 240, 255), 110
+    if mood["annoyance"] >= 60:
+        return (255, 0, 0), (255, 150, 40), 140
+    if mood["energy"] < 30:
+        return (90, 0, 170), (255, 120, 220), 90
+    if mood["curiosity"] >= 65:
+        return (255, 90, 0), (255, 230, 170), 120
+    if mood["trust"] < 25:
+        return (255, 40, 0), (255, 255, 120), 120
+    return (200, 0, 0), (255, 150, 60), 120
+
+
+def eye_colours(levels, style, palette, edge, gaze_x=0.0):
+    """The nine colours as logic::RenderEyeRgb (no lids): levels are the pupil weights 0..255."""
+    iris_rgb, pupil_rgb, iris_level = palette
+    iris = (iris_level / 255) ** 2.2
+    out = []
+    for k, level in enumerate(levels):
+        w, centre = level / 255, k == 8
+        ring = 0.5 if centre else 1.0
+        if style == 0:
+            weights = (0.0, w)
+        elif style == 1:
+            weights = (iris * ring * (1 - w), w)
+        elif style == 2:
+            weights = (iris * 0.6 * edge if centre else iris * (1 - 0.95 * min(1.0, w * 1.5)), 0.0)
+        elif style == 4:  # the centre pupil, to the left / right LED (here: side by strip index 2 / 6)
+            p = max(-1.0, min(1.0, gaze_x / 0.6))
+            wh = (1 - abs(p)) * (int(setting("EyeCentre")["value"]) / 100) ** 2.2 if centre else max(0.0, p) if k == 2 else max(0.0, -p) if k == 6 else 0.0
+            weights = (0.0 if centre else iris * (1 - wh), wh)
+        else:
+            weights = (iris * ring, 0.0)
+        out.append(tuple(min(255, int(a * weights[0] + b * weights[1])) for a, b in zip(iris_rgb, pupil_rgb)))
+    return out
+
+
+def blink_colours(mood, alert):
+    """EyeStyle Blink as logic::RenderEyeRgb (no lids): the centre red, the ring in the mood colour, red on alert."""
+    if state["state"] == "Searching":
+        ring, level = (60, 90, 255), 120
+    elif mood["annoyance"] >= 60:
+        ring, level = (255, 70, 0), 120
+    elif mood["energy"] < 30:
+        ring, level = (90, 0, 170), 90
+    elif mood["curiosity"] >= 65:
+        ring, level = (255, 130, 0), 120
+    elif mood["trust"] < 25:
+        ring, level = (255, 210, 0), 120
+    else:
+        ring, level = (255, 220, 180), 120
+    red = min(1.0, alert * 4)
+    out = []
+    for k in range(9):
+        calm = int(setting("EyeCentre")["value"]) / 100 if k == 8 else level / 255
+        lit = (calm + (1 - calm) * alert) ** 2.2
+        rgb = (255, 0, 0) if k == 8 else tuple(c * (1 - red) + r * red for c, r in zip(ring, (255, 0, 0)))
+        out.append(tuple(min(255, int(c * lit)) for c in rgb))
+    return out
+
+
+def mood_command(cmd, args):
+    arg = " ".join(args)
+    if cmd == "mood":
+        if arg == "reset" or arg in MOOD_PROFILES:
+            if arg in MOOD_PROFILES:
+                setting("MoodProfile")["value"] = list(MOOD_PROFILES).index(arg)
+            e, a, c, t = MOOD_PROFILES[mood_profile()]
+            state["mood"] = {"energy": e, "annoyance": a, "curiosity": c, "trust": t}
+            return f"MoodProfile = {mood_profile()} (saved; the gauges start again from its levels)" if arg != "reset" \
+                else "mood reset"
+        if arg:
+            return "usage: mood [reset | off|normal|grumpy|curious|sleepy|diva|nervous]"
+        m = state["mood"]
+        return (f"mood {mood_profile()}: energy {m['energy']}, annoyance {m['annoyance']}, curiosity {m['curiosity']}, "
+                f"trust {m['trust']}; gesture {state['gesture'] or 'none'}")
+    if cmd == "gesture":
+        if not arg:
+            return "gestures (* = moves the wings or the head): " + " ".join(
+                n + ("*" if moves else "") for n, (_, moves) in GESTURES.items())
+        if arg not in GESTURES:
+            return f'unknown gesture "{arg}" (gesture: the list)'
+        length, moves = GESTURES[arg]
+        if moves and state["debug"] and not state["fullPower"]:
+            return "refused: this gesture moves several servos (power full first)"
+        state["gesture"], state["gestureUntil"], state["state"] = arg, time.time() + length, "Gesture"
+        if moves:
+            state["movesHour"] += 1
+            state["mood"]["energy"] = max(0, state["mood"]["energy"] - 2)
+        if arg in ("hesitate", "suspicious", "sulk"):
+            state["mood"]["annoyance"] = min(100, state["mood"]["annoyance"] + 16)
+        return f"gesture {arg} (then Manual; resume to go back to Idle)"
+    if cmd == "eye":
+        if not args:
+            return mood_command("mood", [])
+        if args[0] == "off":
+            state["eyeLook"] = state["eyeLed"] = None
+            return "eye: back to its own life"
+        if args[0] == "lid" and len(args) == 2 and args[1].isdigit() and int(args[1]) <= 100:
+            return f"eye: lid {args[1]} % down for 20 s"
+        if args[0] == "style" and len(args) == 2 and args[1] in ("0", "1", "2", "3", "4", "5"):
+            setting("EyeStyle")["value"] = int(args[1])
+            return f"EyeStyle = {args[1]} (saved)"
+        if args[0] == "led" and len(args) == 2 and args[1].isdigit() and int(args[1]) <= 8:
+            state["eyeLook"], state["eyeLed"], state["eyeLookUntil"] = (0, 0), int(args[1]), time.time() + 20
+            return f"eye: LED {args[1]} alone for 20 s"
+        if args[0] == "look" and len(args) >= 2:
+            x = max(-100, min(100, int(args[1]))) / 100
+            y = max(-100, min(100, int(args[2]))) / 100 if len(args) > 2 else 0.0
+            state["eyeLook"], state["eyeLed"], state["eyeLookUntil"] = (x, y), None, time.time() + 20
+            return f"eye: looking at {x:.2f} {y:.2f} for 20 s"
+        return "usage: eye [look <x> <y> | led <0..8> | off]"
+    return None
 
 
 def setting(key):
@@ -313,6 +504,7 @@ def status():
         "hall": {"left": hall("L"), "right": hall("R"), "fault": False, "powered": True},
         "wings": {"leftOpen": state["wingPos"] > 0.9, "rightOpen": state["wingPos"] > 0.9,
                   "moving": abs(state["wingTarget"] - state["wingPos"]) > 0.01},
+        "mood": mood_status(),
         "darts": {"enabled": int(setting("GunType")["value"]) == 1, "loaded": dict(state["darts"]),
                   "firing": [time.time() < t for t in state["firingUntil"]], "fired": state["dartsFired"]},
         "servos": dict(state["servos"]),
@@ -670,6 +862,10 @@ def execute(line):
             if arg in ("", side):
                 state["darts"][side + "Top"] = state["darts"][side + "Bottom"] = True
         return darts_report()
+    if cmd in ("mood", "gesture", "eye"):
+        if cmd == "gesture" and arg and state["state"] == "Fault":
+            return "refused: power fault"
+        return mood_command(cmd, args)
     if cmd == "fire":
         return fire(args)
     if cmd == "cal":

@@ -77,6 +77,9 @@ enum class Id : uint8_t {
   Reboot,
   Sweep,
   LoadTest,
+  Mood,
+  Gesture,
+  Eye,
   Count
 };
 
@@ -184,6 +187,15 @@ static const Spec TABLE[] = {
      "Lab", Id::Sweep, None},
     {"loadtest", "loadtest <gap 0..2000 ms>", "six servos attached gap ms apart, PWR_FLT watched", "Lab", Id::LoadTest,
      TestMode | FullPower},
+
+    {"mood", "mood [reset | off|normal|grumpy|curious|sleepy|diva|nervous]",
+     "the mood gauges and the gesture under way; reset them, or change the personality (MoodProfile)", "Mood", Id::Mood,
+     None},
+    {"gesture", "gesture [name]", "the gestures, or play one now (test mode, then Manual)", "Mood", Id::Gesture,
+     TestMode},
+    {"eye", "eye [look <x> <y> | lid <0..100> | led <0..8> | style <0..4> | off]",
+     "pupil eye: its look; look at x, y (-100..100, seen from the front), one LED alone for 20 s, or the style", "Mood",
+     Id::Eye, None},
 };
 
 const size_t COUNT = sizeof(TABLE) / sizeof(TABLE[0]);

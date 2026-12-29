@@ -10,6 +10,12 @@ void StateMachine::Initialize(Turret &turretIn) {
   disengageState.Initialize(this, turretIn);
   manualState.Initialize(this, turretIn);
   faultState.Initialize(this, turretIn);
+  gestureState.Initialize(this, turretIn);
+}
+
+void StateMachine::PlayGesture(const logic::Gesture *gesture, StateId after) {
+  gestureState.Prepare(gesture, after);
+  GoToState(StateId::Gesture);
 }
 
 void StateMachine::GoToState(StateId nextStateId) {
@@ -34,6 +40,7 @@ BaseState *StateMachine::GetState(StateId stateId) {
   case StateId::Disengage: return &disengageState;
   case StateId::Manual: return &manualState;
   case StateId::Fault: return &faultState;
+  case StateId::Gesture: return &gestureState;
   }
   return nullptr;
 }
@@ -48,6 +55,7 @@ const char *StateMachine::StateName(StateId id) {
   case StateId::Disengage: return "Disengage";
   case StateId::Manual: return "Manual";
   case StateId::Fault: return "Fault";
+  case StateId::Gesture: return "Gesture";
   }
   return "?";
 }

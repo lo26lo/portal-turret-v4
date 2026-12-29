@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <FastLED.h>
 
+#include "logic/EyeLogic.h"
 #include "settings/Settings.h"
 
 class Light {
@@ -22,12 +23,16 @@ public:
   bool IsEnabled() const { return enabled; }
   // Outside a test: red ring and guns glowing (Portal), or the turning
   // rainbow of SetRainbow() on every strip. Setting LedEffect.
-  enum class Effect : uint8_t { RedEye = 0, Rainbow = 1, Eye = 2 };
+  enum class Effect : uint8_t { RedEye = 0, Rainbow = 1, Eye = 2, Pupil = 3 };
   // Effect::Eye (B6): what the turret is doing, set by main from the state
   // machine every loop. Idle = breathing red, Acquired = steady red, Firing =
   // blinking red, Searching = cold white.
   enum class Mood : uint8_t { Idle, Acquired, Firing, Searching, Friend };
   void SetMood(Mood moodIn) { mood = moodIn; }
+  // Effect::Pupil: the nine colours of the eye as control/Character draws them
+  // every loop (logic/EyeLogic.h: iris, pupil, lids, in the colours of the mood).
+  void SetEye(const logic::EyeRgb colours[logic::EYE_LEDS]);
+  bool IsPupil() const { return effect == Effect::Pupil; }
 
   // LedBright, LedMaxmA, LedEffect and LedRingSwap; 10 % in reduced mode (D5).
   void ApplySettings(Settings &settings, bool reducedMode);
@@ -55,6 +60,7 @@ private:
   void DrawGunsGlow(uint8_t t);
 
   CRGB centerLeds[RING_LEDS];
+  CRGB eyeColours[RING_LEDS];
   CRGB leftLeds[GUN_LEDS];
   CRGB rightLeds[GUN_LEDS];
   bool enabled = true;

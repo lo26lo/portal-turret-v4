@@ -202,6 +202,7 @@ void DebugUi::UpdateSubtitle(StateId state, ulong now) {
     break;
   case StateId::Fault: subtitle = french ? "Erreur critique" : "Critical error"; break;
   case StateId::Manual: subtitle = french ? "Arrêt" : "Shutting down"; break;
+  case StateId::Gesture: subtitle = "Hmm..."; break;
   }
   subtitleUntil = now + SUBTITLE_MS;
   lastState = state;

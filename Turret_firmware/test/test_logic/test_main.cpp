@@ -19,8 +19,11 @@
 #include "logic/Json.h"
 #include "logic/BoardLogic.h"
 #include "logic/CycleLogic.h"
+#include "logic/EyeLogic.h"
+#include "logic/GestureLogic.h"
 #include "logic/HallLogic.h"
 #include "logic/MenuLogic.h"
+#include "logic/MoodLogic.h"
 #include "logic/RadarLogic.h"
 #include "logic/ServoLogic.h"
 #include "logic/SleepLogic.h"
@@ -404,6 +407,376 @@ void test_dart_mask() {
   TEST_ASSERT_EQUAL_UINT8(logic::DartLeftBottom | logic::DartRightBottom, logic::DartMask(false, true, true, true));
   TEST_ASSERT_EQUAL_UINT8(logic::DartRightTop | logic::DartRightBottom, logic::DartMask(true, true, false, true));
   TEST_ASSERT_EQUAL_UINT8(0, logic::DartMask(false, false, true, true));
+}
+
+void test_eye_render() {
+  uint8_t out[logic::EYE_LEDS];
+  logic::EyeLook look;
+  // The gamma: low levels squeezed, the ends kept.
+  TEST_ASSERT_EQUAL_UINT8(0, logic::EyeGamma(0.0f));
+  TEST_ASSERT_EQUAL_UINT8(255, logic::EyeGamma(1.0f));
+  TEST_ASSERT_TRUE(logic::EyeGamma(0.5f) > 50 && logic::EyeGamma(0.5f) < 60);
+  TEST_ASSERT_EQUAL_UINT8(255, logic::EyeGamma(1.7f));
+  // Straight ahead: only the centre, at most centreMax; the ring is dark.
+  logic::RenderEye(look, 0, false, out, 255);
+  for (uint8_t k = 0; k < logic::EYE_RING; k++) {
+    TEST_ASSERT_TRUE(out[k] <= 1);
+  }
+  TEST_ASSERT_TRUE(out[logic::EYE_CENTRE] > 100);
+  uint8_t bright = out[logic::EYE_CENTRE];
+  logic::RenderEye(look, 0, false, out, 64);
+  TEST_ASSERT_TRUE(out[logic::EYE_CENTRE] > 0 && out[logic::EYE_CENTRE] < bright);
+  // To the viewer's right: the LED a quarter turn clockwise from the top, alone; the centre off.
+  look.x = 1.0f;
+  logic::RenderEye(look, 0, false, out);
+  TEST_ASSERT_EQUAL_UINT8(255, out[2]);
+  TEST_ASSERT_TRUE(out[1] < out[2] && out[3] < out[2]);
+  TEST_ASSERT_TRUE(out[6] <= out[1]);
+  TEST_ASSERT_EQUAL_UINT8(0, out[logic::EYE_CENTRE]);
+  // Half way out, the pupil is already full on the ring.
+  look.x = 0.5f;
+  logic::RenderEye(look, 0, false, out);
+  TEST_ASSERT_EQUAL_UINT8(255, out[2]);
+  look.x = 1.0f;
+  // Ring mounting: another top LED, or numbered anticlockwise.
+  logic::RenderEye(look, 3, false, out);
+  TEST_ASSERT_EQUAL_UINT8(255, out[5]);
+  logic::RenderEye(look, 0, true, out);
+  TEST_ASSERT_EQUAL_UINT8(255, out[6]);
+  // A wide pupil spreads the light: the neighbours are brighter than with a narrow one.
+  look.pupil = 0;
+  logic::RenderEye(look, 0, false, out);
+  uint8_t narrow = out[1];
+  look.pupil = 255;
+  logic::RenderEye(look, 0, false, out);
+  TEST_ASSERT_TRUE(out[1] > narrow);
+  // Squinting: looking up, the top LED is behind the lid.
+  logic::EyeLook squint;
+  squint.y = 1.0f;
+  logic::RenderEye(squint, 0, false, out);
+  TEST_ASSERT_EQUAL_UINT8(255, out[0]);
+  squint.squint = 255;
+  logic::RenderEye(squint, 0, false, out);
+  TEST_ASSERT_TRUE(out[0] < 50);
+  // Closed lid: everything off.
+  squint.lid = 255;
+  logic::RenderEye(squint, 0, false, out);
+  for (uint8_t k = 0; k < logic::EYE_LEDS; k++) {
+    TEST_ASSERT_EQUAL_UINT8(0, out[k]);
+  }
+}
+
+void test_eye_colour() {
+  using logic::EyeStyle;
+  // Lids: open shows everything, closed nothing; a strong squint keeps the middle row.
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.0f, logic::EyeLidMask(1.0f, 0, 0));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 1.0f, logic::EyeLidMask(-1.0f, 0, 0));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, logic::EyeLidMask(-1.0f, 255, 0));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.0f, logic::EyeLidMask(1.0f, 0, 255));
+  TEST_ASSERT_TRUE(logic::EyeLidMask(0.0f, 0, 255) > 0.3f);
+  // A blink sweeps from the top: half way down, the top is covered, the bottom not yet.
+  TEST_ASSERT_EQUAL_UINT8(255, logic::EyeBlinkLid(logic::EYE_BLINK_MS / 2));
+  TEST_ASSERT_EQUAL_UINT8(0, logic::EyeBlinkLid(logic::EYE_BLINK_MS));
+  uint8_t half = logic::EyeBlinkLid(logic::EYE_BLINK_MS / 4);
+  TEST_ASSERT_TRUE(logic::EyeLidMask(1.0f, half, 0) < logic::EyeLidMask(-1.0f, half, 0));
+  // The styles, looking to the viewer's right (LED 2).
+  logic::EyePalette palette;
+  palette.iris = logic::EyeColour(200, 0, 0);
+  palette.pupil = logic::EyeColour(255, 150, 60);
+  palette.irisLevel = 120;
+  logic::EyeRgb out[logic::EYE_LEDS];
+  logic::EyeLook look;
+  look.x = 1.0f;
+  logic::RenderEyeRgb(look, EyeStyle::Iris, palette, 0, false, 64, out);
+  TEST_ASSERT_EQUAL_UINT8(255, out[2].r); // the pupil colour
+  TEST_ASSERT_EQUAL_UINT8(150, out[2].g);
+  TEST_ASSERT_TRUE(out[6].r > 20 && out[6].g == 0); // the red iris elsewhere
+  logic::RenderEyeRgb(look, EyeStyle::DarkPupil, palette, 0, false, 64, out);
+  TEST_ASSERT_TRUE(out[2].r < out[6].r); // a dark notch where the pupil is
+  logic::RenderEyeRgb(look, EyeStyle::Lids, palette, 0, false, 64, out);
+  TEST_ASSERT_EQUAL_UINT8(out[0].r, out[5].r); // evenly lit
+  TEST_ASSERT_TRUE(out[0].r > 0);
+  TEST_ASSERT_TRUE(out[logic::EYE_CENTRE].r > 0);
+  // EyeCentre 0: the centre LED off whatever the style.
+  logic::RenderEyeRgb(look, EyeStyle::Lids, palette, 0, false, 0, out);
+  TEST_ASSERT_EQUAL_UINT8(0, out[logic::EYE_CENTRE].r);
+  logic::RenderEyeRgb(look, EyeStyle::Pupil, palette, 0, false, 64, out);
+  TEST_ASSERT_EQUAL_UINT8(255, out[2].r);
+  TEST_ASSERT_EQUAL_UINT8(0, out[6].r); // a dark ring
+  // Centre pupil (style 4), ring numbered from the top: the right LED is 2, the left one 6.
+  logic::EyeLook ahead;
+  logic::RenderEyeRgb(ahead, EyeStyle::Horizontal, palette, 0, false, 128, out);
+  TEST_ASSERT_TRUE(out[logic::EYE_CENTRE].r > 50 && out[logic::EYE_CENTRE].r < 60); // EyeCentre 50 %, gamma 2.2
+  TEST_ASSERT_TRUE(out[logic::EYE_CENTRE].g > 28 && out[logic::EYE_CENTRE].g < 37);
+  TEST_ASSERT_TRUE(out[2].g == 0 && out[2].r > 20); // the iris
+  ahead.x = 1.0f;
+  logic::RenderEyeRgb(ahead, EyeStyle::Horizontal, palette, 0, false, 128, out);
+  TEST_ASSERT_EQUAL_UINT8(255, out[2].r);
+  TEST_ASSERT_EQUAL_UINT8(150, out[2].g);
+  TEST_ASSERT_EQUAL_UINT8(0, out[logic::EYE_CENTRE].r);
+  ahead.x = -0.3f; // half way through the glide to the left: both half lit
+  logic::RenderEyeRgb(ahead, EyeStyle::Horizontal, palette, 0, false, 128, out);
+  TEST_ASSERT_TRUE(out[6].g > 60 && out[6].g < 90);
+  TEST_ASSERT_TRUE(out[logic::EYE_CENTRE].g > 10 && out[logic::EYE_CENTRE].g < 25);
+  TEST_ASSERT_TRUE(out[2].g == 0);
+  ahead.x = -0.6f; // from 60 % of the way: the side at full, the centre off
+  logic::RenderEyeRgb(ahead, EyeStyle::Horizontal, palette, 0, false, 128, out);
+  TEST_ASSERT_EQUAL_UINT8(150, out[6].g);
+  TEST_ASSERT_EQUAL_UINT8(0, out[logic::EYE_CENTRE].r);
+  ahead.x = 0.0f; // a look down lowers the lid: the top LED goes dark, the bottom one stays
+  ahead.y = -1.0f;
+  logic::RenderEyeRgb(ahead, EyeStyle::Horizontal, palette, 0, false, 128, out);
+  TEST_ASSERT_EQUAL_UINT8(0, out[0].r);
+  TEST_ASSERT_TRUE(out[4].r > 20);
+  // Blinks only (style 5): the centre red, the ring white (the calm mood); the gaze changes nothing.
+  logic::EyePalette calm;
+  calm.iris = logic::EyeColour(255, 255, 255);
+  calm.irisLevel = 120;
+  logic::EyeLook still;
+  still.x = 1.0f;
+  logic::RenderEyeRgb(still, EyeStyle::Blink, calm, 0, false, 102, out);
+  TEST_ASSERT_TRUE(out[logic::EYE_CENTRE].r > 30 && out[logic::EYE_CENTRE].r < 37); // EyeCentre 40 %, gamma 2.2
+  TEST_ASSERT_EQUAL_UINT8(0, out[logic::EYE_CENTRE].g);
+  TEST_ASSERT_TRUE(out[2].r > 44 && out[2].r < 52);
+  TEST_ASSERT_EQUAL_UINT8(out[2].r, out[2].g);
+  TEST_ASSERT_EQUAL_UINT8(out[2].r, out[6].b);
+  // A target: red at once, then brighter; at full, all nine LEDs red at 255.
+  calm.alert = logic::EyeAlert(0, 0.0f);
+  logic::RenderEyeRgb(still, EyeStyle::Blink, calm, 0, false, 102, out);
+  TEST_ASSERT_EQUAL_UINT8(0, out[2].g);
+  TEST_ASSERT_TRUE(out[2].r > 48);
+  uint8_t first = out[2].r;
+  calm.alert = 255;
+  logic::RenderEyeRgb(still, EyeStyle::Blink, calm, 0, false, 102, out);
+  for (uint8_t k = 0; k < logic::EYE_LEDS; k++) {
+    TEST_ASSERT_EQUAL_UINT8(255, out[k].r);
+    TEST_ASSERT_EQUAL_UINT8(0, out[k].g);
+  }
+  TEST_ASSERT_TRUE(first < 255);
+  // The alert: a quarter at first sight, up to 0.775 as it stays, full when close.
+  TEST_ASSERT_EQUAL_UINT8(64, logic::EyeAlert(0, 0.0f));
+  TEST_ASSERT_EQUAL_UINT8(198, logic::EyeAlert(60000, 0.0f));
+  TEST_ASSERT_TRUE(logic::EyeAlert(2000, 0.0f) > 64 && logic::EyeAlert(2000, 0.0f) < 198);
+  TEST_ASSERT_EQUAL_UINT8(255, logic::EyeAlert(0, 1.0f));
+  TEST_ASSERT_EQUAL_UINT8(255, logic::EyeAlert(0, 3.0f));
+  // A blink closes it all, centre included.
+  still.lid = 255;
+  logic::RenderEyeRgb(still, EyeStyle::Blink, calm, 0, false, 102, out);
+  for (uint8_t k = 0; k < logic::EYE_LEDS; k++) {
+    TEST_ASSERT_EQUAL_UINT8(0, out[k].r);
+  }
+  // Closed: everything off.
+  look.lid = 255;
+  logic::RenderEyeRgb(look, EyeStyle::Iris, palette, 0, false, 64, out);
+  for (uint8_t k = 0; k < logic::EYE_LEDS; k++) {
+    TEST_ASSERT_EQUAL_UINT8(0, out[k].r);
+    TEST_ASSERT_EQUAL_UINT8(0, out[k].g);
+  }
+}
+
+void test_eye_animator() {
+  logic::EyeAnimator eye;
+  logic::EyeGoal goal;
+  goal.fixed = true;
+  goal.x = 0.6f;
+  goal.y = -0.2f;
+  uint32_t rnd = 12345;
+  bool blinked = false;
+  logic::EyeLook look;
+  for (uint32_t now = 0; now <= 12000; now += 20) {
+    rnd = rnd * 1103515245u + 12345u;
+    look = eye.Update(now, goal, rnd);
+    blinked = blinked || look.lid > 200;
+  }
+  // A fixed goal is reached (the tremor is a few hundredths) and the eye blinks.
+  TEST_ASSERT_FLOAT_WITHIN(0.1f, 0.6f, look.x);
+  TEST_ASSERT_FLOAT_WITHIN(0.1f, -0.2f, look.y);
+  TEST_ASSERT_TRUE(blinked);
+  // Now and then, two blinks in a row.
+  logic::EyeAnimator twice;
+  logic::EyeGoal wander;
+  uint32_t lastClosed = 0;
+  bool wasClosed = false;
+  bool pair = false;
+  for (uint32_t now = 0; now <= 300000; now += 10) {
+    rnd = rnd * 1103515245u + 12345u;
+    bool closed = twice.Update(now, wander, rnd).lid > 200;
+    if (closed && !wasClosed) {
+      pair = pair || (lastClosed != 0 && now - lastClosed < 500);
+      lastClosed = now;
+    }
+    wasClosed = closed;
+  }
+  TEST_ASSERT_TRUE(pair);
+  // No blink during a burst.
+  logic::EyeAnimator steady;
+  goal.blinks = false;
+  for (uint32_t now = 0; now <= 12000; now += 20) {
+    rnd = rnd * 1103515245u + 12345u;
+    TEST_ASSERT_EQUAL_UINT8(0, steady.Update(now, goal, rnd).lid);
+  }
+}
+
+void test_mood_reaction() {
+  const logic::MoodTraits &normal = logic::TraitsOf((uint8_t)logic::MoodProfile::Normal);
+  logic::Mood mood;
+  logic::MoodReset(mood, normal);
+  logic::TargetFacts facts;
+  // Normal: doubt 15 - annoyance 20 / 3 = 9; then curiosity 45 / 5 = 9 of suspicion.
+  TEST_ASSERT_TRUE(logic::ReactToTarget(mood, normal, facts, 0) == logic::Reaction::Hesitate);
+  TEST_ASSERT_TRUE(logic::ReactToTarget(mood, normal, facts, 9) == logic::Reaction::Suspicious);
+  TEST_ASSERT_TRUE(logic::ReactToTarget(mood, normal, facts, 50) == logic::Reaction::Fire);
+  // Already annoyed: the doubt ends in a shot.
+  mood.annoyance = 40;
+  TEST_ASSERT_TRUE(logic::ReactToTarget(mood, normal, facts, 0) == logic::Reaction::HesitateThenFire);
+  // Angry, fast target, no moving gesture allowed, profile off: fire at once.
+  mood.annoyance = 80;
+  TEST_ASSERT_TRUE(logic::ReactToTarget(mood, normal, facts, 0) == logic::Reaction::Fire);
+  mood.annoyance = 20;
+  facts.fast = true;
+  TEST_ASSERT_TRUE(logic::ReactToTarget(mood, normal, facts, 0) == logic::Reaction::Fire);
+  facts.fast = false;
+  facts.moves = false;
+  TEST_ASSERT_TRUE(logic::ReactToTarget(mood, normal, facts, 0) == logic::Reaction::Fire);
+  facts.moves = true;
+  const logic::MoodTraits &off = logic::TraitsOf((uint8_t)logic::MoodProfile::Off);
+  TEST_ASSERT_TRUE(logic::ReactToTarget(mood, off, facts, 0) == logic::Reaction::Fire);
+  // Grumpy without trust sulks; a normal turret does not.
+  const logic::MoodTraits &grumpy = logic::TraitsOf((uint8_t)logic::MoodProfile::Grumpy);
+  mood.trust = 15;
+  TEST_ASSERT_TRUE(logic::ReactToTarget(mood, grumpy, facts, 10) == logic::Reaction::Sulk);
+  TEST_ASSERT_FALSE(logic::ReactToTarget(mood, normal, facts, 10) == logic::Reaction::Sulk);
+  // An unknown profile number is the normal one.
+  TEST_ASSERT_EQUAL_STRING("normal", logic::TraitsOf(200).name);
+}
+
+void test_mood_gauges() {
+  const logic::MoodTraits &normal = logic::TraitsOf((uint8_t)logic::MoodProfile::Normal);
+  logic::Mood mood;
+  logic::MoodReset(mood, normal);
+  logic::MoodApply(mood, normal, logic::MoodEvent::Hesitated);
+  TEST_ASSERT_EQUAL_INT(20 + 10 + 6, mood.annoyance);
+  mood.annoyance = 95;
+  logic::MoodApply(mood, normal, logic::MoodEvent::Hesitated);
+  TEST_ASSERT_EQUAL_INT(100, mood.annoyance);
+  // The clock: annoyance back towards 20 by 2, energy up while resting.
+  mood.annoyance = 50;
+  mood.energy = 70;
+  logic::MoodTick(mood, normal, true);
+  TEST_ASSERT_EQUAL_INT(48, mood.annoyance);
+  TEST_ASSERT_EQUAL_INT(71, mood.energy);
+  logic::MoodTick(mood, normal, false);
+  TEST_ASSERT_EQUAL_INT(70, mood.energy);
+  logic::MoodApply(mood, normal, logic::MoodEvent::PickedUp);
+  TEST_ASSERT_EQUAL_INT(60 - 3 - 3 - 30, mood.trust); // two hesitations, then picked up
+}
+
+void test_mood_idle_moves() {
+  const logic::MoodTraits &normal = logic::TraitsOf((uint8_t)logic::MoodProfile::Normal);
+  logic::Mood mood;
+  logic::MoodReset(mood, normal);
+  logic::IdleFacts facts;
+  facts.targetOutside = true;
+  facts.sinceGestureMs = 10000; // normal: one gesture every 20 s at most
+  TEST_ASSERT_TRUE(logic::PickIdleMove(mood, normal, facts, 0) == logic::IdleMove::None);
+  facts.sinceGestureMs = 30000;
+  TEST_ASSERT_TRUE(logic::PickIdleMove(mood, normal, facts, 0) == logic::IdleMove::Glance);
+  facts.moves = false;
+  TEST_ASSERT_TRUE(logic::PickIdleMove(mood, normal, facts, 0) == logic::IdleMove::None);
+  // A tired turret dozes, eye only, even without moving gestures.
+  facts.targetOutside = false;
+  facts.quietMs = 40000;
+  mood.energy = 20;
+  TEST_ASSERT_TRUE(logic::PickIdleMove(mood, normal, facts, 0) == logic::IdleMove::Nap);
+  // A diva shows off after a cycle.
+  const logic::MoodTraits &diva = logic::TraitsOf((uint8_t)logic::MoodProfile::Diva);
+  facts.moves = true;
+  facts.justCycled = true;
+  TEST_ASSERT_TRUE(logic::PickIdleMove(mood, diva, facts, 50) == logic::IdleMove::Pride);
+  const logic::MoodTraits &off = logic::TraitsOf((uint8_t)logic::MoodProfile::Off);
+  TEST_ASSERT_TRUE(logic::PickIdleMove(mood, off, facts, 0) == logic::IdleMove::None);
+}
+
+void test_gesture_catalogue() {
+  using logic::GestureOp;
+  for (uint8_t i = 0; i < logic::GESTURE_COUNT; i++) {
+    const logic::Gesture &g = logic::GESTURES[i];
+    TEST_ASSERT_TRUE(g.count > 1);
+    TEST_ASSERT_TRUE(g.steps[g.count - 1].op == GestureOp::End);
+    TEST_ASSERT_TRUE(logic::FindGesture(g.name) == &g); // names are unique
+    uint32_t total = 0;
+    const logic::GestureStep *lastWings = nullptr;
+    const logic::GestureStep *lastHead = nullptr;
+    for (uint8_t s = 0; s < g.count; s++) {
+      const logic::GestureStep &step = g.steps[s];
+      total += step.ms;
+      if (step.op == GestureOp::Wings) {
+        lastWings = &step;
+      }
+      if (step.op == GestureOp::Head || step.op == GestureOp::HeadTarget || step.op == GestureOp::HeadAway) {
+        lastHead = &step;
+      }
+    }
+    TEST_ASSERT_TRUE(total < 20000);
+    // Back at rest at the end, unless it goes on into a firing cycle.
+    if (g.steps[g.count - 1].a == (int8_t)logic::GestureOutcome::Done) {
+      if (lastWings != nullptr) {
+        TEST_ASSERT_EQUAL_INT(0, lastWings->a);
+        TEST_ASSERT_EQUAL_INT(0, lastWings->b);
+      }
+      if (lastHead != nullptr) {
+        TEST_ASSERT_TRUE(lastHead->op == GestureOp::Head);
+        TEST_ASSERT_EQUAL_INT(0, lastHead->a);
+        TEST_ASSERT_EQUAL_INT(0, lastHead->b);
+      }
+    }
+  }
+  TEST_ASSERT_NULL(logic::FindGesture("dance"));
+  TEST_ASSERT_TRUE(logic::GestureMoves(*logic::FindGesture("hesitate")));
+  // Picked up or dozing: nothing moves.
+  TEST_ASSERT_FALSE(logic::GestureMoves(*logic::FindGesture("panic")));
+  TEST_ASSERT_FALSE(logic::GestureMoves(*logic::FindGesture("nap")));
+}
+
+void test_gesture_player() {
+  using logic::GestureOp;
+  logic::GesturePlayer player;
+  logic::GestureStep step;
+  // Glance: gaze 300 ms, head 1600 ms, blink 200 ms, head back 500 ms, then wander and end together.
+  player.Begin(*logic::FindGesture("glance"), 0);
+  TEST_ASSERT_TRUE(player.Next(0, false, step) && step.op == GestureOp::GazeTarget);
+  TEST_ASSERT_FALSE(player.Next(299, false, step));
+  TEST_ASSERT_TRUE(player.Next(300, false, step) && step.op == GestureOp::HeadTarget);
+  TEST_ASSERT_TRUE(player.Next(1900, false, step) && step.op == GestureOp::Blink);
+  TEST_ASSERT_TRUE(player.Next(2100, false, step) && step.op == GestureOp::Head);
+  TEST_ASSERT_TRUE(player.Next(2600, false, step) && step.op == GestureOp::Wander);
+  TEST_ASSERT_TRUE(player.Next(2600, false, step) && step.op == GestureOp::End);
+  TEST_ASSERT_TRUE(player.Finished());
+  TEST_ASSERT_TRUE(player.Outcome() == logic::GestureOutcome::Done);
+  TEST_ASSERT_FALSE(player.Next(5000, false, step));
+  // Peek: a wing step waits for the wings to stop, then holds its time.
+  player.Begin(*logic::FindGesture("peek"), 0);
+  TEST_ASSERT_TRUE(player.Next(0, false, step));
+  TEST_ASSERT_TRUE(player.Next(300, true, step) && step.op == GestureOp::Wings);
+  TEST_ASSERT_FALSE(player.Next(1000, true, step));
+  TEST_ASSERT_FALSE(player.Next(1500, false, step)); // stopped: the 1500 ms hold starts now
+  TEST_ASSERT_FALSE(player.Next(2999, false, step));
+  TEST_ASSERT_TRUE(player.Next(3000, false, step) && step.op == GestureOp::GazeTarget);
+  // A wing that never stops: 3 s at most.
+  player.Begin(*logic::FindGesture("peek"), 0);
+  player.Next(0, true, step);
+  player.Next(300, true, step);
+  TEST_ASSERT_FALSE(player.Next(3299, true, step));
+  TEST_ASSERT_FALSE(player.Next(3300, true, step)); // timed out: the hold starts
+  TEST_ASSERT_TRUE(player.Next(4800, true, step) && step.op == GestureOp::GazeTarget);
+  // The doubt that ends in a shot.
+  player.Begin(*logic::FindGesture("hesitate-fire"), 0);
+  for (uint32_t now = 0; now < 30000 && !player.Finished(); now += 10) {
+    while (player.Next(now, false, step)) {
+    }
+  }
+  TEST_ASSERT_TRUE(player.Finished());
+  TEST_ASSERT_TRUE(player.Outcome() == logic::GestureOutcome::Fire);
 }
 
 void test_sleep_night_window() {
@@ -1483,6 +1856,14 @@ int main() {
   RUN_TEST(test_servo_ramp);
   RUN_TEST(test_dart_cam);
   RUN_TEST(test_dart_mask);
+  RUN_TEST(test_eye_render);
+  RUN_TEST(test_eye_colour);
+  RUN_TEST(test_eye_animator);
+  RUN_TEST(test_mood_reaction);
+  RUN_TEST(test_mood_gauges);
+  RUN_TEST(test_mood_idle_moves);
+  RUN_TEST(test_gesture_catalogue);
+  RUN_TEST(test_gesture_player);
   RUN_TEST(test_sleep_night_window);
   RUN_TEST(test_sleep_levels);
   RUN_TEST(test_amp_gain_rounding);

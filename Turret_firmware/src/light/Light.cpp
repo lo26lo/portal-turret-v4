@@ -46,7 +46,7 @@ void Light::ApplySettings(Settings &settings, bool reducedMode) {
   SetMaxMilliamps(settings.GetInt(SettingId::LedMaxmA));
   SetBrightness(reducedMode ? REDUCED_BRIGHTNESS : settings.GetInt(SettingId::LedBright));
   int32_t value = settings.GetInt(SettingId::LedEffect);
-  effect = value == 1 ? Effect::Rainbow : value == 2 ? Effect::Eye : Effect::RedEye;
+  effect = value == 1 ? Effect::Rainbow : value == 2 ? Effect::Eye : value == 3 ? Effect::Pupil : Effect::RedEye;
   ringLastSwapped = settings.GetBool(SettingId::LedRingSwap);
 }
 
@@ -111,7 +111,7 @@ void Light::Update() {
     DrawRainbow(7);
     return;
   }
-  if (effect == Effect::Eye) {
+  if (effect == Effect::Eye || effect == Effect::Pupil) {
     DrawEye();
     return;
   }
@@ -160,8 +160,19 @@ void Light::DrawEye() {
     break;
   }
   }
-  fill_solid(centerLeds, RING_LEDS, ring);
+  if (effect == Effect::Pupil) {
+    // The eye of control/Character (the guns keep the glow and the burst flashes above).
+    memcpy(centerLeds, eyeColours, sizeof(centerLeds));
+  } else {
+    fill_solid(centerLeds, RING_LEDS, ring);
+  }
   Show();
+}
+
+void Light::SetEye(const logic::EyeRgb colours[logic::EYE_LEDS]) {
+  for (uint8_t i = 0; i < RING_LEDS && i < logic::EYE_LEDS; i++) {
+    eyeColours[i] = CRGB(colours[i].r, colours[i].g, colours[i].b);
+  }
 }
 
 void Light::DrawRainbow(uint8_t stripMask) {

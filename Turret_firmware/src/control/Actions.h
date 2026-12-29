@@ -173,6 +173,10 @@ private:
   String CmdRail(const String &args);
   String CmdSweep(const String &args);
   String CmdLoadTest(const String &args);
+  // ---- ActionsMood.cpp: mood, gestures, pupil eye (control/Character)
+  String CmdMood(const String &args);
+  String CmdGesture(const String &args);
+  String CmdEye(const String &args);
   void UpdateSweep(ulong now);
   void UpdateLoadTest(ulong now);
   void CancelLabTests();

@@ -146,7 +146,7 @@ Settings::Settings()
           {"WakeImuLevel", "Deep sleep: movement needed", "Sleep", SettingType::Int, (int32_t)1, (int32_t)0, (int32_t)2, "Firm knock|Nudge|Light touch"},
           {"HallPower", "Hall sensors powered", "Sleep", SettingType::Int, (int32_t)1, (int32_t)0, (int32_t)1, "Always|While a wing moves (v2)"},
           // Light::Effect: what the LEDs show outside a test.
-          {"LedEffect", "LED effect", "Lights", SettingType::Int, (int32_t)0, (int32_t)0, (int32_t)2, "Red eye|Turning rainbow|Living eye (follows the state)"},
+          {"LedEffect", "LED effect", "Lights", SettingType::Int, (int32_t)3, (int32_t)0, (int32_t)3, "Red eye|Turning rainbow|Living eye (follows the state)|Pupil eye (looks around, follows the target)"},
           // Firing cycle (logic/CycleLogic.h): a burst, then a search for the target.
           {"FireMs", "Burst of fire (ms)", "Detection", SettingType::Int, (int32_t)3000, (int32_t)500, (int32_t)20000},
           {"SearchMs", "Search for the target after a burst (ms, 0 = retire at once)", "Detection", SettingType::Int, (int32_t)4000, (int32_t)0, (int32_t)30000},
@@ -190,6 +190,17 @@ Settings::Settings()
           {"GunBottomDeg", "Darts: cam angle that fires the bottom dart (deg, left wing)", "Guns", SettingType::Int, (int32_t)13, (int32_t)-24, (int32_t)24},
           {"GunBothDeg", "Darts: cam angle that fires both darts (deg, left wing)", "Guns", SettingType::Int, (int32_t)21, (int32_t)-24, (int32_t)24},
           {"GunFireMs", "Darts: time at the fire angle before going back to neutral (ms)", "Guns", SettingType::Int, (int32_t)150, (int32_t)50, (int32_t)1000},
+          // Mood (logic/MoodLogic.h, control/Character): how the turret meets a target and what it does while waiting.
+          {"MoodProfile", "Personality", "Mood", SettingType::Int, (int32_t)1, (int32_t)0, (int32_t)6, "Off (plain cycle)|Normal|Grumpy|Curious|Sleepy|Diva|Nervous"},
+          {"MoodMoves", "Gestures may move the wings and the head", "Mood", SettingType::Bool, true},
+          {"MoodMaxHour", "Moving gestures per hour at most", "Mood", SettingType::Int, (int32_t)8, (int32_t)0, (int32_t)60},
+          {"MoodHeadDeg", "Head turn of a gesture (deg)", "Mood", SettingType::Int, (int32_t)15, (int32_t)0, (int32_t)40},
+          // Pupil eye: how the ring is mounted (8 LEDs around, the 9th in the centre). "eye led <n>" lights one.
+          {"EyeTopLed", "Pupil eye: ring LED at the top (0..7)", "Mood", SettingType::Int, (int32_t)0, (int32_t)0, (int32_t)7},
+          {"EyeReverse", "Pupil eye: ring numbered anticlockwise (seen from the front)", "Mood", SettingType::Bool, false},
+          {"EyeFlipX", "Pupil eye: follows the radar x the other way", "Mood", SettingType::Bool, false},
+          {"EyeCentre", "Pupil eye: centre LED when the pupil is there (%, 0 = off)", "Mood", SettingType::Int, (int32_t)40, (int32_t)0, (int32_t)100},
+          {"EyeStyle", "Pupil eye: style", "Mood", SettingType::Int, (int32_t)5, (int32_t)0, (int32_t)5, "Bright pupil on a dark ring|Iris in the mood colour and a bright pupil|Lit iris and a dark pupil|Lit iris and lids only|Pupil in the centre moving left and right|Blinks only: red centre and the ring in the mood colour"},
       },
       prefsReady(false) {}
 

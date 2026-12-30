@@ -14,10 +14,9 @@ class EyeLink {
 public:
   void ApplySettings(const Settings &settings);
   // Every loop, after the state machine. showTargets false (power fault) =
-  // the eye is told that nobody is there. noisy: the turret speaks, fires or
-  // moves, the eye must not react to what its microphone hears.
+  // the eye is told that nobody is there.
   // v2: the TX line is released while the LED rail, which feeds the eye, is off.
-  void Update(Radar &radar, ulong now, bool showTargets, bool noisy);
+  void Update(Radar &radar, ulong now, bool showTargets);
 
   bool IsEnabled() const { return enabled; }
   uint32_t GetFrameCount() const { return frames; }
@@ -26,6 +25,5 @@ private:
   bool enabled = false;
   uint32_t frames = 0;
   uint32_t lastRadarFrame = 0;
-  bool lastNoisy = false;
   ulong lastSentAt = 0;
 };

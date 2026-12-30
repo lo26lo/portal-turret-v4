@@ -1391,3 +1391,13 @@ Demande de l'utilisateur : se servir du micro de la carte Waveshare. Choix : l'�
 - **Tourelle** : `EYE_NOISE_MARK` (`0xB217`) dans la troisième case de la trame quand elle parle, tire ou bouge les ailes ; une trame part dès que cet état change. L'œil 1.2 ignore cette marque.
 - Vérifié sur PC : tests natifs 64 / 64 ; firmware de l'œil compilé avec Arduino esp32 3.3.7 (la 1.2 recompilée de la même façon donne un code de même taille que l'original) ; réglage de la puce identique, écriture par écriture, au pilote Espressif ; œil complet avec micro et radar simulés ; trames de la tourelle relues par l'œil 1.3 et 1.2. **Rien sur le matériel.**
 - À régler sur la tourelle : la sensibilité, micro monté dans la coque ; la cadence d'image avec le micro actif (`etat`).
+
+### 30.12.2026 — Carte SD de l'œil, micro abandonné
+
+Demande de l'utilisateur : ajouter une carte SD à l'œil pour avoir plus d'animations, et enlever le micro, « qui n'apporte rien ».
+
+- **Tourelle** : `EYE_NOISE_MARK` et l'argument `noisy` d'`EyeLink` retirés, retour au code du 28.12 (1ʳᵉ entrée). La voix et les sons de la tourelle ne sont pas concernés.
+- **Œil, version 1.4** (hors dépôt, archive remise à l'utilisateur), repartie de la 1.2 : lecteur microSD facultatif sur J1 (CLK IO43, CMD IO44, D0 IO2, contrôleur SDMMC à un fil), commandes `sd`, `sd N [boucle]` et `hasard 5..999` (animation de temps en temps pendant la veille, une cible l'interrompt), page `Convertisseur.html` qui transforme une vidéo ou un GIF en fichier `.oeil`. 70 Ko de plus, 48 Ko libres.
+- Lu sur les plans : le module Adafruit 4682 n'a ni régulateur ni convertisseur de niveau, et a 47 kΩ sur toutes ses lignes ; IO2, IO43 et IO44 ne servent à rien d'autre sur la carte Waveshare.
+- Vérifié sur PC : tests natifs 64 / 64 ; œil complet avec carte simulée (fichiers abîmés, carte retirée en marche, radar) ; fichiers du convertisseur relus par le décodeur JPEG d'Espressif et le moteur d'affichage de l'œil. **Rien sur le matériel.**
+- À voir sur la carte : la lecture à 20 MHz avec les fils réels, la fluidité (images par seconde dans `etat`), la place du module dans la coque.

@@ -261,7 +261,7 @@ J5 pin 2 goes to the eye **instead of** the radar's RX (pin 4 of the RD-03D), le
 - Once, over USB: `entree radar` on the eye's console (115200 baud), then restart it. `miroir 1` if the pupil goes the wrong way.
 - Then `set EyeLink true` on the turret. `radar sim 500 2000` moves the eye without a radar, and `radar` tells how many frames were sent.
 - v2: the eye is off with the LED rail (sleep, power fault), and the line to it is released meanwhile. v0.1: 5 V always on, the eye stays lit (red standby) while the turret sleeps.
-- Microphone (eye firmware 1.3, off by default): `micro 4` on the eye's console, and it looks surprised, or wakes up, at a sudden loud noise (1 to 9 = sensitivity, `micro` measures for 10 s, `micro 0` turns it off). So that it does not react to the turret itself, each frame says when the turret speaks, fires or moves its wings (third slot, resolution `0xB217`); the eye ignores the noise then. Other readers see an empty slot.
+- More animations (eye firmware 1.4, optional): a **3.3 V** microSD module without regulator, such as the Adafruit 4682, on J1: 3V3 to pin 3, GND to pin 1, CLK to pin 11, CMD (SI) to pin 12, D0 (SO) to pin 6, wires of 10 cm at most. The turret does not know about it.
 - The angle sent is the one of the radar: with a radar fixed to the base and `AimZ` on, the head and the pupil both turn, and the eye looks too far.
 
 ### Settings (`settings/*`)

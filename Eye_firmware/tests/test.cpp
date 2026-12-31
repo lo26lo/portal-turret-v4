@@ -6,10 +6,8 @@
 #include "../OeilTourelle/src/application.cpp"
 #include "../OeilTourelle/src/rendu.h"
 namespace regard {void dessiner(const Pose&){} void ouvrirRadar(){} bool lireRadar(ld::Mesure &){return false;}}
-namespace carte {bool chercher(){return false;} int nombre(){return 0;} const char *nom(int){return "";} uint32_t duree(int){return 0;} int trouver(const char*){return -1;}
-bool ouvrir(int){return false;} bool ouverte(){return false;} void fermer(){} int indice(uint32_t){return 0;} const uint8_t *lire(int,size_t &){return nullptr;}}
 bool fonduEnCours(){return false;} void preparerImage(int,uint32_t){}
-void ecranInit(){} void luminosite(uint8_t){} void publier(int,uint32_t,const Trame&,bool,bool){}
+void chargerCarte(SequenceSD&){} void ecranInit(){} void luminosite(uint8_t){} void publier(int,uint32_t,const Trame&,bool,bool){}
 void demarrerReception(){} bool lireTrame(Trame&){return false;} void compteurs(){}
 
 struct Sym{unsigned duration0=0,level0=0,duration1=0,level1=0;};
@@ -47,7 +45,7 @@ int main(){
  }
  std::cout<<"12000 trames RGB/GRB avec gigue, 24000 erreurs rejetees\n";
  initialiser();avance(1500);assert(etat.source==Source::Demo);
- bool vus[38]={};
+ bool vus[160]={};
  for(int i=0;i<120000;i+=10){avance(1500+i);if(etat.courant)vus[etat.courant]=true;}
  for(int i=1;i<=37;i++)assert(vus[i]);
  tick=130000;
@@ -60,7 +58,7 @@ int main(){
  cmd("lier 07 ff0000");Trame rouge{};for(auto&c:rouge.c)c={255,0,0};
  etat.recevoir(rouge,tick);assert(etat.courant==7);
  etat.recevoir(f,tick);assert(etat.courant==7);etat.recevoir({},tick);assert(!etat.courant);
- for(unsigned i=1;i<=39;i++){
+ for(unsigned i=1;i<=54;i++){
   auto spec=fabriquer(i,i+50,i%2);auto s=fil(spec,r,true,false);
   assert(decoder(s.data(),s.size(),a)&&speciale(a));etat.recevoir(a,tick);
   assert((unsigned)etat.courant==i);
@@ -84,7 +82,7 @@ int main(){
  cmd("auto");assert(etat.source==Source::Direct);
  etat.choisir(Source::Simple,8,UINT32_MAX-900);avance(550);assert(etat.courant==8);
  avance(705);assert(etat.courant==0);
- std::cout<<"Demo, regles, doublons, commandes 0 a 39 et debordement de millis OK\n";
+ std::cout<<"Demo, regles, doublons, commandes 0 a 54 et debordement de millis OK\n";
  cmd("test");animer();assert(affichait&&suivi.essai);
  cmd("paupieres 81 09");assert(suivi.but.haut>.80f&&suivi.but.bas<.1f);
  cmd("humeur 2");assert(suivi.but.colere==1);cmd("clin");assert(suivi.cligne);
@@ -95,9 +93,39 @@ int main(){
  assert(affichait&&suivi.personne.x==500);
  tick+=2700;animer();assert(!affichait);
  cmd("suivi");animer();assert(affichait);cmd("miroir 1");assert(suivi.miroir);
+ cmd("trio");assert(longueur()==3);
+ uint32_t debut=tick;
+ for(int i=40;i<=42;i++){
+  assert(etat.courant==i&&duree(i)>0);
+  tick+=duree(i);
+  avance(tick);
+ }
+ assert(etat.courant==40&&tick-debut==26000);
+ cmd("suite");assert(longueur()==12);debut=tick;
+ for(int i=43;i<=54;i++){assert(etat.courant==i);tick+=duree(i);avance(tick);}
+ assert(etat.courant==43&&tick-debut==98000);
+ cmd("film");assert(longueur()==15);debut=tick;
+ for(int i=40;i<=54;i++){assert(etat.courant==i);tick+=duree(i);avance(tick);}
+ assert(etat.courant==40&&tick-debut==124000);
+ cmd("auto");
+ auto lire=[&](const char *chaine){
+  FILE *file=tmpfile();assert(file);
+  fputs(chaine,file);rewind(file);bool ok=sd.lire(file);
+  fclose(file);return ok;
+ };
+ assert(!lire("AUTO=1\n55\n"));assert(!lire("0\n"));assert(!lire("60 90\n"));
+ assert(!lire("AUTO=1\n"));
+ assert(lire("# programme\r\nAUTO=1\r\n040\r\n54\n001\n"));
+ assert(sd.autoStart&&sd.taille==3);
+ cmd("carte");assert(etat.courant==40);
+ recevoirDonnees(rouge,tick);assert(etat.courant==40);
+ tick+=8400;avance(tick);assert(etat.courant==54);
+ tick+=duree(54);avance(tick);assert(etat.courant==1);
+ cmd("auto");assert(!suivi.desactive);
+ std::cout<<"15 scenes, duree et liste microSD OK\n";
  using namespace oeil;
  std::vector<uint16_t> base(W*W),dest(W*W),mini(N*N);
- assert(fond(base.data()));for(unsigned j=FIN_BASE;j<FIN_MASQUE;j+=4){
+ assert(fond(base.data()));for(unsigned j=FIN_BASE;j<FIN_MASQUE;j+=4+masque[j+3]){
   assert((masque[j+2]>>2)<30);assert((masque[j]|(masque[j+1]<<8)|((masque[j+2]&3)<<16))<W*W);
  }
  Agrandisseur agr;

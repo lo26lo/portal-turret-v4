@@ -31,7 +31,16 @@ const comp=await page.evaluate(()=>{
  }
  close();return [bytes,spots];
 });
-let blob=Buffer.from([...comp[0],...comp[1]]);
+const initial=comp[1],runs=[];
+for(let i=0;i<initial.length;){
+ let j=initial[i]|(initial[i+1]<<8)|((initial[i+2]&3)<<16),f=initial[i+2]>>2;
+ const index=runs.length; runs.push(initial[i],initial[i+1],initial[i+2],0);
+ for(let k=0;k<255&&i<initial.length;k++){
+  if((initial[i]|initial[i+1]<<8|(initial[i+2]&3)<<16)!==j+k||initial[i+2]>>2!==f)break;
+  runs[index+3]++;runs.push(initial[i+3]);i+=4;
+ }
+}
+let blob=Buffer.from([...comp[0],...runs]);
 const out=path.join(__dirname,'../OeilTourelle/src');
 const lines=['.section .rodata.masque,"a",@progbits','.balign 4','.global masque','masque:'];
 for(let i=0;i<blob.length;i+=64)lines.push('.byte '+blob.subarray(i,i+64).join(','));

@@ -1,0 +1,38 @@
+MICROSD  /  Lecteur externe SPI facultatif
+
+Débranche l’alimentation et vérifie le brochage proposé en page 8 de
+Guide-LD2450.pdf. Utilise un lecteur et des niveaux logiques 3,3 V.
+Ne relie pas une sortie 5 V à une entrée de la Waveshare. GPIO0 est aussi
+BOOT. Laisse cette ligne au niveau haut pendant le démarrage normal.
+Le montage est à valider sur ta carte. Le lecteur est désactivé par défaut.
+
+1. Avec une microSD déjà en FAT32, copie le dossier OEIL à sa racine.
+   Garde une sauvegarde de tout fichier LECTURE.TXT déjà présent.
+   Le chemin attendu est /OEIL/LECTURE.TXT, sans le dossier MicroSD.
+2. Ouvre OEIL/LECTURE.TXT dans un éditeur de texte. L’exemple contient
+   043 à 054 sur douze lignes. Tu peux modifier l’ordre ou ajouter
+   des commandes de 001 à 054. Par défaut, AUTO=0 donne la priorité au
+   fonctionnement normal. Remplace cette ligne par AUTO=1 pour démarrer
+   la liste en boucle dès l’allumage.
+3. Insère la microSD hors tension. Avec la télécommande USB, envoie sd 1
+   puis redémarre. Envoie etat pour vérifier la lecture de la liste.
+4. AUTO=1 lance la séquence en boucle au démarrage. AUTO=0 la garde en
+   mémoire pour la commande carte. Les modes trio, suite, film et carte mettent le
+   suivi en pause et ignorent les couleurs ordinaires pendant la lecture.
+   Envoie auto pour retrouver le suivi. La commande sd 0 désactive la
+   lecture de la microSD au prochain redémarrage.
+
+Format texte simple ASCII, sans marque BOM. Une ligne AUTO=0 ou AUTO=1,
+puis un numéro de 1 à 54 par ligne. Maximum 256 entrées. Tu peux répéter
+des scènes. Un # commence un commentaire. Maximum 94 caractères par ligne.
+En cas d’erreur de lecture, aucune liste n’est lancée et la carte n’est
+jamais formatée. Après chaque changement du fichier, redémarre l’œil.
+La carte est démontée après la lecture. Aucun MP4 n’est lu par l’ESP.
+
+Exemple d’enchaînement de 5 scènes
+AUTO=1
+038
+040
+041
+042
+013

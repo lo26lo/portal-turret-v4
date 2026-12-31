@@ -11,6 +11,7 @@ struct Expression {
 struct Pose {
  float angle=0,proche=0,ferme=0;
  Expression e;
+ int vertical=0,taille=0;
 };
 // Réponse amortie, avec conservation de la vitesse lors d'un changement
 // de consigne. Les unités de dt sont les secondes, indépendantes du radar.

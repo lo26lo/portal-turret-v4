@@ -8,7 +8,7 @@
 #include "rendu.h"
 #include "dessin.h"
 #include "raccord.h"
-#include "carte.h"
+#include "acteur.h"
 
 namespace {
 using namespace oeil;
@@ -21,6 +21,7 @@ uint8_t *jpeg;
 Agrandisseur moteur;
 Raccord transition;
 regard::Calques couchesMobiles;
+jeu::Acteur acteur;
 int derniere=-1;
 bool IRAM_ATTR transmis(esp_lcd_panel_io_handle_t,esp_lcd_panel_io_event_data_t*,void*ctx){
  BaseType_t reveil=pdFALSE;
@@ -51,9 +52,12 @@ void rafraichir(){
  }
  if(xSemaphoreTake(fin,pdMS_TO_TICKS(400))!=pdTRUE)ESP_ERROR_CHECK(ESP_ERR_TIMEOUT);
 }
-bool decoder(uint8_t *source,size_t taille,int n){
+bool decoderImage(int n){
+ const Plan &v=photos[n];
+ if(v.taille+ENTETE>CAPACITE)return false;
+ memcpy(jpeg+ENTETE,images+v.offset,v.taille);
  esp_jpeg_image_cfg_t c{};esp_jpeg_image_output_t out{};
- c.indata=source;c.indata_size=taille;c.outbuf=(uint8_t*)mini;
+ c.indata=jpeg;c.indata_size=ENTETE+v.taille;c.outbuf=(uint8_t*)mini;
  c.outbuf_size=N*N*2;c.out_format=JPEG_IMAGE_FORMAT_RGB565;c.out_scale=JPEG_IMAGE_SCALE_0;
  c.flags.swap_color_bytes=0;
  esp_err_t r=esp_jpeg_decode(&c,&out);
@@ -62,19 +66,6 @@ bool decoder(uint8_t *source,size_t taille,int n){
  }
  moteur.agrandir(mini,cadre);return true;
 }
-bool decoderImage(int n){
- const Plan &v=photos[n];
- if(v.taille+ENTETE>CAPACITE)return false;
- memcpy(jpeg+ENTETE,images+v.offset,v.taille);
- return decoder(jpeg,ENTETE+v.taille,n);
-}
-bool decoderCarte(int n){
- size_t taille=0;
- const uint8_t *p=carte::lire(n,taille);
- if(p&&decoder(const_cast<uint8_t*>(p),taille,n))return true;
- carte::fermer();return false;   // l'application quitte alors l'animation
-}
-constexpr int CLE_CARTE=100000;  // au-delà des images compilées
 }
 bool fonduEnCours(){return transition.enCours();}
 void preparerImage(int cle,uint32_t t){transition.avancer(cle,t,cadre);}
@@ -93,8 +84,12 @@ void ecranInit(){
  couchesMobiles.verre=(uint16_t*)ps_malloc(144*144*2);
  couchesMobiles.coque=(uint16_t*)ps_malloc(octets);
  if(!couchesMobiles.coque||!couchesMobiles.verre||!couchesMobiles.iris)ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
+
  if(!couchesMobiles.charger())ESP_ERROR_CHECK(ESP_ERR_INVALID_SIZE);
  if(!fond(base))ESP_ERROR_CHECK(ESP_ERR_INVALID_SIZE);
+ acteur.repos=(uint16_t*)ps_malloc(octets);
+ if(!acteur.repos)ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
+ acteur.init(couchesMobiles,base);
  // CO5300 Waveshare, 40 MHz QSPI, première colonne physique 6.
  spi_bus_config_t b{};b.sclk_io_num=11;b.data0_io_num=12;b.data1_io_num=13;
  b.data2_io_num=14;b.data3_io_num=15;
@@ -115,15 +110,10 @@ void ecranInit(){
 }
 void publier(int id,uint32_t age,const Trame &f,bool noir,bool force){
  if(noir){if(derniere==-2&&!force)return;memset(cadre,0,octets);derniere=-2;}
+ else if(id>=40&&id<=int(MAX_ID)){acteur.dessiner(couchesMobiles,cadre,base,id,age);derniere=-5;}
  else if(id<=2){
   if(id==0&&!force&&derniere==-3){if(transition.enCours())rafraichir();return;}
   direct(cadre,base,f,id,age);derniere=id?-1:-3;
- }else if(id>=carte::PREMIER){
-  const int n=carte::indice(age);
-  if(derniere==CLE_CARTE+n&&!force){if(transition.enCours())rafraichir();return;}
-  if(derniere<0)memcpy(cadre,base,octets);
-  if(!decoderCarte(n)){direct(cadre,base,f,1,age);derniere=-1;}
-  else derniere=CLE_CARTE+n;
  }else{
   int n=indice(id,age);if(derniere==n&&!force){if(transition.enCours())rafraichir();return;}
   if(derniere<0)memcpy(cadre,base,octets);

@@ -29,10 +29,10 @@ struct Calques {
  void image(uint16_t *buf,const uint16_t *base,const Pose &p){
   const float a=p.angle,ouvert=1-p.ferme;
   const auto &e=p.e;
-  const int dx=lroundf(66*a),cx=C+lroundf(77*a),cy=C-5;
-  const int r=58+int(p.proche*6+.5f);
+  const int dx=lroundf(66*a),cx=C+lroundf(77*a),cy=C-5+p.vertical;
+  const int r=58+int(p.proche*6+.5f)+p.taille;
   const int scale=(58<<12)/r;
-  int16_t coord[132],poids[132];
+  int16_t coord[170],poids[170];
   for(int x=-r;x<=r;x++){coord[x+r]=72+((x*scale)>>12);poids[x+r]=((x*scale)>>7)&31;}
   for(int i=C-rayon;i<C+rayon;i++){
    float x=i-C+.5f,u=x/rayon;
@@ -55,7 +55,8 @@ struct Calques {
    int ry=y-cy,rr=r*r-ry*ry;
    const int largeur=rr>0?int(sqrtf(rr)):-1;
    const uint16_t *lentille=largeur>=0?verre+coord[ry+r]*V:verre;
-   const auto *c=coque+y*W,*s=iris+(y+5)*W;
+   int sy=y+5-p.vertical;
+   const auto *c=coque+y*W,*s=iris+(sy<0?0:sy>=W?W-1:sy)*W;
    for(int i=g;i<d;i++){
     int h=y*32-haut[i],b=bas[i]-y*32;
     int v=h<b?h:b;

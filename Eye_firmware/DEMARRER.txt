@@ -1,7 +1,20 @@
-ŒIL DE TOURELLE     /     VERSION 1.4 • LD2450 + CARTE SD
+ŒIL DE TOURELLE     /     VERSION 1.5 • LD2450
 Waveshare ESP32-S3-Touch-AMOLED-1.32 • 466 × 466 • Flash 8 Mo • PSRAM 8 Mo
-37 animations + 2 scènes • Carte microSD facultative pour en ajouter
+37 classiques + 2 montages + 15 scènes • microSD externe en option
 
+
+00   Jeu de regard II
+────────────────────────────────────────────────────────────────────────
+Ouvre le lecteur index.html un niveau plus haut ou le film Jeu-de-regard-II.mp4.
+Simulation-ESP.mp4 montre les quinze scènes calculées par le moteur embarqué
+sur ordinateur. Envoie suite pour voir les douze nouveautés (43 à 54),
+trio pour les trois premières (40 à 42) et film pour les quinze (40 à 54).
+Pour les régler séparément, utilise jouer 43, boucle 48 ou jouer 54.
+Envoie auto pour reprendre le suivi. Les numéros 01 à 39 sont conservés.
+La carte microSD est optionnelle. Lis MicroSD/NOTICE.txt et la page 8 du guide.
+Les nouvelles scènes occupent l’écran du début à la fin. Elles mettent
+l’affichage du suivi en pause. La position du radar continue à être reçue.
+Les anciennes sélections de la version 1.3 ne conviennent plus à cette version.
 
 FLUIDITÉ   Voir la page 7 du guide et Essai-LD2450.mp4.
 Clique sur Aller-retour puis sur les boutons d’expression en haut de la
@@ -13,12 +26,6 @@ Pour écouter directement le TX du radar sur J1.5, choisis « entrée radar »
 dans la télécommande (commande ASCII entree radar) puis redémarre.
 Déconnecte l’ancienne sortie LED côté tourelle avant de brancher le TX.
 Ne raccorde jamais deux sorties sur le même fil.
-
-NOUVEAU EN 1.4   Animations supplémentaires sur carte microSD (partie 06).
-Sans lecteur ni carte, l’œil fonctionne comme avant.
-La programmation à l’adresse 0x0 efface les réglages : si tu utilises le
-radar, renvoie « entree radar » (et « miroir 1 » si besoin), puis redémarre.
-
 
 01   Premier essai avec l’USB seul
 ────────────────────────────────────────────────────────────────────────
@@ -47,7 +54,7 @@ Installation avec Chrome ou Edge sur ordinateur
 Option en ligne de commande, avec Python et esptool 5
   Remplace COM7 par le port de ta Waveshare. Sur macOS ou Linux,
   utilise par exemple /dev/cu.usbmodem… ou /dev/ttyACM0 et python3.
-  Depuis le dossier Projet-Tourelle, utilise ces commandes pour
+  Depuis le dossier Carte, utilise ces commandes pour
   installer l’outil, sauvegarder la flash puis installer le programme.
 
   python -m pip install esptool==5.1.0
@@ -63,7 +70,7 @@ Option en ligne de commande, avec Python et esptool 5
 Ouvre Telecommande.html dans Chrome ou Edge sur ordinateur. Ce fichier
 fonctionne localement par USB. Ferme d’abord l’outil de programmation.
 Clique sur « Connecter la carte », choisis le port et essaie les deux
-boutons en bas des vignettes.
+boutons du groupe « Scènes complètes ».
 
   38   Éveil curieux   12,6 s
        Rotation → éclats → réveil → regard → clin d’œil → réassemblage
@@ -72,8 +79,10 @@ boutons en bas des vignettes.
        → tir lumineux → réassemblage
 
 Tu peux choisir n’importe quelle animation, la jouer en boucle ou
-régler la luminosité. « Démo complète » relance le défilé.
-« Mode auto » réactive le suivi et les couleurs. Sans trame reçue,
+régler la luminosité. « Les 37 classiques » relance le défilé.
+« Premier trio » joue les scènes 40 à 42 dans l’ordre.
+« Les 12 nouvelles » enchaîne 43 à 54. « Les 15 scènes » joue 40 à 54.
+« Mode automatique » réactive le suivi et les couleurs. Sans trame reçue,
 l’œil reste en veille rouge. Le bouton « Lire l’état » affiche les huit
 dernières couleurs et les compteurs dans le journal.
 
@@ -135,6 +144,7 @@ Exemple pour lancer « Alerte » avec le programme actuel de la tourelle
   4. Passe à un motif différent puis reviens au premier. La scène joue
      une fois, puis l’œil retrouve les dernières couleurs reçues.
 
+Ces règles s’appliquent en mode automatique.
 Les associations survivent au redémarrage. Chaque numéro conserve un
 motif et chaque motif désigne une seule action. Les 24 octets doivent
 correspondre exactement, luminosité comprise. Une couleur répétée en
@@ -151,7 +161,8 @@ envoyer le numéro d’animation sur le même fil si tu modifies la tourelle.
 • L’écran reste noir. Débranche DATA et l’alimentation de la tourelle.
   Redémarre sur USB seul. Vérifie la référence 1.32 et l’adresse 0x0.
   Regarde le journal série à 115200 bauds, puis envoie demo et etat.
-• La démo continue malgré DATA. Le compteur OK doit augmenter. Vérifie
+• La démo continue malgré DATA. Envoie auto pour quitter la liste.
+  Le compteur OK doit augmenter. Vérifie
   la masse, la tension, le numéro de contact, le sens du convertisseur
   et le nombre de pixels envoyés. RX=1 ou RX=2 indique une entrée prête.
 • Mauvais ordre ou mauvaise couleur. Consulte les réglages de config.h
@@ -160,51 +171,7 @@ envoyer le numéro d’animation sur le même fil si tu modifies la tourelle.
   Après un redémarrage, sélectionne à nouveau le port de la carte.
 
 Le firmware a été compilé et les tests logiciels ont réussi. Il reste
-à vérifier l’écran, les couleurs, la réception physique et le lecteur SD
-sur ta carte.
-
-
-06   Ajouter des animations sur carte microSD
-────────────────────────────────────────────────────────────────────────
-Module   Lecteur microSD en 3,3 V, sans régulateur ni convertisseur 5 V.
-         Par exemple Adafruit 4682, ou le petit module bleu de 17,9 mm à
-         6 broches marqué 3V3. JAMAIS de 5 V sur ces modules.
-
-  Waveshare J1            Module
-  J1.3   3V3              3V3 (3V)
-  J1.1   GND              GND
-  J1.11  TXD, GPIO43      CLK (SCK)
-  J1.12  RXD, GPIO44      CMD (MOSI, SI)
-  J1.6   GPIO2            D0 (MISO, SO)
-  rien                    CS (D3), D1, D2, DET
-
-Coupe toute alimentation avant de câbler. Fils de 10 cm au maximum. Le
-module doit avoir des résistances de rappel (10 à 50 kΩ) sur ses lignes.
-L’Adafruit 4682 en a (47 kΩ). Le module bleu porte la mention 10K.
-Suis les noms écrits sur le module, pas l’ordre des broches.
-
-  1. Formate la carte en FAT32 (32 Go au maximum).
-  2. Ouvre Convertisseur.html dans Chrome ou Edge. Choisis une vidéo ou un
-     GIF, règle le cadrage et crée le fichier « .oeil ».
-  3. Copie ce fichier à la racine de la carte SD, pas dans un dossier.
-     CarteSD/chargement.oeil est un exemple prêt à copier.
-  4. Mets la carte dans le module, puis démarre l’œil.
-
-  sd             relit la carte et donne la liste numérotée
-  sd 3           joue la troisième animation une fois
-  sd 3 boucle    la répète, « auto » pour arrêter
-  hasard 30      pendant la veille, joue une animation au hasard toutes les
-                 30 secondes environ (celles de l’œil et celles de la carte).
-                 De 5 à 999 secondes. hasard 0 l’arrête (réglage de départ)
-
-« hasard » est enregistré. Une personne détectée interrompt l’animation et
-l’œil la suit aussitôt. La démo et le bouton BOOT passent aussi les
-animations de la carte. Les mêmes commandes sont dans la télécommande.
-
-  • « Aucune carte SD lisible » : vérifie le câblage, le format FAT32 et le
-    sens de la carte, puis renvoie sd.
-  • Un fichier abîmé est ignoré. Une carte retirée en marche ne bloque pas
-    l’œil : il revient à la veille ou au suivi.
+à vérifier l’écran, les couleurs et la réception physique sur ta carte.
 
 Brochage Waveshare
 https://www.waveshare.com/img/devkit/ESP32-S3-Touch-AMOLED-1.32/ESP32-S3-Touch-AMOLED-1.32-details-25.jpg

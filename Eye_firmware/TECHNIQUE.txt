@@ -1,22 +1,39 @@
-VERSION 1.4   /   CARTE SD
-lecteur.cpp monte la carte par le contrôleur SDMMC, un fil de données,
-20 MHz puis 5 MHz en cas d’échec. Broches dans config.h (SD_CLK, SD_CMD,
-SD_D0). Elle n’est jamais formatée. GPIO43 et 44 sont l’UART0 : la console
-passe par l’USB, et les messages du démarrage sortent sur CLK avant que la
-carte ne soit utilisée, ce qui est sans effet.
+VERSION 1.5    /    JEU DE REGARD II
 
-carte.cpp lit une image à la fois, sans charger l’animation entière. 200
-fichiers au maximum, noms de 31 caractères au plus. film.h décrit et vérifie
-le format « .oeil » : images JPEG de 192 x 192 agrandies comme les clips 03
-à 37, une table des instants, 2000 images et 10 minutes au maximum. Si une
-lecture échoue, l’animation est abandonnée.
+  suite              boucle sur 43 à 54, 1 min 38
+  film               boucle sur 40 à 54, 2 min 04
+  trio               boucle sur les trois scènes pendant 26 secondes par tour
+  jouer 40           Pas vu
+  jouer 41           Le dernier rebond
+  jouer 42           C’est toi
+  jouer 48           Surtout, ne pas rire
+  boucle 40          répéter la scène choisie
+  carte              lancer la liste microSD chargée au démarrage
+  sd 1               activer le lecteur au prochain démarrage
+  sd 0               désactiver le lecteur au prochain démarrage
+  auto               reprendre l’affichage automatique
 
-La fluidité sur la carte reste à mesurer. Si une animation saccade, refais-la
-avec 15 images par seconde.
+Le programme traite les commandes 01 à 54. Les numéros 40 à 54 ont un sens
+différent de celui de la version 1.3. Les données du radar sont reçues
+pendant les séquences. En mode trio, suite, film ou carte, les couleurs ordinaires
+sont mises de côté pour le retour au mode automatique.
 
-Test sur ordinateur, depuis un dossier vide (P = dossier du projet)
-  g++ -std=c++17 -O2 -I "$P/tests/substituts" "$P/tests/carte.cpp" "$P/OeilTourelle/src/carte.cpp" -o carte
-  ./carte
+Le lecteur HTML utilise le tracé vectoriel original et les mouvements de
+Sources/jeu.js. Le fichier Sources/partition.cjs convertit ces courbes en
+17 paramètres interpolés sur la carte. Le moteur acteur.h assemble les
+textures du regard en 466 × 466, avec des reflets et ombres simplifiés.
+La vitesse visée est de 30 images par seconde. Les mesures physiques
+restent à effectuer sur la carte. La microSD sert à choisir une séquence.
+Aucune vidéo n’est lue par la Waveshare.
+
+Depuis la racine Jeu-de-regard-II, lance node Sources/partition.cjs après
+avoir modifié les gestes, puis recompile la carte. Cette commande remplace
+partitionJeu.h. Les MP4 et le code intégré au lecteur HTML restent figés.
+Pour essayer le moteur du microcontrôleur sur Linux, depuis le dossier Carte
+avec g++ et FFmpeg, utilise les deux commandes suivantes.
+
+  g++ -O2 -std=c++17 tests/jeu.cpp OeilTourelle/src/couches.S OeilTourelle/src/masque.S -Wl,-z,noexecstack -o essai
+  ./essai | ffmpeg -f rawvideo -s 466x466 -pix_fmt rgb565le -framerate 30 -i - -vf scale=out_color_matrix=bt709,format=yuv420p -c:v libx264 -colorspace bt709 -crf 14 rendu.mp4
 
 VERSION 1.2   /   TRANSITIONS
 Le suivi et les six expressions utilisent une réponse amortie du second
@@ -120,9 +137,6 @@ par ligne. Ferme Telecommande.html avant d’ouvrir le moniteur série.
   auto                 suivi auto, sinon dernières couleurs ou veille
   off                  écran noir jusqu’à une autre commande ou un changement
   lum 120              luminosité de 1 à 255, jusqu’au redémarrage
-  sd                   relit la carte SD et liste ses animations
-  sd 3 [boucle]        joue l’animation 3 de la carte
-  hasard 30            animation au hasard pendant la veille, 0 = arrêt
   etat                 état RX, mémoire, clip et dernière trame reçue
   apprendre 08         associe la dernière trame de couleurs au tir
   lier 08 FFFFFF       associe huit pixels blanc pur au tir
@@ -131,8 +145,7 @@ par ligne. Ferme Telecommande.html avant d’ouvrir le moniteur série.
 
 Modes de etat
   0 attente   1 direct   2 lecture simple   3 boucle   4 démo   5 écran noir
-Le journal suivi auto, sinon dernières couleurs ou veille lue au moment de la
-commande etat. Les huit cases sont mises à jour avec « Lire l’état ».
+Les huit cases sont mises à jour avec « Lire l’état ».
 Le récepteur écarte les répétitions consécutives. Un motif mémorisé
 interrompt une lecture précédente. Une nouvelle couleur ordinaire pendant
 une lecture simple reste en mémoire jusqu’à la fin de l’animation.
@@ -151,6 +164,22 @@ CATALOGUE
   11  Regard             24  Émerveillement     37  Recharge
   12  Clignement         25  Chagrin            38  Éveil curieux
   13  Réassemblage       26  Panique            39  Alerte
+
+40    Pas vu                          8,4 s
+41    Le dernier rebond               8,2 s
+42    C’est toi                       9,4 s
+43    Le mot de passe                8,0 s
+44    Le monte-charge                7,6 s
+45    Ne cligne pas                  8,4 s
+46    Le balancier                   8,0 s
+47    Le grain de sable              8,2 s
+48    Surtout, ne pas rire           8,2 s
+49    L’arbitre                      7,4 s
+50    On la refait                   7,6 s
+51    Contre la vitre                8,4 s
+52    La relève                      8,8 s
+53    À contretemps                  7,4 s
+54    À demain                      10,0 s
 
 OPTION POUR LA CARTE ÉMETTRICE
 Si tu veux commander une animation par son numéro depuis ton propre
@@ -172,7 +201,7 @@ N’applique ni gamma, ni limitation de luminosité, ni conversion automatique
     5 à 7    0            0            0
     8        0x53         0x33         0x21
 
-Numéro en décimal de 1 à 39. Zéro ramène au mode direct. Boucle vaut
+Numéro en décimal de 1 à 54. Zéro ramène au mode direct. Boucle vaut
 0 ou 1. Incrémente la séquence modulo 256 à chaque nouvelle action.
 Pour fiabiliser la transmission, envoie trois fois la même commande
 avec le même compteur à 10 ms d’intervalle. Laisse le fil au niveau
@@ -187,7 +216,7 @@ rotation sont affichées en 466 × 466. Les clips 03 à 37 utilisent
 dans la zone centrale de 432 × 432, avec un masque circulaire et la
 bordure à la résolution de la dalle. La sélection privilégie les instants
 où le mouvement est le plus marqué et conserve la durée des clips.
-La fluidité sur la carte reste à mesurer. Ces clips sont dans la flash.
+La fluidité sur la carte reste à mesurer. Aucune carte SD requise.
 Apercu-test.png montre quatre rendus du moteur logiciel.
 
 RECOMPILER DANS ARDUINO IDE 2
@@ -204,11 +233,11 @@ dossier src complet. Aucune autre bibliothèque Arduino à installer.
   USB CDC On Boot   Enabled
   Partition Scheme  Custom
 
-Avec Arduino CLI, depuis le dossier Projet-Tourelle
+Avec Arduino CLI, depuis le dossier Carte
   arduino-cli compile --fqbn esp32:esp32:esp32s3:CDCOnBoot=cdc,USBMode=hwcdc,FlashSize=8M,PartitionScheme=custom,PSRAM=opi,FlashMode=qio --export-binaries OeilTourelle
 
 Le schéma personnalisé réserve 8 257 536 octets à l’application, sans
-mise à jour OTA. La version fournie occupe 8 209 504 octets dans cette
+mise à jour OTA. La version fournie occupe 8 218 336 octets dans cette
 partition. L’IDE peut afficher un maximum générique de 16 Mo en mode
 Custom. Respecte la limite réelle de la partition après toute modification.
 Pour programmer à l’adresse 0x0, utilise exclusivement l’image fusionnée
@@ -233,7 +262,7 @@ retentés après erreur. Les règles sont enregistrées en NVS.
 
 TESTS SUR ORDINATEUR
 Depuis un dossier de travail vide sous Linux avec g++, FFmpeg et ffprobe,
-lance bash /chemin/vers/Projet-Tourelle/tests/test.sh. Le script génère
+lance bash /chemin/vers/Carte/tests/test.sh. Le script génère
 des fichiers temporaires dans le dossier courant. Le test valide le
 décodage de 12 000 trames simulées, le rejet de 24 000 trames altérées,
 les commandes, les scènes, le masque et les images par FFmpeg.
@@ -246,13 +275,13 @@ Les fichiers sources de rendu sont déjà prêts à compiler. Pour les
 régénérer, travaille sur une copie. Les scripts écrasent les ressources
 dans OeilTourelle/src. Utilise Node.js 24, FFmpeg, ffprobe, Chromium,
 sharp et playwright. Indique le chemin de Chromium dans CHROME si besoin.
-Fournis les 37 MP4 du dossier Clips du pack graphique à 466 × 466 et
+Fournis les 37 MP4 du dossier ../Base/Clips à 466 × 466 et
 60 images/s, dans l’ordre d’origine. Utilise un cache vide à chaque
 changement des vidéos.
 
   npm install sharp playwright
   node outil/masque.cjs
-  node outil/pack.cjs /chemin/vers/Clips cache_vide
+  node outil/pack.cjs ../Base/Clips cache_vide
 
 Référence pour le pilote de l’écran
 https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.32

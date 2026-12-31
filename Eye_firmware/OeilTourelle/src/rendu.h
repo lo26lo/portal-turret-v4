@@ -43,13 +43,15 @@ inline void direct(uint16_t *dest,const uint16_t *base,const Trame &f,int type,u
    couleur[s]={uint8_t(182+73*v),uint8_t(21+191*v),uint8_t(15+171*v)};
   }
  }
- for(unsigned n=FIN_BASE;n<FIN_MASQUE;n+=4){
+ for(unsigned n=FIN_BASE;n<FIN_MASQUE;){
   const uint8_t *m=masque+n;
-  const unsigned j=m[0]|(m[1]<<8)|((m[2]&3)<<16);
+  unsigned j=m[0]|(m[1]<<8)|((m[2]&3)<<16);
   const auto c=couleur[m[2]>>2];
-  const unsigned h=m[3],b=dest[j];
+  n+=4;for(int i=0;i<m[3];++i,++j){
+  const unsigned h=masque[n++],b=dest[j];
   dest[j]=rgb(((b>>8)&248)+((c.r*h+128)>>8),((b>>3)&252)+((c.g*h+128)>>8),
               ((b<<3)&248)+((c.b*h+128)>>8));
+  }
  }
 }
 // Interpolation bilinéaire RGB565 avec les trois canaux espacés sur 32 bits.

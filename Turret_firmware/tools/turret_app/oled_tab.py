@@ -1,4 +1,5 @@
-"""OLED tab: the debug screen of the turret, all its settings, and its mood page.
+"""OLED tab: the debug screen of the turret, all its settings, its mood page, and the round
+AMOLED screen that can replace the ring (amoled_eye.py: flash it, its console, EyeLink).
 
 No API or device access: the window sends the console commands (signal `command`),
 the settings to save (signal `save`), asks for a screenshot (`screenshot`) or a reboot
@@ -24,8 +25,10 @@ from PySide6.QtWidgets import (
 )
 
 try:
+    from .amoled_eye import AmoledEyeBox
     from .widgets import ScreenView
 except ImportError:  # run as a script from tools/turret_app
+    from amoled_eye import AmoledEyeBox  # type: ignore
     from widgets import ScreenView
 
 # Options of the settings, in their order (src/settings/Settings.cpp).
@@ -283,8 +286,14 @@ class OledPanel(QWidget):
         faces.setWordWrap(True)
         faces.setStyleSheet("color: gray; font-size: 11px")
         right.addWidget(faces)
-        right.addStretch()
-        outer.addWidget(self.box("Mood page", right), 4)
+        column = QVBoxLayout()
+        column.addWidget(self.box("Mood page", right))
+        # The round AMOLED screen that can replace the ring: flash it, talk to it, EyeLink.
+        self.amoled = AmoledEyeBox()
+        self.amoled.save.connect(self.save)
+        column.addWidget(self.amoled)
+        column.addStretch()
+        outer.addLayout(column, 4)
         self.sync(None, "offline")
 
     @staticmethod
@@ -307,6 +316,7 @@ class OledPanel(QWidget):
     def load_settings(self, rows):
         """The settings table ([{key, value, ...}]): fills the fields."""
         values = {row["key"]: row["value"] for row in rows}
+        self.amoled.load_settings(values)
         for key, combo in (("Language", self.language), ("OledType", self.oled_type), ("OledMood", self.mood_mode)):
             if key in values:
                 combo.setCurrentIndex(int(values[key]))

@@ -12,7 +12,8 @@ MOOD = {"profile": "grumpy", "energy": 58, "annoyance": 61, "curiosity": 25, "tr
         "face": "angry", "gaze": [0.5, 0.0]}
 SETTINGS = [{"key": "Language", "value": 1}, {"key": "OledType", "value": 2}, {"key": "OledAnim", "value": False},
             {"key": "OledFlip", "value": True}, {"key": "OledContrast", "value": 120},
-            {"key": "OledSleepS", "value": 0}, {"key": "OledFace", "value": True}, {"key": "OledMood", "value": 2}]
+            {"key": "OledSleepS", "value": 0}, {"key": "OledFace", "value": True}, {"key": "OledMood", "value": 2},
+            {"key": "EyeLink", "value": True}]
 
 
 class OledPanelTests(unittest.TestCase):
@@ -41,6 +42,9 @@ class OledPanelTests(unittest.TestCase):
         self.assertEqual(self.panel.contrast.value(), 120)
         self.assertEqual(self.panel.sleep.text(), "never")
         self.assertEqual(self.panel.mood_mode.currentIndex(), 2)
+        self.assertTrue(self.panel.amoled.link.isChecked())  # the AMOLED eye section is here too
+        self.panel.amoled.link.click()
+        self.assertEqual(self.saved[-1], {"EyeLink": "false"})
         self.panel.anim.click()
         self.assertEqual(self.saved[-1], {"OledAnim": "true"})
         self.panel.contrast.setValue(200)

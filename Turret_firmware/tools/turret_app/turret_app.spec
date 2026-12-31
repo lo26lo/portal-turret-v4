@@ -8,14 +8,20 @@
 # and attaches TurretApp-windows.zip to every release.
 import os
 
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+
 here = os.path.dirname(os.path.abspath(SPEC))
+# esptool flashes the AMOLED eye (Mood tab): its flasher stubs are data files, its
+# targets are imported by name.
+esptool_datas = collect_data_files("esptool") + collect_data_files("esp_pylib")
+esptool_imports = collect_submodules("esptool") + collect_submodules("esp_pylib")
 
 a = Analysis(
     [os.path.join(here, "app.py")],
     pathex=[here, os.path.dirname(here)],
     binaries=[],
-    datas=[(os.path.join(here, "assets"), "assets")],  # the turret pictures of the Status tab
-    hiddenimports=["pyqtgraph", "PySide6.QtWidgets", "PySide6.QtGui", "PySide6.QtCore"],
+    datas=[(os.path.join(here, "assets"), "assets")] + esptool_datas,  # the turret pictures of the Status tab
+    hiddenimports=["pyqtgraph", "PySide6.QtWidgets", "PySide6.QtGui", "PySide6.QtCore"] + esptool_imports,
     hookspath=[],
     runtime_hooks=[],
     excludes=["PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.Qt3DCore", "PySide6.QtQuick",

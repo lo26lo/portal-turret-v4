@@ -1264,9 +1264,14 @@ class MainWindow(QMainWindow):
         self.oled_panel.command.connect(self.run)
         self.oled_panel.save.connect(self.set_values)
         self.oled_panel.reboot.connect(self.reboot)
+        # The AMOLED eye is an ESP32-S3 on USB too: never flash the port the turret is on.
+        self.oled_panel.amoled.turret_port = lambda: getattr(self.api, "host", "")
         self.screen_view = self.oled_panel.screen_view
         self.oled_panel.screenshot.connect(lambda: self.files.save_screenshot(self.screen_view))
-        return self.oled_panel
+        area = QScrollArea()  # four groups: it scrolls rather than being cut on a small screen
+        area.setWidgetResizable(True)
+        area.setWidget(self.oled_panel)
+        return area
 
     def sync_log_refresh(self):
         self.poller.want_log = self.tabs.currentWidget() is self.log_panel and self.log_panel.auto.isChecked()

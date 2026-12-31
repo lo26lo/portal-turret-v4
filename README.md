@@ -179,6 +179,7 @@ docs/design-plan.md        full design rationale, section by section
 docs/status-and-history.md current status, decisions and pitfalls, session by session
 docs/carte-v2-*.md         board v2: as-routed state, plan, KiCad guide (French)
 Turret_firmware/           Turret2 firmware (PlatformIO project) — see Turret_firmware/README.md
+Eye_firmware/              optional AMOLED eye (Waveshare ESP32-S3-Touch-AMOLED-1.32): sources, ready-to-flash image, tools; start with DEMARRER.txt (French)
 docs/firmware-plan.md      firmware design; docs/firmware-improvements.md: improvement plan and log
 docs/experiments.md        measurement notebook (oscilloscope, PPK2), no hardware change
 .github/workflows/         CI: firmware build (v0.1 and v2), native tests, web page check, README command check on every push
@@ -203,4 +204,4 @@ Open `Turret2_portable/Turret2.kicad_pro` with **KiCad 10.0.6 or later**. The PC
 - Community feedback from the portal-turret V4 discussions is summarised in design-plan §12b.
 - Turret2 board design: [lo26lo](https://github.com/lo26lo).
 
-The upstream repository does not include a license file at the time of writing; its files remain under their author's terms. The license for the Turret2 hardware files in `Turret2_portable/` is still to be added.
+The upstream repository does not include a license file at the time of writing; its files remain under their author's terms. `Eye_firmware/` is based on the "Œil de tourelle" v1.2 archive, which names no author and no license. The license for the Turret2 hardware files in `Turret2_portable/` is still to be added.

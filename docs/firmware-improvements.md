@@ -1401,3 +1401,7 @@ Demande de l'utilisateur : ajouter une carte SD à l'œil pour avoir plus d'anim
 - Lu sur les plans : le module Adafruit 4682 n'a ni régulateur ni convertisseur de niveau, et a 47 kΩ sur toutes ses lignes ; IO2, IO43 et IO44 ne servent à rien d'autre sur la carte Waveshare.
 - Vérifié sur PC : tests natifs 64 / 64 ; œil complet avec carte simulée (fichiers abîmés, carte retirée en marche, radar) ; fichiers du convertisseur relus par le décodeur JPEG d'Espressif et le moteur d'affichage de l'œil. **Rien sur le matériel.**
 - À voir sur la carte : la lecture à 20 MHz avec les fils réels, la fluidité (images par seconde dans `etat`), la place du module dans la coque.
+
+### 31.12.2026 — Firmware de l'œil ajouté au dépôt
+
+Demande de l'utilisateur : pousser sur GitHub. La version 1.4 de l'œil est maintenant dans `Eye_firmware/` (sources, `Flash/Oeil-S3-132.bin`, convertisseur, télécommande, notices), telle que remise dans l'archive. La CI ne la compile pas : seuls les tests de `Eye_firmware/tests/` existent, à lancer sur PC. L'archive 1.2 d'origine n'indique ni auteur ni licence.

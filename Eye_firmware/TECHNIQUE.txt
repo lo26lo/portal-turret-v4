@@ -1,0 +1,258 @@
+VERSION 1.4   /   CARTE SD
+lecteur.cpp monte la carte par le contrôleur SDMMC, un fil de données,
+20 MHz puis 5 MHz en cas d’échec. Broches dans config.h (SD_CLK, SD_CMD,
+SD_D0). Elle n’est jamais formatée. GPIO43 et 44 sont l’UART0 : la console
+passe par l’USB, et les messages du démarrage sortent sur CLK avant que la
+carte ne soit utilisée, ce qui est sans effet.
+
+carte.cpp lit une image à la fois, sans charger l’animation entière. 200
+fichiers au maximum, noms de 31 caractères au plus. film.h décrit et vérifie
+le format « .oeil » : images JPEG de 192 x 192 agrandies comme les clips 03
+à 37, une table des instants, 2000 images et 10 minutes au maximum. Si une
+lecture échoue, l’animation est abandonnée.
+
+La fluidité sur la carte reste à mesurer. Si une animation saccade, refais-la
+avec 15 images par seconde.
+
+Test sur ordinateur, depuis un dossier vide (P = dossier du projet)
+  g++ -std=c++17 -O2 -I "$P/tests/substituts" "$P/tests/carte.cpp" "$P/OeilTourelle/src/carte.cpp" -o carte
+  ./carte
+
+VERSION 1.2   /   TRANSITIONS
+Le suivi et les six expressions utilisent une réponse amortie du second
+ordre, avec vitesse limitée. Le code de animation.h réutilise la vitesse
+du déplacement en cours lors d’un changement de consigne. Le pas maximal
+de calcul est de 50 ms. Un nouveau clin est ignoré pendant les 280 ms de
+celui en cours. Les deux paupières s’animent séparément du regard.
+
+raccord.h gère les changements de scène. Une image RGB565 de 434 312 octets
+en PSRAM garde la dernière pose affichée. La transition dure 220 ms et
+se calcule pendant le transfert vers les tampons DMA. Si elle est
+interrompue, le moteur conserve la composition visible. La commande off
+coupe immédiatement. Les scènes composées 38 et 39 conservent leurs
+raccords internes. Les clips ne sont pas interpolés image par image.
+
+Pendant le suivi, la commande etat indique la cadence moyenne (images/s)
+et le plus grand intervalle entre débuts de rendu de la dernière fenêtre
+complète, d’environ une seconde. Le compteur des intervalles de plus de
+50 ms est cumulatif depuis le démarrage. Ce sont des mesures de la boucle
+logicielle, pas une mesure optique du balayage de la dalle.
+
+Le test tests/transitions.cpp vérifie les transitions interrompues et
+produit sequence.rgb, 360 images simulées à 30 i/s. Dans la séquence, les
+mesures de position arrivent à 10 Hz. Le calcul utilise des durées réelles
+et n’exige pas ces deux fréquences sur le montage.
+
+ŒIL DE TOURELLE   /   Notes techniques et commandes
+
+COMMANDES AJOUTÉES EN VERSION 1.1
+  test                 mouvement de gauche à droite sans radar
+  suivi                active le regard même sans détection et quitte le test
+  humeur 0             neutre. 1 méfiance, 2 colère, 3 rire, 4 ennui, 5 surprise
+  paupieres 65 15      fermeture haute et basse de 0 à 100, en pourcentage
+  clin                 clignement ponctuel, suivi maintenu
+  miroir 1             inverser le regard. 0 rétablit le sens initial
+  entree radar         UART 256000 8N1 sur GPIO1 après redémarrage
+  entree anneau        WS2812 GRB sur GPIO1 après redémarrage
+  auto                 quitte le test et rétablit le retour en veille
+
+La sélection d’entrée et le miroir sont mémorisés. Une commande d’expression,
+de paupières ou de clignement maintient l’œil ouvert hors détection.
+En mode test, elle garde le mouvement simulé. Reviens à auto pour rendre
+la priorité au radar et rétablir la veille. Un clip simple interrompt
+l’affichage du suivi, mais la dernière mesure reste actualisée.
+
+INTÉGRATION À L’ÉMETTEUR
+PontLD2450.ino est un exemple pour un second ESP32-S3 sous Arduino 3.3.7.
+Si la carte principale lit déjà le LD2450, conserve ce lecteur et récupère
+les coordonnées X et Y en mm dans ses données. Utilise le fichier ld2450.h
+de PontLD2450 et un compteur uint8_t sequence = 0 persistant. Utilise par
+exemple la boucle suivante avec un objet Adafruit NeoPixel déjà initialisé
+en GRB 800 kHz. N’applique pas de gamma ni de correction de luminosité.
+
+  ld::Mesure m{};
+  m.p[0] = {int16_t(x_mm), int16_t(y_mm)};
+  // Renseigner m.p[1] et m.p[2] si disponibles. Les absents restent à zéro.
+  uint8_t rgb[24];
+  ld::encoder(rgb, m, ++sequence);
+  for(int i=0;i<8;i++)
+    anneau.setPixelColor(i, rgb[i*3], rgb[i*3+1], rgb[i*3+2]);
+  anneau.show();
+
+Envoie aussi une mesure vide quand la détection disparaît. Envoie à chaque
+nouvelle mesure, même immobile, pour rafraîchir le délai de présence.
+Ne répète pas de coordonnées anciennes si le radar ne répond plus.
+Si ton code utilise un lecteur d’octets, appelle ld::Lecteur::ajouter sur
+chaque octet reçu, en complément du lecteur existant. N’installe pas de
+second consommateur de la même file UART. Deux envois WS2812 successifs
+doivent être séparés par au moins 300 µs de niveau bas. Les commandes
+existantes et les trames de position s’intercalent sur le même fil.
+
+Format de suivi en octets RGB avant permutation GRB
+  0..5      4F 45 49 4C 02 A7
+  6..17     trois paires X,Y en int16 little endian, unités mm, absent 0,0
+  18        compteur modulo 256
+  19..20    deux sommes de contrôle modulo 255, voir ld::controle
+  21..23    53 33 21
+Le LD2450 brut utilise un codage des signes différent. ld::Lecteur convertit
+les trois positions des trames de 30 octets AA FF 03 00 ... 55 CC.
+Le module ne fournit pas d’identité. La sélection suit la continuité de
+la position et peut changer de personne si deux trajets se croisent.
+
+TESTS SUPPLÉMENTAIRES
+À partir d’un répertoire de travail vide sous Linux, adapter la variable P
+  P=/chemin/vers/Tourelle-LD2450
+  g++ -std=c++17 -O2 "$P/tests/suivi.cpp" "$P/OeilTourelle/src/masque.S" "$P/OeilTourelle/src/couches.S" -Wl,-z,noexecstack -o suivi
+  ./suivi
+Le test écrit poses.rgb et film.rgb en RGB565 little endian 466 × 466.
+Pour régénérer les couches du regard depuis le dessin
+  node outil/regard.cjs
+
+COMMANDES USB
+Moniteur série à 115200 bauds, fin de ligne LF ou CR. Une commande
+par ligne. Ferme Telecommande.html avant d’ouvrir le moniteur série.
+
+  liste                noms et durées en millisecondes
+  22                   joue une fois Coup de foudre
+  jouer 38             joue une fois Éveil curieux
+  boucle 39            répète Alerte
+  demo                 fait défiler les 37 animations
+  auto                 suivi auto, sinon dernières couleurs ou veille
+  off                  écran noir jusqu’à une autre commande ou un changement
+  lum 120              luminosité de 1 à 255, jusqu’au redémarrage
+  sd                   relit la carte SD et liste ses animations
+  sd 3 [boucle]        joue l’animation 3 de la carte
+  hasard 30            animation au hasard pendant la veille, 0 = arrêt
+  etat                 état RX, mémoire, clip et dernière trame reçue
+  apprendre 08         associe la dernière trame de couleurs au tir
+  lier 08 FFFFFF       associe huit pixels blanc pur au tir
+  regles               liste les motifs appris, dans l’ordre RGB
+  oublier 08           supprime la règle du tir
+
+Modes de etat
+  0 attente   1 direct   2 lecture simple   3 boucle   4 démo   5 écran noir
+Le journal suivi auto, sinon dernières couleurs ou veille lue au moment de la
+commande etat. Les huit cases sont mises à jour avec « Lire l’état ».
+Le récepteur écarte les répétitions consécutives. Un motif mémorisé
+interrompt une lecture précédente. Une nouvelle couleur ordinaire pendant
+une lecture simple reste en mémoire jusqu’à la fin de l’animation.
+
+CATALOGUE
+  01  Veille             14  Deux orbites       27  Bouderie
+  02  Rotation           15  Radar              28  Perplexité
+  03  Éclats             16  Battement          29  Sieste
+  04  Réveil             17  Aurore             30  La mouche
+  05  Surprise           18  Vibration          31  Atchoum
+  06  Méfiance           19  Éclipse            32  Vertige
+  07  Colère             20  Vortex             33  Déclic
+  08  Tir                21  Supernova          34  Coucou
+  09  Rire               22  Coup de foudre     35  Partie de pong
+  10  Ennui              23  Timidité           36  Court-circuit
+  11  Regard             24  Émerveillement     37  Recharge
+  12  Clignement         25  Chagrin            38  Éveil curieux
+  13  Réassemblage       26  Panique            39  Alerte
+
+OPTION POUR LA CARTE ÉMETTRICE
+Si tu veux commander une animation par son numéro depuis ton propre
+programme, reprends les valeurs de action() dans ExempleMaitre.ino.
+Le croquis complet sert à un banc d’essai sur un second ESP32.
+Conserve la sortie DIN et le pilote WS2812 du programme de la tourelle.
+Le GPIO5 de l’exemple est un choix pour ce banc d’essai uniquement.
+
+Une instruction remplit les huit pixels d’une seule trame. Les valeurs
+ci-dessous sont en RGB logique. Le pilote envoie GRB sur le fil.
+N’applique ni gamma, ni limitation de luminosité, ni conversion automatique
+à ces trames spéciales. Vérifie aussi la correction couleur du pilote.
+
+  Position   R            G            B
+    1        0x4F         0x45         0x49
+    2        0x4C         0x01         0xA7
+    3        numéro       séquence     boucle
+    4        255-numéro   255-séquence 255-boucle
+    5 à 7    0            0            0
+    8        0x53         0x33         0x21
+
+Numéro en décimal de 1 à 39. Zéro ramène au mode direct. Boucle vaut
+0 ou 1. Incrémente la séquence modulo 256 à chaque nouvelle action.
+Pour fiabiliser la transmission, envoie trois fois la même commande
+avec le même compteur à 10 ms d’intervalle. Laisse le fil au niveau
+bas au moins 300 µs entre trames. Les duplicatas consécutifs sont ignorés.
+Le fil est unidirectionnel. La commande 08 agit uniquement sur l’image.
+
+RENDU
+Les 30 fentes, la lentille centrale et la bordure lisse sont calculées à
+partir du dessin de l’œil. La couronne en mode DATA, la veille et la
+rotation sont affichées en 466 × 466. Les clips 03 à 37 utilisent
+1 397 images JPEG de 192 × 192 agrandies par interpolation bilinéaire
+dans la zone centrale de 432 × 432, avec un masque circulaire et la
+bordure à la résolution de la dalle. La sélection privilégie les instants
+où le mouvement est le plus marqué et conserve la durée des clips.
+La fluidité sur la carte reste à mesurer. Ces clips sont dans la flash.
+Apercu-test.png montre quatre rendus du moteur logiciel.
+
+RECOMPILER DANS ARDUINO IDE 2
+Installe « esp32 by Espressif Systems » version 3.3.7 et ouvre
+OeilTourelle/OeilTourelle.ino. Garde partitions.csv au même endroit et le
+dossier src complet. Aucune autre bibliothèque Arduino à installer.
+
+  Board             ESP32S3 Dev Module
+  CPU Frequency     240 MHz
+  Flash Size        8MB (64Mb)
+  Flash Mode        QIO 80 MHz
+  PSRAM             OPI PSRAM
+  USB Mode          Hardware CDC and JTAG
+  USB CDC On Boot   Enabled
+  Partition Scheme  Custom
+
+Avec Arduino CLI, depuis le dossier Projet-Tourelle
+  arduino-cli compile --fqbn esp32:esp32:esp32s3:CDCOnBoot=cdc,USBMode=hwcdc,FlashSize=8M,PartitionScheme=custom,PSRAM=opi,FlashMode=qio --export-binaries OeilTourelle
+
+Le schéma personnalisé réserve 8 257 536 octets à l’application, sans
+mise à jour OTA. La version fournie occupe 8 209 504 octets dans cette
+partition. L’IDE peut afficher un maximum générique de 16 Mo en mode
+Custom. Respecte la limite réelle de la partition après toute modification.
+Pour programmer à l’adresse 0x0, utilise exclusivement l’image fusionnée
+correspondante, qui inclut le chargeur de démarrage et les partitions.
+
+RÉGLAGES DANS OeilTourelle/src/config.h
+  DATA_GPIO       entrée DATA, 1 par défaut
+  FIL_GRB         vrai pour GRB, faux pour RGB
+  DEPART          rotation du groupe de secteurs de 0 à 7
+  INVERSE         inverse le sens de numérotation des LED
+  ORIENTATION     0xC0 comme la démo Waveshare, 0x00 pour 180°
+  LUMIERE_INIT    120 au démarrage
+  AUTO_DEMO       false pour démarrer en attente de DATA sur fond noir
+  NOIR_TOTAL      false pour conserver la lentille sur trame noire
+  REPOS_MS        délai d’atténuation en mode direct, zéro la désactive
+
+Le CO5300 utilise le bus QSPI de la carte avec un décalage X de 6.
+RMT écoute le fil WS2812 sur un autre cœur. RX=1 indique le mode DMA,
+RX=2 le mode RMT de secours. Les compteurs de etat distinguent les trames
+acceptées, les rejets, les débordements de la file et les réarmements
+retentés après erreur. Les règles sont enregistrées en NVS.
+
+TESTS SUR ORDINATEUR
+Depuis un dossier de travail vide sous Linux avec g++, FFmpeg et ffprobe,
+lance bash /chemin/vers/Projet-Tourelle/tests/test.sh. Le script génère
+des fichiers temporaires dans le dossier courant. Le test valide le
+décodage de 12 000 trames simulées, le rejet de 24 000 trames altérées,
+les commandes, les scènes, le masque et les images par FFmpeg.
+La télécommande a été essayée avec un port série simulé dans Chromium.
+La programmation physique, le décodage sur la puce et le rendu sur
+l’AMOLED restent à vérifier sur le matériel.
+
+RECONSTRUIRE LES RESSOURCES SI TU MODIFIES LES ANIMATIONS
+Les fichiers sources de rendu sont déjà prêts à compiler. Pour les
+régénérer, travaille sur une copie. Les scripts écrasent les ressources
+dans OeilTourelle/src. Utilise Node.js 24, FFmpeg, ffprobe, Chromium,
+sharp et playwright. Indique le chemin de Chromium dans CHROME si besoin.
+Fournis les 37 MP4 du dossier Clips du pack graphique à 466 × 466 et
+60 images/s, dans l’ordre d’origine. Utilise un cache vide à chaque
+changement des vidéos.
+
+  npm install sharp playwright
+  node outil/masque.cjs
+  node outil/pack.cjs /chemin/vers/Clips cache_vide
+
+Référence pour le pilote de l’écran
+https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.32

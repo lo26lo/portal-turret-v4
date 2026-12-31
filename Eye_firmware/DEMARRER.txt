@@ -1,0 +1,214 @@
+ŒIL DE TOURELLE     /     VERSION 1.4 • LD2450 + CARTE SD
+Waveshare ESP32-S3-Touch-AMOLED-1.32 • 466 × 466 • Flash 8 Mo • PSRAM 8 Mo
+37 animations + 2 scènes • Carte microSD facultative pour en ajouter
+
+
+FLUIDITÉ   Voir la page 7 du guide et Essai-LD2450.mp4.
+Clique sur Aller-retour puis sur les boutons d’expression en haut de la
+télécommande. Les vignettes de la galerie lancent des clips complets.
+Lis le Guide-LD2450.pdf avant de raccorder le fil de signal.
+Le choix par défaut est le branchement DATA de la version 1.0.
+Les parties 03 et 04 de ce fichier décrivent uniquement ce mode.
+Pour écouter directement le TX du radar sur J1.5, choisis « entrée radar »
+dans la télécommande (commande ASCII entree radar) puis redémarre.
+Déconnecte l’ancienne sortie LED côté tourelle avant de brancher le TX.
+Ne raccorde jamais deux sorties sur le même fil.
+
+NOUVEAU EN 1.4   Animations supplémentaires sur carte microSD (partie 06).
+Sans lecteur ni carte, l’œil fonctionne comme avant.
+La programmation à l’adresse 0x0 efface les réglages : si tu utilises le
+radar, renvoie « entree radar » (et « miroir 1 » si besoin), puis redémarre.
+
+
+01   Premier essai avec l’USB seul
+────────────────────────────────────────────────────────────────────────
+Décompresse le ZIP sur l’ordinateur. Laisse les trois fils de la tourelle
+débranchés. Utilise un câble USB-C qui prend en charge les données.
+
+Le fichier Flash/Oeil-S3-132.bin contient toute la mémoire flash de la
+Waveshare. Il remplace son programme, ses fichiers et ses réglages.
+Sauvegarde d’abord le contenu actuel si tu veux pouvoir le restaurer.
+Le programme de la carte principale de la tourelle peut rester intact.
+
+Installation avec Chrome ou Edge sur ordinateur
+  1. Branche uniquement la Waveshare. Ferme les moniteurs série.
+  2. Ouvre https://espressif.github.io/esptool-js/
+     Clique sur Connect et sélectionne le port USB de l’ESP32-S3.
+     Si la connexion échoue, maintiens BOOT en branchant le câble,
+     relâche BOOT et sélectionne à nouveau le port.
+  3. Dans la partie de programmation, garde une seule ligne.
+     Adresse    0x0
+     Fichier    Flash/Oeil-S3-132.bin
+     Lance la programmation et attends la fin de la vérification.
+  4. Déconnecte l’outil, puis débranche et rebranche la carte sans
+     toucher BOOT. L’œil rouge apparaît, puis la démo se lance
+     après environ 1,4 seconde si aucune trame n’a été reçue.
+
+Option en ligne de commande, avec Python et esptool 5
+  Remplace COM7 par le port de ta Waveshare. Sur macOS ou Linux,
+  utilise par exemple /dev/cu.usbmodem… ou /dev/ttyACM0 et python3.
+  Depuis le dossier Projet-Tourelle, utilise ces commandes pour
+  installer l’outil, sauvegarder la flash puis installer le programme.
+
+  python -m pip install esptool==5.1.0
+  python -m esptool --chip esp32s3 --port COM7 read-flash 0 0x800000 sauvegarde.bin
+  python -m esptool --chip esp32s3 --port COM7 write-flash 0x0 Flash/Oeil-S3-132.bin
+
+  Pour restaurer une sauvegarde de cette même carte, remplace le nom
+  du fichier de la dernière commande par sauvegarde.bin.
+
+
+02   Piloter l’œil
+────────────────────────────────────────────────────────────────────────
+Ouvre Telecommande.html dans Chrome ou Edge sur ordinateur. Ce fichier
+fonctionne localement par USB. Ferme d’abord l’outil de programmation.
+Clique sur « Connecter la carte », choisis le port et essaie les deux
+boutons en bas des vignettes.
+
+  38   Éveil curieux   12,6 s
+       Rotation → éclats → réveil → regard → clin d’œil → réassemblage
+  39   Alerte          16,7 s
+       Rotation → éclats → réveil → surprise → méfiance → colère
+       → tir lumineux → réassemblage
+
+Tu peux choisir n’importe quelle animation, la jouer en boucle ou
+régler la luminosité. « Démo complète » relance le défilé.
+« Mode auto » réactive le suivi et les couleurs. Sans trame reçue,
+l’œil reste en veille rouge. Le bouton « Lire l’état » affiche les huit
+dernières couleurs et les compteurs dans le journal.
+
+Sans ordinateur, une pression courte sur BOOT, une fois la carte
+démarrée, parcourt les animations en boucle à partir de 01. Maintiens
+BOOT un peu plus d’une seconde puis relâche pour retrouver DATA ou la
+veille rouge si aucune couleur n’a été reçue. L’écran tactile n’est
+pas utilisé dans cette version.
+
+
+03   Réutiliser les trois fils de l’anneau WS2812
+────────────────────────────────────────────────────────────────────────
+Coupe l’alimentation avant chaque modification. Retire l’ancien anneau.
+Vérifie les contacts du connecteur J1 à 12 positions sur ta révision.
+La photo officielle en bas de ce document indique l’ordre des broches.
+
+  Ancien fil              Contact de la Waveshare
+  GND                     J1.1  GND, masse commune
+  +5 V régulé             J1.2  VSYS, pour l’usage autonome
+  DATA (ancien DIN)       J1.5  GPIO1, signal limité à 3,3 V
+
+Pour le premier essai de DATA avec la télécommande USB, laisse le +5 V
+de la tourelle débranché et isolé. Alimente l’œil par USB et relie GND
+et DATA quand les niveaux ont été vérifiés. Pour l’usage autonome,
+retire l’USB avant de raccorder le +5 V sur VSYS. Cette configuration
+est prévue sans batterie. Vérifie la tension et la capacité de la
+source avant d’alimenter la carte. Aucun +5 V sur J1.3 ou GPIO1.
+
+IMPORTANT   Le +5 V de l’anneau ne donne pas le niveau logique de DATA.
+  • Sortie DATA confirmée à 3,3 V   Liaison courte vers J1.5.
+  • Sortie DATA à 5 V ou incertaine   Vérifie qu’elle reste entre
+    0 et 5 V. Ajoute un SN74LVC1G17 non inverseur à entrée tolérante
+    au 5 V. Branche VCC à J1.3 (3V3), GND à J1.1, A à DATA, Y à J1.5.
+    Place un condensateur de 100 nF entre VCC et GND près du composant.
+    Un rappel de 10 kΩ entre A et GND évite une entrée flottante.
+    Les trois fils entre les deux cartes suffisent.
+
+Le récepteur attend exactement huit pixels WS2812, GRB, 24 bits chacun,
+800 kHz. Le premier secteur est en haut et les suivants tournent dans
+le sens horaire. La bague reste lisse. Les huit couleurs sont réparties
+sur les 30 fentes. La lentille centrale reste rouge. Huit pixels noirs
+éteignent tout l’œil. Une image fixe en mode direct baisse en luminosité
+après 90 s. En l’absence de nouvelles trames, les couleurs sont conservées.
+
+Si l’autre carte émet seulement à sa mise sous tension, l’œil peut
+manquer la première trame. Déclenche un changement de couleur après le
+démarrage. Si tu peux agir sur l’émetteur, renvoie l’état régulièrement.
+
+
+04   Associer une animation à un événement de la tourelle
+────────────────────────────────────────────────────────────────────────
+Exemple pour lancer « Alerte » avec le programme actuel de la tourelle
+
+  1. Provoque un état qui donne un motif stable et reconnaissable.
+  2. Dans la télécommande, clique sur « Lire l’état ». Vérifie les huit
+     couleurs. Choisis 39 · Alerte dans « Associer un motif ».
+  3. Clique sur « Mémoriser » pendant que le motif reste présent.
+     Vérifie « Sauvegarde OK » dans le journal.
+  4. Passe à un motif différent puis reviens au premier. La scène joue
+     une fois, puis l’œil retrouve les dernières couleurs reçues.
+
+Les associations survivent au redémarrage. Chaque numéro conserve un
+motif et chaque motif désigne une seule action. Les 24 octets doivent
+correspondre exactement, luminosité comprise. Une couleur répétée en
+continu déclenche une seule lecture. Un changement vers le noir coupe
+la lecture. Un autre motif mémorisé lance sa propre animation.
+
+Pour deux événements qui ont les mêmes couleurs, l’œil ne peut pas les
+distinguer avec le signal seul. Le fichier TECHNIQUE.txt indique comment
+envoyer le numéro d’animation sur le même fil si tu modifies la tourelle.
+
+
+05   Vérifier un problème
+────────────────────────────────────────────────────────────────────────
+• L’écran reste noir. Débranche DATA et l’alimentation de la tourelle.
+  Redémarre sur USB seul. Vérifie la référence 1.32 et l’adresse 0x0.
+  Regarde le journal série à 115200 bauds, puis envoie demo et etat.
+• La démo continue malgré DATA. Le compteur OK doit augmenter. Vérifie
+  la masse, la tension, le numéro de contact, le sens du convertisseur
+  et le nombre de pixels envoyés. RX=1 ou RX=2 indique une entrée prête.
+• Mauvais ordre ou mauvaise couleur. Consulte les réglages de config.h
+  dans TECHNIQUE.txt. Les réglages matériels demandent une recompilation.
+• Port indisponible. Ferme les autres onglets et logiciels série.
+  Après un redémarrage, sélectionne à nouveau le port de la carte.
+
+Le firmware a été compilé et les tests logiciels ont réussi. Il reste
+à vérifier l’écran, les couleurs, la réception physique et le lecteur SD
+sur ta carte.
+
+
+06   Ajouter des animations sur carte microSD
+────────────────────────────────────────────────────────────────────────
+Module   Lecteur microSD en 3,3 V, sans régulateur ni convertisseur 5 V.
+         Par exemple Adafruit 4682, ou le petit module bleu de 17,9 mm à
+         6 broches marqué 3V3. JAMAIS de 5 V sur ces modules.
+
+  Waveshare J1            Module
+  J1.3   3V3              3V3 (3V)
+  J1.1   GND              GND
+  J1.11  TXD, GPIO43      CLK (SCK)
+  J1.12  RXD, GPIO44      CMD (MOSI, SI)
+  J1.6   GPIO2            D0 (MISO, SO)
+  rien                    CS (D3), D1, D2, DET
+
+Coupe toute alimentation avant de câbler. Fils de 10 cm au maximum. Le
+module doit avoir des résistances de rappel (10 à 50 kΩ) sur ses lignes.
+L’Adafruit 4682 en a (47 kΩ). Le module bleu porte la mention 10K.
+Suis les noms écrits sur le module, pas l’ordre des broches.
+
+  1. Formate la carte en FAT32 (32 Go au maximum).
+  2. Ouvre Convertisseur.html dans Chrome ou Edge. Choisis une vidéo ou un
+     GIF, règle le cadrage et crée le fichier « .oeil ».
+  3. Copie ce fichier à la racine de la carte SD, pas dans un dossier.
+     CarteSD/chargement.oeil est un exemple prêt à copier.
+  4. Mets la carte dans le module, puis démarre l’œil.
+
+  sd             relit la carte et donne la liste numérotée
+  sd 3           joue la troisième animation une fois
+  sd 3 boucle    la répète, « auto » pour arrêter
+  hasard 30      pendant la veille, joue une animation au hasard toutes les
+                 30 secondes environ (celles de l’œil et celles de la carte).
+                 De 5 à 999 secondes. hasard 0 l’arrête (réglage de départ)
+
+« hasard » est enregistré. Une personne détectée interrompt l’animation et
+l’œil la suit aussitôt. La démo et le bouton BOOT passent aussi les
+animations de la carte. Les mêmes commandes sont dans la télécommande.
+
+  • « Aucune carte SD lisible » : vérifie le câblage, le format FAT32 et le
+    sens de la carte, puis renvoie sd.
+  • Un fichier abîmé est ignoré. Une carte retirée en marche ne bloque pas
+    l’œil : il revient à la veille ou au suivi.
+
+Brochage Waveshare
+https://www.waveshare.com/img/devkit/ESP32-S3-Touch-AMOLED-1.32/ESP32-S3-Touch-AMOLED-1.32-details-25.jpg
+Schéma
+https://files.waveshare.com/wiki/ESP32-S3-Touch-AMOLED-1.32/ESP32-S3-Touch-AMOLED-1.32-Schematic.pdf
+Documentation
+https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-1.32

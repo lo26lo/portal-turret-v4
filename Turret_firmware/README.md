@@ -245,7 +245,7 @@ WS2812 through the SN74AHCT125 level shifter: ring on IO14 (9 LEDs, GRB; the ups
 
 ### AMOLED eye (`light/EyeLink.*`)
 
-Optional, off by default (`EyeLink`): a **Waveshare ESP32-S3-Touch-AMOLED-1.32** in place of the LED ring, whose pupil follows the target. It runs its own firmware ("Œil de tourelle" v1.2 or later, not in this repository), which can read LD2450 frames. The turret sends it such frames on the TX line of the radar UART (J5 pin 2, 3.3 V, 256000 baud), which it does not use otherwise: one after each radar frame, or every 200 ms if the radar is silent, with the target the firing cycle reacts to (first one in the detection zone) or nobody. Nobody during a power fault. **Not tried on the hardware yet.**
+Optional, off by default (`EyeLink`): a **Waveshare ESP32-S3-Touch-AMOLED-1.32** in place of the LED ring, whose pupil follows the target. It runs its own firmware ("Œil de tourelle" v1.4, in [Eye_firmware/](../Eye_firmware/), notices in French), which can read LD2450 frames. The turret sends it such frames on the TX line of the radar UART (J5 pin 2, 3.3 V, 256000 baud), which it does not use otherwise: one after each radar frame, or every 200 ms if the radar is silent, with the target the firing cycle reacts to (first one in the detection zone) or nobody. Nobody during a power fault. **Not tried on the hardware yet.**
 
 | Turret | Eye (12-pin connector J1) |
 |---|---|

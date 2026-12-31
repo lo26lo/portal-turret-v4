@@ -8,6 +8,9 @@
 #include "esp_lcd_panel_io.h"
 #include "esp_heap_caps.h"
 #include "tjpgd.h"
+#ifdef FILM_ESSAI
+#include "esp_jpeg_dec.h"  // esp_new_jpeg (libraries/), décodeur SIMD de l'ESP32-S3 : le lecteur de film
+#endif
 #include "ecran.h"
 #include "rendu.h"
 #include "dessin.h"
@@ -183,6 +186,9 @@ int ecrireJpeg(JDEC *jd,void *bitmap,JRECT *r){  // un bloc RGB565 dans l'image 
 }
 // L'image n d'un clip dans `dest` (N x N). Un seul décodage à la fois (travailJpeg).
 bool decoderDans(uint16_t *dest,int n){
+#ifdef FILM_ESSAI
+ (void)dest;(void)n;return false;  // variante d'essai : pas de banque de clips (images.S)
+#endif
  const Plan &v=photos[n];
  Flux f{images,images+v.offset,ENTETE,v.taille,0,dest};
  JDEC jd;
@@ -237,7 +243,8 @@ void luminosite(uint8_t valeur){reg(0x51,valeur);}
 void ecranInit(unsigned horloge){
  mhz=horloge==80?80:40;
  if(!psramFound()){Serial.println("PSRAM introuvable : choisir OPI PSRAM.");ESP_ERROR_CHECK(ESP_ERR_NO_MEM);}
- for(auto &p:dma)p=(uint16_t*)heap_caps_malloc(BLOC,MALLOC_CAP_INTERNAL|MALLOC_CAP_DMA);
+ // Alignés sur 16 octets : le décodeur de film y écrit directement ses blocs.
+ for(auto &p:dma)p=(uint16_t*)heap_caps_aligned_alloc(16,BLOC,MALLOC_CAP_INTERNAL|MALLOC_CAP_DMA);
  transition.depart=(uint16_t*)ps_malloc(octets);
  if(!transition.depart)ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
  base=(uint16_t*)ps_malloc(octets);cadre=(uint16_t*)ps_malloc(octets);
@@ -347,6 +354,118 @@ void banc(){
  Serial.printf("Banc disque seul, suivi : un coeur %lu us, deux coeurs %lu us\n",(unsigned long)un,(unsigned long)deux);
  anneauPropre=false;  // l'écran a reçu n'importe quoi : image entière à la prochaine
 }
+// ------------------------------------------------------------------ lecteur de film
+#ifndef FILM_ESSAI
+// Firmware normal : la banque des clips occupe la flash, pas de place pour le décodeur.
+bool filmRecevoir(size_t){Serial.println("FILM : variante d'essai seulement (-DFILM_ESSAI)");return false;}
+void filmJouer(uint32_t,bool){Serial.println("FILM : variante d'essai seulement (-DFILM_ESSAI)");}
+#else
+// Essai du moteur « film » (branche claude/oeil-moteur-film) : des images
+// JPEG 432 x 432 dessinées d'avance à la qualité maximale, posées sur le
+// disque [17, 449) et décodées par esp_new_jpeg bloc par bloc (8 ou 16 lignes)
+// directement dans les tampons DMA, en RGB565 dans l'ordre de l'écran, pendant
+// que la bande précédente part : ni image entière, ni PSRAM, sauf le film
+// compressé lui-même. Le coût ne dépend plus de ce que montre l'image.
+//
+// Conteneur (outil/film.py) : "OFLM", largeur, hauteur, images, ips (uint16),
+// puis images+1 débuts (uint32, depuis le début des JPEG), puis les JPEG.
+namespace {
+constexpr int FILM=432,FILM0=17;
+struct Film {uint8_t *octets=nullptr;size_t taille=0;uint16_t images=0,ips=30;const uint32_t *debuts=nullptr;const uint8_t *jpeg=nullptr;};
+Film film;
+jpeg_dec_handle_t decodeurFilm=nullptr;
+uint16_t lire16(const uint8_t *p){return p[0]|(p[1]<<8);}
+// L'image k du film, décodée et envoyée ; decodeUs reçoit le temps de décodage.
+bool envoyerImageFilm(int k,uint32_t &decodeUs){
+ if(!decodeurFilm){
+  jpeg_dec_config_t c=DEFAULT_JPEG_DEC_CONFIG();
+  c.output_type=JPEG_PIXEL_FORMAT_RGB565_BE;c.block_enable=true;
+  if(jpeg_dec_open(&c,&decodeurFilm)!=JPEG_ERR_OK){decodeurFilm=nullptr;return false;}
+ }
+ jpeg_dec_io_t io{};
+ io.inbuf=const_cast<uint8_t*>(film.jpeg+film.debuts[k]);io.inbuf_len=int(film.debuts[k+1]-film.debuts[k]);
+ jpeg_dec_header_info_t info{};
+ if(jpeg_dec_parse_header(decodeurFilm,&io,&info)!=JPEG_ERR_OK||info.width!=FILM||info.height!=FILM)return false;
+ zone(0x2A,6+FILM0,6+FILM0+FILM-1);zone(0x2B,FILM0,FILM0+FILM-1);
+ bool ok=true;int enFile=0,bande=0;
+ for(int y=0;y<FILM&&ok;y+=LIGNES,++bande){
+  const int lignes=(FILM-y)<LIGNES?FILM-y:LIGNES;
+  uint16_t *d=dma[bande&1];
+  if(enFile==2){attendre();--enFile;}
+  const uint32_t t=micros();
+  for(int b=0;b<lignes&&ok;){
+   io.outbuf=reinterpret_cast<uint8_t*>(d+b*FILM);
+   ok=jpeg_dec_process(decodeurFilm,&io)==JPEG_ERR_OK&&io.out_size>0;
+   b+=io.out_size/(FILM*2);
+  }
+  decodeUs+=micros()-t;
+  if(!ok)break;
+  ESP_ERROR_CHECK(esp_lcd_panel_io_tx_color(lcd,y?0x32003C00u:0x32002C00u,d,lignes*FILM*2));
+  ++enFile;
+ }
+ while(enFile--)attendre();
+ return ok;
+}
+// Le fond `base` sur tout l'écran, une fois avant le film (la bordure hors du film).
+void fondFilm(){
+ rafraichir([](int y,int n,uint16_t *l,int x0,int x1){
+  for(int r=0;r<n;r++)memcpy(l+r*(x1-x0),base+(y+r)*W+x0,(x1-x0)*2);
+ });
+}
+}
+bool filmRecevoir(size_t taille){
+ if(taille<16||taille>6*1024*1024){Serial.println("FILM taille refusee");return false;}
+ free(film.octets);film={};
+ uint8_t *p=(uint8_t*)ps_malloc(taille);
+ if(!p){Serial.printf("FILM pas de place en PSRAM (%u o libres)\n",heap_caps_get_free_size(MALLOC_CAP_SPIRAM));return false;}
+ Serial.println("FILM PRET");Serial.flush();
+ // Par blocs de 4 Ko, chacun acquitté par un « + » : le pilote USB série de
+ // l'ESP32-S3 jette ce qui déborde de son tampon au lieu de faire attendre le PC.
+ size_t lu=0;uint32_t dernier=millis();
+ while(lu<taille&&millis()-dernier<5000){
+  const size_t bloc=taille-lu<4096?taille-lu:4096;
+  size_t recu=0;
+  while(recu<bloc&&millis()-dernier<5000){
+   const int n=Serial.available();
+   if(n>0){recu+=Serial.readBytes(p+lu+recu,bloc-recu<size_t(n)?bloc-recu:size_t(n));dernier=millis();}
+   else delay(1);
+  }
+  lu+=recu;
+  if(recu==bloc){Serial.write('+');Serial.flush();}
+ }
+ if(lu<taille||memcmp(p,"OFLM",4)){free(p);Serial.printf("FILM echec : %u/%u octets\n",unsigned(lu),unsigned(taille));return false;}
+ film.octets=p;film.taille=taille;film.images=lire16(p+8);film.ips=lire16(p+10);
+ film.debuts=reinterpret_cast<const uint32_t*>(p+12);film.jpeg=p+12+4*(film.images+1);
+ if(lire16(p+4)!=FILM||lire16(p+6)!=FILM||film.images==0||film.jpeg+film.debuts[film.images]>p+taille){
+  free(p);film={};Serial.println("FILM conteneur invalide (432 x 432 attendu)");return false;
+ }
+ Serial.printf("FILM OK %u images, %u o, %u i/s\n",film.images,unsigned(taille),film.ips);
+ return true;
+}
+// Joue le film en boucle pendant `ms` : à sa cadence (ips), ou au plus vite (libre).
+void filmJouer(uint32_t ms,bool libre){
+ if(!film.octets){Serial.println("FILM aucun film charge");return;}
+ fondFilm();
+ const uint32_t debut=millis();uint32_t images=0,decode=0,pire=0,ratees=0;int k=0;
+ while(millis()-debut<ms){
+  const uint32_t t=micros();
+  uint32_t dec=0;
+  if(!envoyerImageFilm(k,dec)){++ratees;break;}
+  const uint32_t duree=micros()-t;
+  decode+=dec;pire=duree>pire?duree:pire;++images;
+  if(libre)k=(k+1)%film.images;
+  else{  // l'image du film qui correspond au temps écoulé
+   k=int(uint64_t(millis()-debut)*film.ips/1000%film.images);
+  }
+ }
+ const uint32_t total=millis()-debut;
+ Serial.printf("FILM images=%lu ms=%lu ips=%.1f decodage_moy_us=%lu image_max_us=%lu echecs=%lu\n",
+               (unsigned long)images,(unsigned long)total,images*1000.f/(total?total:1),
+               (unsigned long)(images?decode/images:0),(unsigned long)pire,(unsigned long)ratees);
+ Serial.flush();  // sinon la ligne attend dans le tampon de l'USB jusqu'à la sortie suivante
+ anneauPropre=false;derniere=-99;  // l'image normale repart entière
+}
+#endif  // FILM_ESSAI
 void tempsRendu(uint32_t &dessin,uint32_t &envoi,uint32_t &images){
  images=mesures;dessin=mesures?dessinUs/mesures:0;envoi=mesures?envoiUs/mesures:0;
  dessinUs=envoiUs=mesures=0;

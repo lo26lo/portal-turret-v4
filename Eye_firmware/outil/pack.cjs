@@ -38,7 +38,8 @@ function assemble(name,payload){
  const rows=['.section .rodata.'+name+',"a",@progbits','.balign 4','.global '+name,name+':'];
  for(let j=0;j<payload.length;j+=64)rows.push('.byte '+payload.subarray(j,j+64).join(','));
  rows.push('.balign 4','');
- fs.writeFileSync(path.join(target,name+'.S'),rows.join('\n'));
+ // La banque des clips va dans banque_images.h, incluse par images.S (sauf la variante FILM_ESSAI).
+ fs.writeFileSync(path.join(target,name==='images'?'banque_images.h':name+'.S'),rows.join('\n'));
 }
 (async()=>{
  for(let i=1;i<=37;i++){

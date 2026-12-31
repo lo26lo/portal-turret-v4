@@ -158,6 +158,12 @@ void traitement(char* ligne){
  }else if(!strcmp(op,"son"))bruit::bilan();
  else if(!strcmp(op,"liste"))liste();
  else if(!strcmp(op,"banc"))banc();
+ else if(!strcmp(op,"film")&&valeur&&!strcmp(valeur,"charge")&&hex)filmRecevoir(strtoul(hex,nullptr,10));
+ else if(!strcmp(op,"film")&&valeur&&(!strcmp(valeur,"joue")||!strcmp(valeur,"libre"))){
+  const int s=hex?nombre(hex):5;
+  filmJouer(uint32_t(s>0&&s<=120?s:5)*1000,!strcmp(valeur,"libre"));
+  etat.sale=true;  // l'animation habituelle reprend avec une image entière
+ }
  else if(!strcmp(op,"continu")&&(n==0||n==1)){
   envoiContinu(n);Serial.println(n?"Envoi continu":"Envoi par bandes (secours, jusqu'au redemarrage)");
  }else if(!strcmp(op,"horloge")&&(n==40||n==80)){
@@ -270,6 +276,7 @@ void avance(uint32_t t){
 }
 }
 void initialiser(){
+ Serial.setRxBufferSize(8192);  // un bloc de 4 Ko d'un film envoyé par l'USB y tient entier
  Serial.begin(115200);
  pinMode(0,INPUT_PULLUP);
  stockage=mem.begin("oeiltourelle",false);

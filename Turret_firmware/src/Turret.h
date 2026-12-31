@@ -11,6 +11,8 @@
 #include "settings/Settings.h"
 #include "web/TurretWebServer.h"
 
+class Character; // control/Character.h
+
 struct Turret {
   Gantry &gantry;
   Motion &motion;
@@ -21,5 +23,6 @@ struct Turret {
   Settings &settings;
   Board &board;
   Stats &stats;
+  Character &character;
   EyeLink &eyeLink;
 };

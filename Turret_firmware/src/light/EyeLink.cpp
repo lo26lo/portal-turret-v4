@@ -1,7 +1,7 @@
 #include "light/EyeLink.h"
 
 #include "board/Power.h"
-#include "logic/EyeLogic.h"
+#include "logic/EyeLinkLogic.h"
 
 void EyeLink::ApplySettings(const Settings &settings) {
   enabled = settings.GetBool(SettingId::EyeLink);

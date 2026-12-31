@@ -73,6 +73,7 @@ WingPosition Wing::ReadPosition() {
 void Wing::Detach() {
   channel.Release("wing detach");
   gun.Detach();
+  partTarget = NO_PART;
   isOpening = false;
   isClosing = false;
 }
@@ -88,6 +89,7 @@ void Wing::Open() {
   }
   Log.println("Opening Wing");
   Power::On(Rail::Hall); // v2, HallPower "while a wing moves": the move stops on the sensor
+  partTarget = NO_PART;
   isOpening = true;
   isClosing = false;
   blocked = false;
@@ -114,9 +116,41 @@ void Wing::Home() {
   StartClosing();
 }
 
+bool Wing::MoveTo(uint8_t percent) {
+  if (percent >= 100) {
+    Open();
+    return true;
+  }
+  if (percent == 0) {
+    Home();
+    return true;
+  }
+  if (hallFault || hallOpen == hallClosed) {
+    return false;
+  }
+  Power::On(Rail::Hall);
+  uint8_t now = logic::HallPercent(ReadHall(), hallOpen, hallClosed);
+  if (abs((int)now - (int)percent) < 5) {
+    return true;
+  }
+  bool towardsOpen = percent > now;
+  Log.printf("Wing %s to %u %%\n", left ? "left" : "right", percent);
+  partTarget = percent;
+  isOpening = towardsOpen;
+  isClosing = !towardsOpen;
+  isOpen = false;
+  blocked = false;
+  timeMoving = 0;
+  moveMin = 4095;
+  moveMax = 0;
+  channel.SetMicroseconds(STOP_US + trimUs + ((left == towardsOpen) ? SPEED_US : -SPEED_US));
+  return true;
+}
+
 void Wing::StartClosing() {
   Log.println("Closing Wing");
   Power::On(Rail::Hall);
+  partTarget = NO_PART;
   isOpening = false;
   isClosing = true;
   isOpen = false;
@@ -190,6 +224,20 @@ void Wing::Update(ulong deltaTime) {
   moveMax = max(moveMax, hallValue);
   timeMoving += deltaTime;
 
+  // MoveTo: stop at the partial position (the end thresholds below still apply).
+  if (partTarget != NO_PART) {
+    uint8_t at = logic::HallPercent(hallValue, hallOpen, hallClosed);
+    if ((isOpening && at >= partTarget) || (isClosing && at <= partTarget)) {
+      Log.printf("Wing %s at %u %%\n", left ? "left" : "right", at);
+      partTarget = NO_PART;
+      lastTimedOut = false;
+      isOpening = false;
+      isClosing = false;
+      Stop();
+      return;
+    }
+  }
+
   if (isOpening && IsPastOpen(hallValue)) {
     Log.println("Wing Is Open");
     lastTimedOut = false;
@@ -216,7 +264,13 @@ void Wing::Update(ulong deltaTime) {
       hallFault = true;
       Log.printf("Wing %s: Hall sensor did not change during the movement (%u..%u)\n", side, moveMin, moveMax);
     }
-    if (isOpening) {
+    if (partTarget != NO_PART) {
+      // A partial move (mood gesture) that did not get there: not open, not blocked
+      // (that would end the next firing cycle at once).
+      partTarget = NO_PART;
+      isOpen = false;
+      Log.printf("Wing %s: timeout on a partial move\n", side);
+    } else if (isOpening) {
       // A broken sensor cannot say where the wing is: assume it got there, so
       // that a sensor failure does not keep the turret closed. A healthy sensor
       // that never saw the open threshold means the wing is stuck (or the

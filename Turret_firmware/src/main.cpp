@@ -6,6 +6,7 @@
 #include "board/I2cBus.h"
 #include "board/Log.h"
 #include "control/Actions.h"
+#include "control/Character.h"
 #include "control/SelfTest.h"
 #include "control/Sleep.h"
 #include "control/Stats.h"
@@ -41,7 +42,8 @@ DebugUi debugUi;
 Stats stats;
 SelfTest selfTest;
 RotaryEncoder encoder;
-Sleep sleepControl; // lot F2.6 (not "sleep": the POSIX function)
+Sleep sleepControl;  // lot F2.6 (not "sleep": the POSIX function)
+Character character; // mood, pupil eye, gestures
 
 // Rotary encoder: long press (debug menu: back), volume step per detent (normal mode).
 const uint32_t ENCODER_LONG_PRESS_MS = 600;
@@ -53,7 +55,7 @@ const ulong RADAR_TIMEOUT_MS = 3000;
 // A4: loop() must come back within this time, or the task watchdog panics.
 const uint32_t LOOP_WATCHDOG_S = 8;
 
-Turret turret{gantry, motion, radar, audio, light, server, settings, board, stats, eyeLink};
+Turret turret{gantry, motion, radar, audio, light, server, settings, board, stats, character, eyeLink};
 
 // Voice line when the turret is knocked over (IMU, ImuUpAxis calibrated).
 logic::TipWatch tipWatch;
@@ -197,6 +199,7 @@ void setup() {
 
   // 11 to 13: BootState (servos one by one, homing, then Idle).
   stateMachine.Initialize(turret);
+  character.Initialize(turret);
   stateMachine.GoToState(StateId::Booting);
   // F2.6: sleep modes (settings: group Sleep). A patrol starts in radar sleep.
   sleepControl.Initialize(turret, stateMachine, actions, accessPoint, station);
@@ -396,6 +399,7 @@ void loop() {
     stats.AddServoUse(i, channel.TakeMoves(), channel.TakeAttachedMs(currentTime), currentTime);
   }
   light.SetMood(MoodOf(stateMachine.GetCurrentStateId()));
+  character.Update(currentTime, stateMachine.GetCurrentStateId(), sleepControl.IsAsleep());
   light.Update();
   motion.Update(deltaTime);
   if (tipWatch.Update(motion.CanCheckUpright(), motion.IsUpright(), currentTime)) {

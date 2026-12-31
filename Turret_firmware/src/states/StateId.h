@@ -9,4 +9,5 @@ enum class StateId {
   Disengage,
   Manual,
   Fault,
+  Gesture, // a mood gesture (GestureState)
 };

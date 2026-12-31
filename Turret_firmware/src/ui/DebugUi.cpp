@@ -3,6 +3,7 @@
 #include "board/CoreDump.h"
 #include "board/Log.h"
 #include "control/Actions.h"
+#include "control/Character.h"
 #include "control/SelfTest.h"
 #include "logic/CycleLogic.h"
 #include "logic/Json.h"
@@ -17,6 +18,8 @@ const ulong RADAR_ALIVE_MS = 3000;
 const ulong ANIMATION_HOLD_MS = 800; // the animation stays this long after the wings stop
 const ulong HALL_SAMPLE_MS = 50;
 const ulong SUBTITLE_MS = 4000;
+const ulong MOOD_TURN_MS = 16000; // OledMood "in turn": the mood page 6 s out of 16 while waiting
+const ulong MOOD_SHOWN_MS = 6000;
 portMUX_TYPE screenLock = portMUX_INITIALIZER_UNLOCKED; // `shown` is read by the web server task
 
 const char *YesNo(bool value, bool french) {
@@ -202,6 +205,7 @@ void DebugUi::UpdateSubtitle(StateId state, ulong now) {
     break;
   case StateId::Fault: subtitle = french ? "Erreur critique" : "Critical error"; break;
   case StateId::Manual: subtitle = french ? "Arrêt" : "Shutting down"; break;
+  case StateId::Gesture: subtitle = "Hmm..."; break;
   }
   subtitleUntil = now + SUBTITLE_MS;
   lastState = state;
@@ -258,6 +262,8 @@ void DebugUi::Update(ulong now) {
     logic::RenderWings(screen, Language(), left.GetOpenPercent(), right.GetOpenPercent(), moving);
   } else if (IsMenuActive()) {
     nav.Render(screen, Language(), now);
+  } else if (ShowMood(now)) {
+    RenderMoodPage(screen, french);
   } else if (turret->settings.GetBool(SettingId::OledFace)) {
     RenderFace(screen, french, now);
   } else {
@@ -271,6 +277,31 @@ void DebugUi::Update(ulong now) {
     portEXIT_CRITICAL(&screenLock);
     display.Show(screen);
   }
+}
+
+// Normal mode: the mood page instead of the logo or the status page (OledMood).
+// In turn: only while the turret waits (Idle, Manual) and has nothing to say.
+bool DebugUi::ShowMood(ulong now) const {
+  int32_t mode = turret->settings.GetInt(SettingId::OledMood);
+  if (mode == 1) {
+    return true;
+  }
+  StateId state = stateMachine->GetCurrentStateId();
+  bool waiting = state == StateId::Idle || state == StateId::Manual;
+  bool subtitled = subtitle[0] != '\0' && (long)(subtitleUntil - now) > 0;
+  return mode == 2 && waiting && !subtitled && now % MOOD_TURN_MS >= MOOD_TURN_MS - MOOD_SHOWN_MS;
+}
+
+// The mood page (normal mode and Information > Mood): logic::RenderMood with
+// the character's gauges, its face, the gesture under way and its gaze.
+void DebugUi::RenderMoodPage(logic::MenuScreen &screen, bool french) {
+  Character &character = turret->character;
+  const logic::Mood &mood = character.GetMood();
+  const int16_t gauges[4] = {mood.energy, mood.annoyance, mood.curiosity, mood.trust};
+  logic::MoodFace face = character.Face();
+  const logic::EyeLook &look = character.GetLook();
+  logic::RenderMood(screen, Language(), character.ProfileName(), gauges, (uint8_t)face, logic::FaceName(face, french),
+                    character.GestureName(), (int8_t)lroundf(look.x * 6.0f), look.lid > 128);
 }
 
 // Normal mode with a screen plugged in (M6), OledFace off: one page, no navigation.
@@ -445,6 +476,14 @@ void DebugUi::InfoGraphic(int16_t page, logic::MenuScreen &screen) {
     snprintf(screen.line[3], logic::SCREEN_LINE_BYTES, "%.10s", turret->server.GetUsername()); // web user
     snprintf(screen.line[4], logic::SCREEN_LINE_BYTES, "%s", french ? "Tour:page" : "Turn:page");
     snprintf(screen.line[5], logic::SCREEN_LINE_BYTES, "%s", french ? "Appui:fin" : "Push:back");
+    break;
+  }
+
+  case ui::PageMood: {
+    char hint[logic::SCREEN_LINE_BYTES];
+    strlcpy(hint, screen.line[5], sizeof(hint)); // the navigation hint stays at the bottom
+    RenderMoodPage(screen, french);
+    strlcpy(screen.line[5], hint, sizeof(screen.line[5]));
     break;
   }
   }

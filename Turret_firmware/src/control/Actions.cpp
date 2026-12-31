@@ -7,6 +7,7 @@
 #include "board/Log.h"
 #include "logic/LogPrivacy.h"
 #include "board/Power.h"
+#include "control/Character.h"
 #include "control/SelfTest.h"
 #include "control/Sleep.h"
 #include "logic/CycleLogic.h"
@@ -67,7 +68,8 @@ const Actions::Handler Actions::HANDLERS[(size_t)commands::Id::Count] = {
     &Actions::CmdWifi,          &Actions::CmdTime,         &Actions::CmdUpdate,      &Actions::CmdKey,
     &Actions::CmdScreen,        &Actions::CmdSelfTest,     &Actions::CmdDemo,        &Actions::CmdResume,
     &Actions::CmdSleep,         &Actions::CmdScript,       &Actions::CmdFriend,      &Actions::CmdProfile,
-    &Actions::CmdReboot,        &Actions::CmdSweep,        &Actions::CmdLoadTest,
+    &Actions::CmdReboot,        &Actions::CmdSweep,        &Actions::CmdLoadTest,    &Actions::CmdMood,
+    &Actions::CmdGesture,       &Actions::CmdEye,
 };
 
 // help: every category; help <category>: that one (the whole list is ~4 kB,
@@ -698,7 +700,7 @@ String Actions::StatusJson() {
   Stats &stats = turret->stats;
 
   String out;
-  out.reserve(1280);
+  out.reserve(1536);
   logic::JsonWriter<String> json(out);
   json.BeginObject();
   json.Key("version").String(FIRMWARE_VERSION);
@@ -768,6 +770,9 @@ String Actions::StatusJson() {
   json.Key("blocked").Bool(gantry.WingBlocked());
   json.EndObject();
   // Dart cannon: loaded darts (no sensor: fired = gone, "reload" = back), a shot in progress per wing.
+  // Mood: personality, gauges, gesture under way, the nine levels of the pupil eye.
+  json.Key("mood");
+  turret->character.WriteJson(json, millis());
   json.Key("darts").BeginObject();
   json.Key("enabled").Bool(gantry.GetWingLeft().GetGun().HasDarts());
   json.Key("loaded").BeginObject();

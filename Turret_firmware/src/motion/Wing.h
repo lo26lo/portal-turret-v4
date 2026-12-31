@@ -21,6 +21,11 @@ public:
   void Close();
   // Boot step 12: closes the wing unless the Hall sensor says it is closed.
   void Home();
+  // Mood gestures: runs towards `percent` of the travel (the Hall value
+  // interpolated between the calibrated thresholds) and stops there; 100 is
+  // Open(), 0 is Home(). False (nothing moves) when the sensor cannot tell a
+  // partial position (faulty, or thresholds not calibrated).
+  bool MoveTo(uint8_t percent);
   void Update(ulong deltaTime);
   // Calibration: runs the servo at its stop point with `trimUs` (RAM only, not
   // saved) for `ms`, then releases it. The wing should not move.
@@ -82,4 +87,6 @@ private:
   uint16_t lastHall = 0;
   bool stopTest = false;
   ulong stopTestUntil = 0;
+  static const uint8_t NO_PART = 255;
+  uint8_t partTarget = NO_PART; // MoveTo: the partial position to stop at
 };

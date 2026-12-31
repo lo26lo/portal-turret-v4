@@ -8,6 +8,7 @@
 #include "states/DisengageState.h"
 #include "states/FaultState.h"
 #include "states/FiringState.h"
+#include "states/GestureState.h"
 #include "states/IdleState.h"
 #include "states/ManualState.h"
 #include "states/SearchingState.h"
@@ -19,6 +20,8 @@ public:
   void GoToState(StateId nextStateId);
   void Update(ulong deltaTime);
   StateId GetCurrentStateId() const { return currentStateId; }
+  // A mood gesture now, then `after` (or a firing cycle if the gesture ends with Fire, from Idle).
+  void PlayGesture(const logic::Gesture *gesture, StateId after);
   static const char *StateName(StateId id);
 
 private:
@@ -34,4 +37,5 @@ private:
   DisengageState disengageState;
   ManualState manualState;
   FaultState faultState;
+  GestureState gestureState;
 };

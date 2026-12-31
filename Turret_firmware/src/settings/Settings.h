@@ -45,6 +45,7 @@ enum class SettingId : uint8_t {
   OledContrast,
   OledSleepS,
   OledFace,
+  OledMood,
   SleepMode,
   RadarSleepMin,
   DeepSleepMin,
@@ -80,6 +81,15 @@ enum class SettingId : uint8_t {
   GunBottomDeg,
   GunBothDeg,
   GunFireMs,
+  MoodProfile,
+  MoodMoves,
+  MoodMaxHour,
+  MoodHeadDeg,
+  EyeTopLed,
+  EyeReverse,
+  EyeFlipX,
+  EyeCentre,
+  EyeStyle,
   EyeLink,
   Count
 };

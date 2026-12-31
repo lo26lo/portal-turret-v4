@@ -26,14 +26,24 @@ struct Calques {
   }
   return true;
  }
+ // Ce que preparer() calcule une fois par image pour lignes(). La lentille
+ // (la pupille) et l'iris se placent au sous-pixel, pour un regard fluide :
+ // centre cxF et rayon rayonF en pixels, décalage de l'iris et pas de la
+ // texture du verre (texels par pixel) en virgule fixe 16.16.
+ int cy=C,vertical=0;
+ float cxF=C,rayonF=58;
+ int32_t decalage=0,pas=1<<16;
  void image(uint16_t *buf,const uint16_t *base,const Pose &p){
+  preparer(p);lignes(buf,base,0,W);
+ }
+ void preparer(const Pose &p){
   const float a=p.angle,ouvert=1-p.ferme;
   const auto &e=p.e;
-  const int dx=lroundf(66*a),cx=C+lroundf(77*a),cy=C-5+p.vertical;
-  const int r=58+int(p.proche*6+.5f)+p.taille;
-  const int scale=(58<<12)/r;
-  int16_t coord[170],poids[170];
-  for(int x=-r;x<=r;x++){coord[x+r]=72+((x*scale)>>12);poids[x+r]=((x*scale)>>7)&31;}
+  cxF=C+77*a;cy=C-5+p.vertical;vertical=p.vertical;
+  rayonF=58+p.proche*6+p.taille;
+  if(rayonF<4)rayonF=4;
+  pas=lroundf(65536.f*58/rayonF);
+  decalage=lroundf(66*a*65536.f);
   for(int i=C-rayon;i<C+rayon;i++){
    float x=i-C+.5f,u=x/rayon;
    float hub=(e.inclinaison+.068f*a)*x+e.joie*(-19+61*u*u);
@@ -45,18 +55,38 @@ struct Calques {
    haut[i]=lroundf(32*(C+ligne+(y1-ligne)*ouvert));
    bas[i]=lroundf(32*(C+ligne+(y2-ligne)*ouvert));
   }
+ }
+ // Les lignes y0..y0+n-1, colonnes x0..x1-1, de l'image préparée, dans buf
+ // (x1-x0 pixels par ligne). La fenêtre doit contenir le disque de ces lignes.
+ void lignes(uint16_t *buf,const uint16_t *base,int y0,int n,int x0=0,int x1=W){
   // Le cadre reste fixe. Les paupières masquent les deux parties de l'iris.
-  for(int y=0;y<W;y++){
+  for(int y=y0;y<y0+n;y++){
    const int w=bord[y],g=C-w,d=C+w;
-   uint16_t *dst=buf+y*W;
+   uint16_t *dst=buf+(y-y0)*(x1-x0)-x0;  // dst[i] pour i de x0 à x1-1
    const uint16_t *fond=base+y*W;
-   memcpy(dst,fond,g*2);memcpy(dst+d,fond+d,(W-d)*2);
+   if(g>x0)memcpy(dst+x0,fond+x0,(g-x0)*2);
+   if(x1>d)memcpy(dst+d,fond+d,(x1-d)*2);
    if(!w)continue;
-   int ry=y-cy,rr=r*r-ry*ry;
-   const int largeur=rr>0?int(sqrtf(rr)):-1;
-   const uint16_t *lentille=largeur>=0?verre+coord[ry+r]*V:verre;
-   int sy=y+5-p.vertical;
+   // La lentille sur cette ligne : les colonnes [gL, dR] où elle peut couvrir
+   // un pixel, et sa ligne de texture (virgule fixe, interpolée sur 1/32).
+   const int ry=y-cy;
+   const float dy2=float(ry)*ry,rDedans=rayonF-.5f,rDehors=rayonF+.5f;
+   const float dedans2=rDedans>0?rDedans*rDedans:0,dehors2=rDehors*rDehors;
+   int gL=1,dR=0;
+   const uint16_t *lentille=verre;unsigned wv=0;
+   if(dy2<dehors2){
+    const float demi=sqrtf(dehors2-dy2);
+    gL=int(floorf(cxF-demi));dR=int(ceilf(cxF+demi));
+    const int32_t t=72*65536+ry*pas;
+    lentille=verre+(t>>16)*V;wv=(t>>11)&31;
+   }
+   const int32_t u0=72*65536-int32_t(lroundf(cxF*pas));
+   int sy=y+5-vertical;
    const auto *c=coque+y*W,*s=iris+(sy<0?0:sy>=W?W-1:sy)*W;
+   // L'iris décalé du regard, au pixel près : sur cet écran très fin, un pas
+   // d'un pixel de l'iris ne se voit pas ; l'interpoler coûtait 20 % du rendu.
+   const int dx=(decalage+32768)>>16;
+   auto irisEn=[&](int i)->uint16_t{return unsigned(i-dx)<unsigned(W)?s[i-dx]:0x1082;};
    for(int i=g;i<d;i++){
     int h=y*32-haut[i],b=bas[i]-y*32;
     int v=h<b?h:b;
@@ -69,13 +99,22 @@ struct Calques {
      else if(v<192)dst[i]=0x1083;
      else if(v<224)dst[i]=oeil::interp(0x1083,0x4904,v-192);
      else if(v<288)dst[i]=0x4904;
-     else dst[i]=oeil::interp(0x4904,unsigned(i-dx)<W?s[i-dx]:0x1082,v-288);
-    }else if(abs(i-cx)<=largeur){
-     const int k=i-cx+r,j=coord[k],u=poids[k];
-     const uint16_t *pixel=lentille+j;
-     dst[i]=oeil::interp(oeil::interp(pixel[0],pixel[1],u),
-                         oeil::interp(pixel[V],pixel[V+1],u),poids[ry+r]);
-    }else dst[i]=unsigned(i-dx)<W?s[i-dx]:0x1082;
+     else dst[i]=oeil::interp(0x4904,irisEn(i),v-288);
+    }else if(i>=gL&&i<=dR){
+     // Dans la lentille : la texture du verre ; sur son bord, mélangée à
+     // l'iris selon la part du pixel couverte (bord lissé).
+     const float ddx=i-cxF,d2=ddx*ddx+dy2;
+     if(d2>=dehors2){dst[i]=irisEn(i);continue;}
+     const int32_t t=u0+i*pas;const unsigned u=(t>>11)&31;
+     const uint16_t *pixel=lentille+(t>>16);
+     const uint16_t verreC=oeil::interp(oeil::interp(pixel[0],pixel[1],u),
+                                        oeil::interp(pixel[V],pixel[V+1],u),wv);
+     if(d2<=dedans2)dst[i]=verreC;
+     else{
+      const int part=int((rDehors-sqrtf(d2))*32+.5f);
+      dst[i]=oeil::interp(irisEn(i),verreC,part<0?0:part>32?32:part);
+     }
+    }else dst[i]=irisEn(i);
    }
   }
  }

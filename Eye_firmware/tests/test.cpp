@@ -7,9 +7,17 @@
 #include "../OeilTourelle/src/rendu.h"
 namespace regard {void dessiner(const Pose&){} void ouvrirRadar(){} bool lireRadar(ld::Mesure &){return false;}}
 bool fonduEnCours(){return false;} void preparerImage(int,uint32_t){}
-void chargerCarte(SequenceSD&){} void ecranInit(){} void luminosite(uint8_t){} void publier(int,uint32_t,const Trame&,bool,bool){}
+void chargerCarte(SequenceSD&){} void ecranInit(unsigned){} void luminosite(uint8_t){} void publier(int,uint32_t,const Trame&,bool,bool){}
+void tempsRendu(uint32_t &d,uint32_t &e,uint32_t &i){d=e=i=0;} void banc(){} void envoiContinu(bool){} void infoEcran(){}
 void demarrerReception(){} bool lireTrame(Trame&){return false;} void compteurs(){}
 
+namespace bruit{
+int appel=0,id=-1,vol=-1;
+void demarrer(){}
+void niveau(int v){vol=v;}
+void jouer(unsigned n,uint32_t){id=n;appel++;}
+void bilan(){}
+}
 struct Sym{unsigned duration0=0,level0=0,duration1=0,level1=0;};
 std::vector<Sym> fil(const Trame& f,std::mt19937 &rand,bool grb,bool leader){
  std::vector<std::pair<int,int>> p;
@@ -122,6 +130,17 @@ int main(){
  tick+=8400;avance(tick);assert(etat.courant==54);
  tick+=duree(54);avance(tick);assert(etat.courant==1);
  cmd("auto");assert(!suivi.desactive);
+ cmd("volume 15");assert(bruit::vol==15);
+ cmd("volume 101");assert(bruit::vol==15);
+ cmd("volume 0");assert(bruit::vol==0);
+ cmd("suite");animer();assert(bruit::id==43);int compte=bruit::appel;
+ animer();assert(compte==bruit::appel);
+ tick=etat.debut+8000;animer();assert(bruit::id==44);
+ cmd("off");animer();assert(bruit::id==0);
+ cmd("test");animer();assert(bruit::id==1);compte=bruit::appel;
+ for(int i=0;i<75;i++){tick+=50;animer();}assert(bruit::appel==compte);
+ cmd("jouer 8");animer();assert(bruit::id==8);
+ cmd("boucle 1");animer();assert(bruit::id==0);
  std::cout<<"15 scenes, duree et liste microSD OK\n";
  using namespace oeil;
  std::vector<uint16_t> base(W*W),dest(W*W),mini(N*N);

@@ -10,3 +10,6 @@ constexpr bool AUTO_DEMO = true;   // au démarrage, jusqu'à la première trame
 constexpr bool NOIR_TOTAL = true;  // les 8 LED éteintes coupent aussi la lentille
 constexpr unsigned REPOS_MS = 90000; // atténuer une image figée. 0 = désactivé
 constexpr unsigned MAX_ID = 54;   // 1 à 39 historiques, puis 15 scènes de jeu
+// Intervalle minimal entre deux images (ms) : 16 = 60 images/s au plus. Le suivi,
+// les scènes et les clips (60 i/s) sont calculés d'après le temps, pas l'image.
+constexpr unsigned IMAGE_MS = 16;

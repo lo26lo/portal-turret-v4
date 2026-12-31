@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include "sequence.h"
+#include "son.h"
 #include "esp_vfs_fat.h"
 #include "driver/sdspi_host.h"
 #include "driver/spi_common.h"
@@ -27,6 +28,7 @@ void chargerCarte(SequenceSD &pl){
    else {pl.message="liste invalide";pl.taille=0;pl.autoStart=false;}
    fclose(f);
   }else pl.message="OEIL/LECTURE.TXT absent";
+  bruit::charger();
   esp_vfs_fat_sdcard_unmount("/sd",carte);
  }else pl.message="carte ou FAT illisible";
  spi_bus_free(SPI3_HOST);

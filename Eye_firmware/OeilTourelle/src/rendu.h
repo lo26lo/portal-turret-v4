@@ -86,5 +86,33 @@ struct Agrandisseur {
    for(int x=x0;x<M-x0;++x)d[x]=interp(l0[x],l1[x],w);
   }
  }
+ // Comme agrandir(), mais pour les lignes y0..y0+n-1 de l'écran, colonnes
+ // x0..x1-1, dans buf (x1-x0 pixels par ligne), le fond `base` autour du disque.
+ // Sans état partagé : les deux cœurs dessinent chacun leur part en même temps.
+ void lignes(const uint16_t *src,const uint16_t *base,uint16_t *buf,int y0,int n,int x0,int x1)const{
+  uint16_t cache[2][M];int rang[2]={-1,-1};  // lignes source agrandies en largeur
+  auto source=[&](int s)->const uint16_t*{
+   uint16_t *l=cache[s&1];
+   if(rang[s&1]!=s){
+    const uint16_t *a=src+s*N;
+    for(int x=0;x<M;++x){int u=coord[x];l[x]=interp(a[u],a[u+1],poids[x]);}
+    rang[s&1]=s;
+   }
+   return l;
+  };
+  for(int y=y0;y<y0+n;++y){
+   uint16_t *dst=buf+(y-y0)*(x1-x0)-x0;  // dst[i] pour i de x0 à x1-1
+   const uint16_t *fond=base+y*W;
+   const int yy=y-marge,b=(yy>=0&&yy<M)?bord[yy]:M/2;
+   if(b>=M/2){memcpy(dst+x0,fond+x0,(x1-x0)*2);continue;}
+   const int xs=marge+b,xe=marge+M-b;
+   if(xs>x0)memcpy(dst+x0,fond+x0,(xs-x0)*2);
+   if(x1>xe)memcpy(dst+xe,fond+xe,(x1-xe)*2);
+   const uint16_t *l0=source(coord[yy]),*l1=source(coord[yy]+1);
+   const unsigned w=poids[yy];
+   uint16_t *d=dst+marge;
+   for(int x=b;x<M-b;++x)d[x]=interp(l0[x],l1[x],w);
+  }
+ }
 };
 }

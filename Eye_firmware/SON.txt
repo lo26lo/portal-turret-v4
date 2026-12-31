@@ -1,0 +1,102 @@
+BRUITAGES SUR L’ŒIL   /   Waveshare ESP32-S3-Touch-AMOLED-1.32   /   1.6
+
+1   Préparer l’enceinte et le programme
+
+La Waveshare 1.32 possède un circuit ES8311 et une sortie amplifiée.
+Hors tension, branche le petit haut-parleur 8 Ω, 2 W fourni avec la carte
+sur le connecteur haut-parleur MX1.25 à 2 broches. Identifie-le d’après la
+sérigraphie et le schéma de ta révision. Le connecteur de batterie est
+différent bien qu’il ait aussi deux broches. Ne relie aucune des deux
+sorties du haut-parleur à la masse. Aucun microphone n’est enregistré.
+
+Lis DEMARRER.txt avant de programmer. Le fichier Flash/Oeil-S3-132.bin
+à l’adresse 0x0 remplace la flash complète, réglages compris. Sauvegarde
+le contenu de la carte avant l’opération. Débranche le lecteur microSD
+pour la programmation. Pour un essai de l’œil seul, alimente-le par USB
+avec les fils de la tourelle débranchés. Ne cumule pas les alimentations.
+
+2   Charger les pistes
+
+Le lecteur SPI externe est nécessaire pour les sons. Les images peuvent
+fonctionner seules. Le branchement proposé est détaillé à la page 8 de
+Guide-LD2450.pdf et dans MicroSD/NOTICE.txt. Vérifie le niveau logique
+3,3 V et le démarrage de GPIO0 avant connexion. Ne manipule pas BOOT
+pendant la lecture de la carte.
+
+Sur une microSD FAT32, copie le dossier MicroSD/OEIL à la racine.
+Si tu as déjà une liste, conserve ton LECTURE.TXT et ajoute le sous-dossier
+SONS à OEIL. Vérifie notamment ces deux chemins sur la carte.
+
+    /OEIL/LECTURE.TXT
+    /OEIL/SONS/08.WAV
+
+Utilise les 54 fichiers de SONS. Ils sont au format WAVE IMA ADPCM mono,
+24 kHz, 4 bits, 256 octets par bloc. Les WAV 48 kHz et les MP3 prévus pour
+l’ordinateur utilisent un autre format.
+
+3   Premier essai
+
+Depuis la télécommande USB Telecommande.html, active la microSD ou envoie
+« sd 1 » une seule fois. Éteins, raccorde le lecteur avec la carte insérée
+puis redémarre. Compte plusieurs secondes au démarrage pour le chargement
+de 3,1 Mo en PSRAM. Le programme libère ensuite le bus microSD.
+
+Ouvre la télécommande puis clique sur « État audio ». Avec les 54 pistes
+chargées et le circuit audio initialisé, le journal indique « Audio pret »
+et « 54/54 pistes ». Pour commencer, règle le volume à 15 % puis sélectionne
+le numéro 38. Tu peux aussi utiliser un moniteur série à 115200 bauds,
+fin de ligne LF ou CR, à la place de la télécommande.
+
+    son           état du circuit, fichiers chargés et rejets
+    volume 15     niveau de départ doux
+    jouer 38      éveil curieux
+    jouer 8       impulsion du tir
+    jouer 43      le mot de passe
+    jouer 47      le grain de sable
+    jouer 48      surtout, ne pas rire
+    suite         les douze scènes 43 à 54, en boucle
+    auto          reprendre le suivi habituel
+    volume 0      couper les sons en gardant l’image
+    volume 32     revenir au niveau initial
+    sd 0          désactiver la lecture SD au prochain démarrage
+
+Le volume accepte 0 à 100 et revient à 32 au démarrage. AUTO=0 garde
+la liste SD en attente de la commande « carte » et permet la démo classique
+si aucun signal n’arrive. AUTO=1 lance la liste SD au démarrage.
+Le suivi émet la piste 01 à l’entrée en mode regard, au plus une fois toutes
+les 6,5 s. Les mesures successives du LD2450 et les couleurs ordinaires
+restent silencieuses. La veille automatique en boucle reste silencieuse.
+Les actions numérotées jouent leur piste, y compris si la commande provient
+du fil DATA. Les réglages manuels de paupières n’ont pas de bruit continu.
+
+4   Dépannage
+
+• L’œil marche mais reste muet. Vérifie « son », « etat », la prise SPK et
+  la commande « volume 32 ». Si le compteur indique 0, vérifie le chemin,
+  le format FAT32, les contacts, « sd 1 » et le redémarrage.
+• Le compteur indique des rejets. Rétablis les pistes de MicroSD/OEIL/SONS.
+  Une piste manquante ou illisible reste silencieuse. Ne renomme pas un
+  MP3 en WAV. La lecture est limitée à 240 000 octets par fichier et à
+  3 600 000 octets au total. Pour remplacer un son de 1,6 s sur une copie,
+  utilise FFmpeg et garde la durée de la scène, silences compris.
+
+    ffmpeg -i mon-son.wav -af apad -t 1.6 -ar 24000 -ac 1 -c:a adpcm_ima_wav -block_size 256 08.WAV
+
+• Si le journal indique « echec ES8311 » ou « echec I2S », vérifie le modèle
+  de carte et son schéma. Si l’œil redémarre pendant les sons, baisse le
+  volume et vérifie l’alimentation. Le connecteur haut-parleur est prévu
+  pour un transducteur passif. N’y injecte pas de tension.
+
+5   Vérifications et limites
+
+Le programme a été compilé pour la carte N8R8 avec Arduino-ESP32 3.3.7.
+Le décodeur C++ sur ordinateur produit les mêmes échantillons que FFmpeg
+pour les 54 fichiers fournis, sur leur durée utile. Le haut-parleur, le
+lecteur externe, le volume réel et le décalage audio/vidéo restent à
+vérifier sur la carte physique. Le code audio est dans OeilTourelle/src,
+fichiers son.cpp, son.h et ima.h.
+
+Références
+https://www.waveshare.com/esp32-s3-touch-amoled-1.32.htm
+https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.32/tree/main/Example/Arduino/05_Audio_Test
+https://files.waveshare.com/wiki/ESP32-S3-Touch-AMOLED-1.32/ESP32-S3-Touch-AMOLED-1.32-Schematic.pdf

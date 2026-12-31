@@ -1,5 +1,7 @@
-VERSION 1.5    /    JEU DE REGARD II
+VERSION 1.6    /    JEU DE REGARD II
 
+  son                état et nombre de pistes chargées (voir SON.txt)
+  volume 0..100      volume temporaire, 32 au démarrage
   suite              boucle sur 43 à 54, 1 min 38
   film               boucle sur 40 à 54, 2 min 04
   trio               boucle sur les trois scènes pendant 26 secondes par tour
@@ -18,15 +20,14 @@ différent de celui de la version 1.3. Les données du radar sont reçues
 pendant les séquences. En mode trio, suite, film ou carte, les couleurs ordinaires
 sont mises de côté pour le retour au mode automatique.
 
-Le lecteur HTML utilise le tracé vectoriel original et les mouvements de
-Sources/jeu.js. Le fichier Sources/partition.cjs convertit ces courbes en
+Le lecteur Ecouter.html contient le tracé et les mouvements vectoriels. Le fichier Sources/partition.cjs convertit ces courbes en
 17 paramètres interpolés sur la carte. Le moteur acteur.h assemble les
 textures du regard en 466 × 466, avec des reflets et ombres simplifiés.
 La vitesse visée est de 30 images par seconde. Les mesures physiques
-restent à effectuer sur la carte. La microSD sert à choisir une séquence.
+restent à effectuer sur la carte. La microSD contient la liste et les sons.
 Aucune vidéo n’est lue par la Waveshare.
 
-Depuis la racine Jeu-de-regard-II, lance node Sources/partition.cjs après
+Depuis la racine Oeil-Son, lance node Sources/partition.cjs après
 avoir modifié les gestes, puis recompile la carte. Cette commande remplace
 partitionJeu.h. Les MP4 et le code intégré au lecteur HTML restent figés.
 Pour essayer le moteur du microcontrôleur sur Linux, depuis le dossier Carte
@@ -142,6 +143,9 @@ par ligne. Ferme Telecommande.html avant d’ouvrir le moniteur série.
   lier 08 FFFFFF       associe huit pixels blanc pur au tir
   regles               liste les motifs appris, dans l’ordre RGB
   oublier 08           supprime la règle du tir
+  banc                 chronomètre chaque étape du rendu (envoi, dessins, copie)
+  continu 0            envoi par bandes (secours) jusqu’au redémarrage ; continu 1 rétablit
+  horloge 80           bus de l’écran à 80 MHz (essai, image pas propre sur la carte essayée) ; horloge 40 rétablit
 
 Modes de etat
   0 attente   1 direct   2 lecture simple   3 boucle   4 démo   5 écran noir
@@ -216,8 +220,43 @@ rotation sont affichées en 466 × 466. Les clips 03 à 37 utilisent
 dans la zone centrale de 432 × 432, avec un masque circulaire et la
 bordure à la résolution de la dalle. La sélection privilégie les instants
 où le mouvement est le plus marqué et conserve la durée des clips.
-La fluidité sur la carte reste à mesurer. Aucune carte SD requise.
-Apercu-test.png montre quatre rendus du moteur logiciel.
+La microSD sert au son. Apercu-test.png montre quatre rendus du moteur logiciel.
+
+CADENCE (mesurée le 31.12.2026 sur la carte, commandes etat et banc)
+Les versions 1.5 et 1.6 d’origine rendaient environ 12 images/s partout.
+Celle-ci rend, avec le bus de l’écran à 40 MHz (80 MHz entre parenthèses) :
+  suivi            31 images/s, 32 ms par image (pupille lissée)
+  scènes 40 à 54   25 images/s, 40 ms (26, 39 ms)
+  clips 01 à 37    27 images/s, 38 ms (29, 35 ms)
+Plafond : IMAGE_MS dans config.h (16 ms, soit 60 images/s).
+À 80 MHz, l’image n’était pas propre sur la carte essayée : rester à 40.
+Pupille du suivi : son bord est lissé (les pixels du pourtour mélangent
+verre et iris selon la part couverte) et elle se place au sous-pixel
+(centre et rayon), pour un regard sans à-coups. L’iris reste décalé au
+pixel près : l’interpoler coûtait 20 % du rendu pour un gain invisible.
+Comment :
+• Rendu par bandes de 32 lignes : le suivi, les scènes et les clips sont
+  dessinés directement dans les tampons DMA en mémoire interne pendant que
+  la bande précédente part vers l’écran, au lieu de composer l’image entière
+  en PSRAM puis de la recopier. La dernière image n’est redessinée en PSRAM
+  qu’au début d’un fondu, qui en a besoin.
+• Les deux cœurs : la boucle (cœur 1) dessine la première moitié de chaque
+  bande, une tâche sur le cœur 0 la seconde. La réception WS2812 (priorité
+  17) passe toujours avant. Le gain est limité (environ 25 %) : les deux
+  cœurs partagent le cache et le bus de la PSRAM.
+• Écriture continue (0x3C) : la fenêtre de l’écran une fois par image, puis
+  les bandes s’enchaînent sans attendre ; et, quand la bordure est déjà le
+  fond à l’écran, seul le disque qui bouge (426 × 426 au lieu de 466 × 466)
+  est dessiné et envoyé.
+• Clips : décodage par TJpgDec R0.03 en mode rapide (tjpgd.c, voir plus
+  bas) au lieu de la version en ROM, dans une image 192 × 192 en mémoire
+  interne ; le cœur 0 décode l’image suivante pendant que le cœur 1 agrandit
+  et envoie celle-ci.
+• Compilation en -O2 pour le rendu et le décodage, même depuis l’IDE.
+Limites restantes : le dessin (accès à la PSRAM partagée par les deux cœurs)
+pour le suivi et les scènes, le décodage JPEG pour les clips. etat indique
+le temps par image (« dessin et envoi »), l’horloge, le nombre d’images
+envoyées « disque seul » et la mémoire interne libre.
 
 RECOMPILER DANS ARDUINO IDE 2
 Installe « esp32 by Espressif Systems » version 3.3.7 et ouvre
@@ -236,9 +275,15 @@ dossier src complet. Aucune autre bibliothèque Arduino à installer.
 Avec Arduino CLI, depuis le dossier Carte
   arduino-cli compile --fqbn esp32:esp32:esp32s3:CDCOnBoot=cdc,USBMode=hwcdc,FlashSize=8M,PartitionScheme=custom,PSRAM=opi,FlashMode=qio --export-binaries OeilTourelle
 
-Le schéma personnalisé réserve 8 257 536 octets à l’application, sans
-mise à jour OTA. La version fournie occupe 8 218 336 octets dans cette
-partition. L’IDE peut afficher un maximum générique de 16 Mo en mode
+Le schéma personnalisé réserve 8 290 304 octets (0x7E8000) à l’application,
+sans mise à jour OTA ; le rapport de plantage (coredump) garde 32 Ko.
+La version fournie occupe 8 261 776 octets dans cette
+partition.
+ecran.cpp et tjpgdcnf.h demandent -O2 (#pragma GCC optimize) : inutile de
+changer l’optimisation de l’IDE. tjpgd.c et tjpgd.h sont TJpgDec R0.03
+(C)ChaN 2021, tels que dans le composant espressif/esp_jpeg 1.3.1 ; libre
+d’usage, la mention de copyright doit rester. Ses fonctions portent un autre
+nom (oeil_jd_prepare, oeil_jd_decomp) que l’ancienne version de la ROM. L’IDE peut afficher un maximum générique de 16 Mo en mode
 Custom. Respecte la limite réelle de la partition après toute modification.
 Pour programmer à l’adresse 0x0, utilise exclusivement l’image fusionnée
 correspondante, qui inclut le chargeur de démarrage et les partitions.
@@ -253,6 +298,7 @@ RÉGLAGES DANS OeilTourelle/src/config.h
   AUTO_DEMO       false pour démarrer en attente de DATA sur fond noir
   NOIR_TOTAL      false pour conserver la lentille sur trame noire
   REPOS_MS        délai d’atténuation en mode direct, zéro la désactive
+  IMAGE_MS        intervalle minimal entre deux images, 16 ms (60 images/s)
 
 Le CO5300 utilise le bus QSPI de la carte avec un décalage X de 6.
 RMT écoute le fil WS2812 sur un autre cœur. RX=1 indique le mode DMA,

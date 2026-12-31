@@ -1,17 +1,18 @@
-ŒIL DE TOURELLE     /     VERSION 1.5 • LD2450
+ŒIL DE TOURELLE     /     VERSION 1.6 • LD2450
 Waveshare ESP32-S3-Touch-AMOLED-1.32 • 466 × 466 • Flash 8 Mo • PSRAM 8 Mo
-37 classiques + 2 montages + 15 scènes • microSD externe en option
+37 classiques + 2 montages + 15 scènes • microSD externe pour le son
 
 
-00   Jeu de regard II
+00   Jeu de regard II avec bruitages
+Lis SON.txt pour le haut-parleur, la carte microSD et le réglage du volume.
 ────────────────────────────────────────────────────────────────────────
-Ouvre le lecteur index.html un niveau plus haut ou le film Jeu-de-regard-II.mp4.
-Simulation-ESP.mp4 montre les quinze scènes calculées par le moteur embarqué
+Ouvre le lecteur Ecouter.html un niveau plus haut ou le film Jeu-de-regard-II-Son.mp4.
+Simulation-ESP-Son.mp4 montre les quinze scènes calculées par le moteur embarqué
 sur ordinateur. Envoie suite pour voir les douze nouveautés (43 à 54),
 trio pour les trois premières (40 à 42) et film pour les quinze (40 à 54).
 Pour les régler séparément, utilise jouer 43, boucle 48 ou jouer 54.
 Envoie auto pour reprendre le suivi. Les numéros 01 à 39 sont conservés.
-La carte microSD est optionnelle. Lis MicroSD/NOTICE.txt et la page 8 du guide.
+La microSD est facultative pour les images. Lis MicroSD/NOTICE.txt et la page 8 du guide.
 Les nouvelles scènes occupent l’écran du début à la fin. Elles mettent
 l’affichage du suivi en pause. La position du radar continue à être reçue.
 Les anciennes sélections de la version 1.3 ne conviennent plus à cette version.

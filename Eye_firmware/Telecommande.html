@@ -47,7 +47,7 @@ button.actif{border-color:var(--a);color:#ffae92;background:#3d271f}.titre{margi
 <section id="atelier">
 <figure><canvas id="regard" width="466" height="466" aria-label="Simulation des paupières sur le regard mobile"></canvas><figcaption>Aperçu local · 466 × 466<br>Le radar réel se vérifie sur la carte.</figcaption></figure>
 <div>
-<h2>Le regard en mouvement · 1.5</h2>
+<h2>Le regard en mouvement · 1.6</h2>
 <p>Passe de Méfiance à Surprise en plein mouvement. Les curseurs ferment chaque paupière jusqu’au milieu de l’œil. Les clips de la galerie interrompent momentanément le suivi.</p>
 <div id="styles"></div>
 <div id="slider">
@@ -66,7 +66,10 @@ button.actif{border-color:var(--a);color:#ffae92;background:#3d271f}.titre{margi
 <aside>
 <h2>Commandes directes</h2>
 <div id="actions"><button data-c="suite">Les 12 nouvelles</button><button data-c="film">Les 15 scènes</button><button data-c="trio">Premier trio</button><button data-c="carte">Lire la liste SD</button><button data-c="demo">Les 37 classiques</button><button data-c="auto">Mode automatique</button><button data-c="off">Éteindre l’œil</button><button data-c="etat">Lire l’état</button></div>
-<div class="bloc"><label for="lum">Luminosité　<strong id="nombre">120</strong></label><input type="range" min="1" max="255" value="120" id="lum"></div>
+<div class="bloc"><h3>Son de l’œil</h3>
+<p>MicroSD chargée au démarrage. Le volume revient à 32 % après redémarrage.</p>
+<div><button data-c="volume 0">Muet</button><button data-c="volume 15">15 %</button><button data-c="volume 32">32 %</button><button data-c="volume 60">60 %</button><button data-c="son">État audio</button></div>
+</div><div class="bloc"><label for="lum">Luminosité　<strong id="nombre">120</strong></label><input type="range" min="1" max="255" value="120" id="lum"></div>
 <div class="bloc"><h2>Associer un motif</h2>
 <p>Affiche le motif avec la tourelle. Clique sur « Lire l’état » et vérifie ici les huit couleurs.</p>
 <div id="leds"></div>

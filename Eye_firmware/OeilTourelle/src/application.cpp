@@ -8,6 +8,7 @@
 #include "animation.h"
 #include "partitionJeu.h"
 #include "sequence.h"
+#include "son.h"
 
 namespace {
 Etat etat;
@@ -120,8 +121,9 @@ void afficher(const Trame& f){
  Serial.println();
 }
 void aide(){
- Serial.println("OEIL 1.5 | liste | 22 ou jouer 22 | boucle 22 | demo | auto | off");
+ Serial.println("OEIL 1.6 | liste | 22 ou jouer 22 | boucle 22 | demo | auto | off");
  Serial.println("40..54 | trio | suite | film | sd 1 ou sd 0 puis redemarrer | carte");
+ Serial.println("volume 0..100 | son | sd 1 puis redemarrer");
  Serial.println("etat | lum 1..255 | apprendre 08 | lier 08 FFFFFF | regles | oublier 08");
  Serial.println("test | suivi | paupieres 45 15 | humeur 0..5 | clin | miroir 0..1");
  Serial.println("entree radar ou entree anneau puis redemarrer");
@@ -151,7 +153,18 @@ void traitement(char* ligne){
  int n=nombre(valeur);
  const bool valide=n>=1&&n<=int(MAX_ID);
  if(nombre(op)>0&&nombre(op)<=int(MAX_ID)&&!valeur)jouer(nombre(op));
+ else if(!strcmp(op,"volume")&&n>=0&&n<=100&&!hex){
+  bruit::niveau(n);bruit::bilan();
+ }else if(!strcmp(op,"son"))bruit::bilan();
  else if(!strcmp(op,"liste"))liste();
+ else if(!strcmp(op,"banc"))banc();
+ else if(!strcmp(op,"continu")&&(n==0||n==1)){
+  envoiContinu(n);Serial.println(n?"Envoi continu":"Envoi par bandes (secours, jusqu'au redemarrage)");
+ }else if(!strcmp(op,"horloge")&&(n==40||n==80)){
+  // Le bus de l'écran passe par la matrice GPIO : 40 MHz garantis, 80 à essayer.
+  if(stockage&&mem.putUChar("horloge",n)){Serial.printf("Horloge ecran %d MHz memorisee, redemarrage\n",n);Serial.flush();delay(100);ESP.restart();}
+  else Serial.println("Echec sauvegarde horloge");
+ }
  else if(!strcmp(op,"suite")||!strcmp(op,"film")){
   suivi.desactive=true;modeDemo(millis(),!strcmp(op,"suite")?3:4);
  }else if(!strcmp(op,"trio")){
@@ -184,8 +197,12 @@ void traitement(char* ligne){
  else if(!strcmp(op,"auto")){suivi.normal();quitter(millis());}
  else if(!strcmp(op,"etat")){
   if(!uart)compteurs();
+  bruit::bilan();
   Serial.printf("SD %s, %u entrees.\n",sd.message,sd.taille);
   Serial.printf("Suivi images/s=%u.%u intervalleMax=%u ms intervalles>50ms=%u\n",fpsDix/10,fpsDix%10,intervalleMax,retards);
+ {uint32_t dessin,envoi,images;tempsRendu(dessin,envoi,images);
+  Serial.printf("Rendu %lu images : preparation %lu us, dessin et envoi %lu us par image\n",(unsigned long)images,(unsigned long)dessin,(unsigned long)envoi);}
+  infoEcran();
   Serial.printf("Entree=%s miroir=%u tramesRadar=%lu invalides=%lu imagesSuivi=%lu\n",uart?"radar":"anneau",suivi.miroir,suivi.recus,invalides,imagesSuivi);
   Serial.printf("Suivi=%u test=%u X=%d Y=%d age=%lu ms humeur=%d\n",affichait,suivi.essai,suivi.personne.x,suivi.personne.y,(unsigned long)(millis()-suivi.derniere),suivi.humeur);
   Serial.printf("Mode=%d clip=%d lum=%u PSRAM=%u tours=%lu\n",int(etat.source),etat.courant,appliquee,ESP.getPsramSize(),(unsigned long)nbBoucles);
@@ -265,7 +282,8 @@ void initialiser(){
  suivi.miroir=stockage&&mem.getBool("miroir",false);
  if(uart){regard::ouvrirRadar();etat.choisir(Source::Repete,1,millis());}
  else demarrerReception();
- ecranInit();
+ ecranInit(stockage?mem.getUChar("horloge",40):40);
+ bruit::demarrer();bruit::bilan();
  etat.debut=millis();
  if(sd.taille&&sd.autoStart){suivi.desactive=true;modeDemo(millis(),2);}
  aide();
@@ -279,10 +297,24 @@ void animer(){
  avance(t);
  const bool regardActif=suivi.actif(t)&&etat.source!=Source::Simple&&etat.source!=Source::Noir;
  if(affichait!=regardActif){etat.sale=true;etat.modif=t;affichait=regardActif;}
+ // Une lecture par scène, même si la boucle graphique redessine 30 fois par seconde.
+ // Pendant le suivi, un seul son à l’acquisition. Le reste du temps, le radar reste discret.
+ static int sonPrecedent=-1;
+ static uint32_t origineSon=0,dernierContact=0;
+ static bool dejaVu=false;
+ const int piste=regardActif?-1:etat.courant;
+ if(piste!=sonPrecedent||(piste>0&&origineSon!=etat.debut)){
+  if(regardActif){
+   if(!dejaVu||t-dernierContact>=6500){bruit::jouer(1,0);dernierContact=t;dejaVu=true;}
+   else bruit::jouer(0,0);
+  }else if(piste==1&&etat.source==Source::Repete)bruit::jouer(0,0);
+  else bruit::jouer(piste,t-etat.debut);
+  sonPrecedent=piste;origineSon=etat.debut;
+ }
  const bool stable=!regardActif&&(etat.source==Source::Direct || etat.source==Source::Noir);
  const uint8_t v=(stable&&REPOS_MS&&t-etat.modif>=REPOS_MS)?uint8_t((intensite+3)/4):intensite;
  if(v!=appliquee){luminosite(v);appliquee=v;}
- if(t-derniereImage>=33 && (!stable||etat.sale||fonduEnCours())){
+ if(t-derniereImage>=IMAGE_MS && (!stable||etat.sale||fonduEnCours())){
   derniereImage=t;
   cadence(t,regardActif);
   const bool raccord=fonduEnCours();

@@ -1,93 +1,29 @@
-JEU DE REGARD II     /     12 nouvelles scènes     /     1 min 38
+ŒIL DE TOURELLE   /   BRUITAGES   /   v1.6
 
-Décompresse le dossier. Ouvre index.html pour lire les douze scènes,
-le premier trio ou les quinze à la suite. Tout fonctionne hors connexion.
-La touche Espace met en pause. Les flèches parcourent le film par pas de
-1/60 s. Le lien « Pose SVG » enregistre les tracés de l’image affichée.
+ÉCOUTER TOUT DE SUITE
+Ouvre Ecouter.html dans ton navigateur et appuie sur Écouter.
+Le menu permet d’essayer les 54 pistes sur les dessins vectoriels.
+Commence avec un volume faible. Certaines scènes comportent des éclats
+lumineux et des sons brusques. Le lecteur fonctionne hors connexion.
+Son curseur de volume règle la préécoute sur ordinateur uniquement.
 
-DESSIN ET COULEURS
+Oeil-24s.mp4 présente la transformation d’origine avec le son.
+Jeu-de-regard-II-Son.mp4 enchaîne les 12 nouveautés en 1 min 38.
+Carte/Simulation-ESP-Son.mp4 montre les 15 scènes du moteur graphique
+simulé sur ordinateur, accompagnées des pistes avant conversion microSD.
 
-Ouvre Vectoriel/Atelier.html pour choisir une des 54 commandes, changer
-la palette et enregistrer le résultat en SVG animé, en SVG fixe ou en PNG.
-Les dossiers Vectoriel/Animations et Vectoriel/Poses contiennent déjà
-les 54 animations et les 54 poses. Plus de détails dans Vectoriel/LIRE-MOI.txt.
-Les éclats et les impulsions peuvent provoquer des variations de lumière rapides.
+PISTES
+Les numéros sont ceux des animations du programme. Consulte Liste.txt.
+WAV contient les masters mono en PCM 16 bits, 48 kHz, pour les retouches.
+MP3 contient les copies légères pour l’écoute. Les fichiers 38 et 39
+assemblent plusieurs actions et ont une durée de 12,6 et 16,7 secondes.
+Les bruits de mécanisme, les impulsions et les sons électroniques originaux
+ont été créés avec Sound, puis découpés, filtrés, transposés et synchronisés.
+Le dossier Base/Clips conserve les 37 MP4 d’origine, silencieux, pour la
+conversion des images du programme. Sources conserve les gestes 40 à 54.
 
-LES 37 VIDÉOS D’ORIGINE
-
-Base/Clips contient les 37 MP4 d'origine sans réencodage. Base/Inventaire.txt
-et Base/SHA256SUMS.txt permettent de vérifier la copie. L’outil d’origine
-a reproduit images.S et catalogue.h à l’identique à partir de ces MP4.
-Conserve ce dossier pour repartir des vidéos lors d’une nouvelle conversion.
-Base/Oeil-Encore.html reste le lecteur historique. Pour exporter les particules
-en vectoriel, utilise le nouvel atelier.
-
-LES FILMS
-
-Jeu-de-regard-II.mp4    43 à 54    1 min 38   5 880 images
-Jeu-de-regard.mp4       40 à 42       26 s    1 560 images
-Clips                   15 vidéos individuelles à 466 × 466, 60 i/s
-Carte/Simulation-ESP.mp4    40 à 54    2 min 04    simulation RGB565 à 30 i/s
-
-Les deux enchaînements 38 et 39 assemblent des mouvements du premier pack.
-Le dossier Sources contient les courbes et le dessin des scènes 40 à 54.
-Les vidéos et les fichiers de la Waveshare ne changent pas quand tu ajustes
-la palette dans l’atelier.
-
-PREMIER TRIO
-
-40    Pas vu                          8,4 s
-41    Le dernier rebond               8,2 s
-42    C’est toi                       9,4 s
-
-DOUZE NOUVELLES SCÈNES
-
-43    Le mot de passe                8,0 s
-      Deux signaux brefs, un long. Elle attend, puis répond en clignant des paupières.
-
-44    Le monte-charge                7,6 s
-      Elle suit la cabine d’étage en étage. Elle se trompe sur le prochain arrêt.
-
-45    Ne cligne pas                  8,4 s
-      Elle te défie de tenir son regard. Un volet commence à trembler.
-
-46    Le balancier                   8,0 s
-      Elle se laisse hypnotiser. Quand le balancier s’arrête, son regard continue tout seul.
-
-47    Le grain de sable              8,2 s
-      Le volet du haut se coince. Elle examine la panne, puis tente de le décoincer d’un coup sec.
-
-48    Surtout, ne pas rire           8,2 s
-      Elle essaie de rester digne. Le premier rire lui échappe, puis le second.
-
-49    L’arbitre                      7,4 s
-      Les échanges s’accélèrent. Elle finit par tourner les yeux avant même que la balle reparte.
-
-50    On la refait                   7,6 s
-      Elle soigne son cadrage. Quelqu’un bouge pile au mauvais moment.
-
-51    Contre la vitre                8,4 s
-      Elle se méfie de la main qui approche. Puis elle vient s’y appuyer.
-
-52    La relève                      8,8 s
-      Elle s’assoupit en plein service. Un bruit de pas la remet instantanément au garde-à-vous.
-
-53    À contretemps                  7,4 s
-      La lentille marque une pulsation. Les deux volets s’y mettent. Elle s’arrête une mesure trop tard.
-
-54    À demain                      10,0 s
-      Elle te suit jusqu’à la porte. Un dernier regard en arrière la fait hésiter à se rendormir.
-
-WAVESHARE 1.32   /   VERSION 1.5
-
-Le programme conserve les commandes de la version 1.4. La version 1.3
-utilisait d’autres numéros au-delà de 39. N’utilise pas son ancienne liste.
-Dans Carte/Telecommande.html, les boutons « Les 12 nouvelles », « Premier
-trio » et « Les 15 scènes » pilotent la carte par USB. « Mode automatique »
-rend la main au suivi. Le lecteur SPI de la microSD est facultatif.
-
-Avant de programmer la carte, lis Carte/DEMARRER.txt. Le fichier de flash
-remplace le programme et les réglages. Conserve une sauvegarde.
-Le programme est compilé et testé en simulation. Le rendu, la cadence et
-le câblage restent à vérifier sur le matériel. Tu peux regarder les films
-et modifier le dessin sans flasher la carte.
+SUR LA WAVESHARE
+Lis Carte/SON.txt avant d’installer le programme. La version v1.6 ajoute
+la lecture des sons. La version v1.5 ne sait pas les lire depuis la microSD.
+La préécoute sur ordinateur ne programme rien sur la tourelle.
+Compilation et tests logiciels effectués. Essai du montage réel à faire.

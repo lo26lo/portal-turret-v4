@@ -1,10 +1,13 @@
-MICROSD  /  Lecteur externe SPI facultatif
+MICROSD  /  Lecteur externe SPI nécessaire pour les sons
 
 Débranche l’alimentation et vérifie le brochage proposé en page 8 de
 Guide-LD2450.pdf. Utilise un lecteur et des niveaux logiques 3,3 V.
 Ne relie pas une sortie 5 V à une entrée de la Waveshare. GPIO0 est aussi
 BOOT. Laisse cette ligne au niveau haut pendant le démarrage normal.
 Le montage est à valider sur ta carte. Le lecteur est désactivé par défaut.
+
+Consulte aussi le fichier SON.txt. Les 54 pistes se trouvent dans OEIL/SONS.
+Le firmware les charge indépendamment de la liste de lecture au démarrage.
 
 1. Avec une microSD déjà en FAT32, copie le dossier OEIL à sa racine.
    Garde une sauvegarde de tout fichier LECTURE.TXT déjà présent.

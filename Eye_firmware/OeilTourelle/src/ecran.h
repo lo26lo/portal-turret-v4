@@ -10,7 +10,7 @@ void publier(int id,uint32_t age,const Trame &f,bool noir,bool force);
 void tempsRendu(uint32_t &dessin,uint32_t &envoi,uint32_t &images);
 void banc();  // chaque étape du rendu chronométrée seule (commande banc)
 void envoiContinu(bool oui);  // commande continu 0|1 : écriture continue (défaut) ou par bandes
-void envoiSerre(bool oui);  // commande serre 0|1 : disque seul en fenêtres serrées (défaut) ou carré [20, 446)
+void envoiSynchro(bool oui);  // commande synchro 0|1 : chaque bande derrière le balayage de la dalle (défaut) ou aussitôt
 // Lecteur de film (essai) : film charge <octets> reçoit un film OFLM par l'USB
 // en PSRAM ; film joue|libre <s> le joue à sa cadence ou au plus vite.
 bool filmRecevoir(size_t taille);

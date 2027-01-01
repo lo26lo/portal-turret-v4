@@ -24,7 +24,7 @@ Ce qui existait déjà : Espressif publie **esp_new_jpeg**, un décodeur JPEG qu
 | qualité 80, couleurs 4:2:0 | 29 Ko | 26 ms | **33,9 images/s** |
 | qualité 90, couleurs 4:4:4 | 57 Ko | 47 ms | 20,2 images/s |
 
-À comparer, sur la même scène : le banc vectoriel (session web, v2) donne 14,7 images/s au pic (1 551 éclats), 20,8 en pose moyenne (580), 19,2 allégé (800) ; les clips actuels, 27 images/s mais en 192 × 192 agrandi 2,25 fois. Le **compositeur** de la même branche ([oeil-compositeur.md](oeil-compositeur.md)) dessine ce pic en direct à 27 images/s, au pixel près comme le banc vectoriel ; le film qualité 85 y fait 22,7 images/s.
+À comparer, sur la même scène : le banc vectoriel (session web, v2) donne 14,7 images/s au pic (1 551 éclats), 20,8 en pose moyenne (580), 19,2 allégé (800) ; les clips actuels contiennent 14,7 images/s en moyenne (9 à 23 selon le clip), en 192 × 192 agrandi 2,25 fois. Le **compositeur** de la même branche ([oeil-compositeur.md](oeil-compositeur.md)) dessine ce pic en direct à 28,6 images/s, au pixel près comme le banc vectoriel ; le film qualité 85 y fait 22,7 images/s.
 
 Envoi par l'USB : environ 210 Ko/s (essai seulement ; la vraie source sera la microSD).
 

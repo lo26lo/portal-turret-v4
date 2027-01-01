@@ -171,8 +171,8 @@ void traitement(char* ligne){
   compoVoir(uint32_t(s>0&&s<=120?s:5)*1000,!strcmp(valeur,"vecto"));
   etat.sale=true;
  }
- else if(!strcmp(op,"serre")&&(n==0||n==1)){
-  envoiSerre(n);Serial.println(n?"Disque en fenetres serrees":"Disque dans le carre [20, 446) (jusqu'au redemarrage)");
+ else if(!strcmp(op,"synchro")&&(n==0||n==1)){
+  envoiSynchro(n);Serial.println(n?"Chaque image derriere le balayage de la dalle":"Sans synchro (jusqu'au redemarrage)");
  }
  else if(!strcmp(op,"continu")&&(n==0||n==1)){
   envoiContinu(n);Serial.println(n?"Envoi continu":"Envoi par bandes (secours, jusqu'au redemarrage)");

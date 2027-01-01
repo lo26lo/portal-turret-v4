@@ -123,6 +123,9 @@ TESTS SUPPLÉMENTAIRES
   g++ -std=c++17 -O2 "$P/tests/suivi.cpp" "$P/OeilTourelle/src/masque.S" "$P/OeilTourelle/src/couches.S" -Wl,-z,noexecstack -o suivi
   ./suivi
 Le test écrit poses.rgb et film.rgb en RGB565 little endian 466 × 466.
+Le rendu par pavés face au rendu pixel par pixel, et l’écran mis à jour par
+morceaux (même ligne de compilation) : tests/rapide.cpp. Les 15 scènes et leurs
+raccords : tests/jeu.cpp. Le compositeur d’essai : tests/compositeur.cpp.
 Pour régénérer les couches du regard depuis le dessin
   node outil/regard.cjs
 
@@ -145,7 +148,7 @@ par ligne. Ferme Telecommande.html avant d’ouvrir le moniteur série.
   oublier 08           supprime la règle du tir
   banc                 chronomètre chaque étape du rendu (envoi, dessins, copie)
   continu 0            envoi par bandes (secours) jusqu’au redémarrage ; continu 1 rétablit
-  serre 1              disque en fenêtres serrées (16 % de pixels en moins, utile si l’envoi limite) ; serre 0 rétablit
+  synchro 0            envoie chaque image aussitôt, sans suivre la dalle (jusqu’au redémarrage) ; synchro 1 rétablit
   horloge 80           bus de l’écran à 80 MHz (essai, image pas propre sur la carte essayée) ; horloge 40 rétablit
 
 Modes de etat
@@ -223,12 +226,14 @@ bordure à la résolution de la dalle. La sélection privilégie les instants
 où le mouvement est le plus marqué et conserve la durée des clips.
 La microSD sert au son. Apercu-test.png montre quatre rendus du moteur logiciel.
 
-CADENCE (mesurée le 01.01.2027 sur la carte, commandes etat et banc)
-Les versions 1.5 et 1.6 d’origine rendaient environ 12 images/s partout.
+CADENCE (mesurée le 01.01.2027 sur la carte, commande etat)
+La dalle relit sa mémoire 59 fois par seconde : lui donner plus d’images ne
+se verrait pas. Les versions 1.5 et 1.6 d’origine en rendaient environ 12.
 Celle-ci rend, avec le bus de l’écran à 40 MHz :
-  suivi            38 images/s, 26 ms par image (pupille lissée ; 31 avant la copie en IRAM)
-  scènes 40 à 54   30 images/s, 34 ms (24 avant)
-  clips 01 à 37    27 images/s, 36 ms
+  suivi            59 images/s regard en mouvement, une par relecture
+  scènes 40 à 54   49 à 59 images/s selon la scène
+  clips 03 à 37    9 à 21 images/s, toutes celles que la banque contient
+                   (14,7 en moyenne, en 192 × 192 agrandi)
 Plafond : IMAGE_MS dans config.h (16 ms, soit 60 images/s).
 À 80 MHz, l’image n’était pas propre sur la carte essayée : rester à 40.
 Pupille du suivi : son bord est lissé (les pixels du pourtour mélangent
@@ -240,28 +245,37 @@ Comment :
   dessinés directement dans les tampons DMA en mémoire interne pendant que
   la bande précédente part vers l’écran, au lieu de composer l’image entière
   en PSRAM puis de la recopier. La dernière image n’est redessinée en PSRAM
-  qu’au début d’un fondu, qui en a besoin.
-• Les deux cœurs : la boucle (cœur 1) dessine la première moitié de chaque
-  bande, une tâche sur le cœur 0 la seconde. La réception WS2812 (priorité
-  17) passe toujours avant. Le cœur 0 exécute une copie du rendu en IRAM
-  (suiviIram, sceneIram, clipIram dans ecran.cpp), le cœur 1 celle de la
-  flash : dessinant ensemble depuis la flash, les deux cœurs se disputaient
-  son cache d’instructions (16 Ko, partagé) et allaient chacun un quart moins
-  vite. Mêmes pixels au bit près (banc le vérifie). Les clips en profitent
-  peu : le cœur 0 y décode surtout l’image suivante.
-• Écriture continue (0x3C) : la fenêtre de l’écran une fois par image, puis
-  les bandes s’enchaînent sans attendre ; et, quand la bordure est déjà le
-  fond à l’écran, seul le disque qui bouge (426 × 426 au lieu de 466 × 466)
-  est dessiné et envoyé.
+  qu’au début d’un fondu, qui en a besoin. Deux cœurs : la boucle (cœur 1)
+  dessine la première moitié de chaque bande, une tâche sur le cœur 0 la
+  seconde. La réception WS2812 (priorité 17) passe toujours avant.
+• Par pavés (dessin.h, acteur.h) : sur une ligne, 16 colonnes de suite sont
+  presque toujours tout volet ou tout iris. Elles se copient d’un coup, seuls
+  les pavés que traverse le bord d’un volet se décident pixel par pixel. Trois
+  fois plus rapide, mêmes pixels au bit près (tests/rapide.cpp).
+• Seulement ce qui change : chaque bande dit ce qu’elle montre (vue). Une
+  bande inchangée ne part pas, les autres n’envoient que leurs colonnes
+  vivantes, sans les volets de chaque côté. Un œil immobile n’envoie rien.
+• Derrière la relecture de la dalle : la broche TE du CO5300 (GPIO9) donne sa
+  position. Chaque bande part juste derrière elle, du bas de l’image vers le
+  haut, sens de la relecture avec l’orientation 0xC0 : la dalle montre
+  toujours une image entière, jamais le haut d’une et le bas d’une autre.
+• Réveil immédiat à la fin de chaque envoi : le pilote d’écran d’Espressif
+  ignore cette demande, et la boucle attendait le tic suivant du système,
+  0,5 ms en moyenne par bande (transmis, dans ecran.cpp).
+• Inversion des octets de chaque pixel par les instructions vectorielles de
+  l’ESP32-S3, 16 pixels à la fois (banc la compare à l’ordinaire).
 • Clips : décodage par TJpgDec R0.03 en mode rapide (tjpgd.c, voir plus
-  bas) au lieu de la version en ROM, dans une image 192 × 192 en mémoire
-  interne ; le cœur 0 décode l’image suivante pendant que le cœur 1 agrandit
-  et envoie celle-ci.
+  bas) au lieu de la version en ROM, dans une image 192 × 192 ; le cœur 0
+  décode l’image suivante pendant que le cœur 1 agrandit et envoie celle-ci.
 • Compilation en -O2 pour le rendu et le décodage, même depuis l’IDE.
-Limites restantes : le dessin (accès à la PSRAM partagée par les deux cœurs)
-pour le suivi et les scènes, le décodage JPEG pour les clips. etat indique
-le temps par image (« dessin et envoi »), l’horloge, le nombre d’images
-envoyées « disque seul » et la mémoire interne libre.
+Limites restantes : le bus de l’écran (environ 1,5 ms par bande) pour le
+suivi et la plupart des scènes, leur dessin pour les plus chargées (40 et 45),
+le contenu de la banque pour les clips. etat indique, depuis l’appel
+précédent, le temps de travail par image (attente de la dalle non comprise) et
+les images rendues en tant de relectures (« balayages ») : identiques à la
+précédente (rien envoyé), libres (trop lentes pour suivre la dalle), coutures
+(rattrapées par elle), puis les bandes envoyées par image et la durée de
+l’écriture.
 
 RECOMPILER DANS ARDUINO IDE 2
 Installe « esp32 by Espressif Systems » version 3.3.7 et ouvre
@@ -282,7 +296,7 @@ Avec Arduino CLI, depuis le dossier Carte
 
 Le schéma personnalisé réserve 8 290 304 octets (0x7E8000) à l’application,
 sans mise à jour OTA ; le rapport de plantage (coredump) garde 32 Ko.
-La version fournie occupe 8 261 776 octets dans cette
+La version fournie occupe 8 274 528 octets dans cette
 partition.
 ecran.cpp et tjpgdcnf.h demandent -O2 (#pragma GCC optimize) : inutile de
 changer l’optimisation de l’IDE. tjpgd.c et tjpgd.h sont TJpgDec R0.03

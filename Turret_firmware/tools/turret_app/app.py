@@ -1271,7 +1271,14 @@ class MainWindow(QMainWindow):
         area = QScrollArea()  # four groups: it scrolls rather than being cut on a small screen
         area.setWidgetResizable(True)
         area.setWidget(self.oled_panel)
+        self.oled_area = area
         return area
+
+    def watch_eye(self, port, log_path=None, commands_path=None):
+        """--eye: the OLED tab shown on the AMOLED eye, its console open and its live stats on."""
+        self.tabs.setCurrentWidget(self.oled_area)
+        self.oled_panel.amoled.drive(port, log_path, commands_path)
+        QTimer.singleShot(300, lambda: self.oled_area.ensureWidgetVisible(self.oled_panel.amoled.graph))
 
     def sync_log_refresh(self):
         self.poller.want_log = self.tabs.currentWidget() is self.log_panel and self.log_panel.auto.isChecked()
@@ -1734,6 +1741,10 @@ def main():
     parser.add_argument("--user", default=os.environ.get("TURRET_USER", "Admin"))
     parser.add_argument("--password", default=os.environ.get("TURRET_PASSWORD", "1234"))
     parser.add_argument("--smoke", action="store_true", help="opens the window, polls once and quits (tests)")
+    parser.add_argument("--eye", metavar="PORT", help="open the AMOLED eye's console on PORT, live stats on (OLED tab)")
+    parser.add_argument("--eye-log", metavar="FILE", help="with --eye: append every line of the eye's console to FILE")
+    parser.add_argument("--eye-commands", metavar="FILE",
+                        help="with --eye: send each line appended to FILE to the eye (!connect, !release, !live 0|1)")
     options = parser.parse_args()
     if options.host == "auto":
         # The turret on USB (Espressif VID first in the list) if one is plugged in, otherwise its WiFi.
@@ -1751,6 +1762,8 @@ def main():
     window.user_edit.setText(options.user)
     window.password_edit.setText(options.password)
     window.show()
+    if options.eye:
+        window.watch_eye(options.eye, options.eye_log, options.eye_commands)
     exit_code = 0
     if options.smoke:
         def finish():

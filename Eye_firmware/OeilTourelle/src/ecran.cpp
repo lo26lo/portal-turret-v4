@@ -23,6 +23,8 @@
 
 namespace {
 using namespace oeil;
+using regard::petit;
+using regard::grand;
 constexpr int LIGNES=32;
 constexpr size_t BLOC=LIGNES*W*2;
 // Le disque qui bouge (rayon 213 autour du centre) dans sa boîte [20, 446) en x
@@ -42,6 +44,9 @@ uint32_t dessinUs=0,envoiUs=0,mesures=0,debutDessin=0;  // pour etat
 bool IRAM_ATTR transmis(esp_lcd_panel_io_handle_t,esp_lcd_panel_io_event_data_t*,void*ctx){
  BaseType_t reveil=pdFALSE;
  xSemaphoreGiveFromISR(static_cast<SemaphoreHandle_t>(ctx),&reveil);
+ // esp_lcd ignore la valeur rendue : sans ce réveil demandé ici, la boucle ne
+ // repartait qu'au tic suivant de FreeRTOS, 0,5 ms perdue en moyenne par bande.
+ portYIELD_FROM_ISR(reveil);
  return reveil==pdTRUE;
 }
 void param(unsigned cmd,const uint8_t *p,int n){
@@ -56,11 +61,27 @@ void attendre(){if(xSemaphoreTake(fin,pdMS_TO_TICKS(400))!=pdTRUE)ESP_ERROR_CHEC
 // Dessine les lignes [y, y+n), colonnes [x0, x1), dans `lignes` (mémoire
 // interne, x1-x0 pixels par ligne), sans inverser les octets.
 using Remplir=void(*)(int y,int n,uint16_t *lignes,int x0,int x1);
-// Les octets de chaque pixel dans l'ordre de l'écran, deux pixels à la fois.
-inline void inverser(uint16_t *p,int n){
- auto *q=reinterpret_cast<uint32_t*>(p);
- for(int j=0;j<n/2;j++){const uint32_t v=q[j];q[j]=((v&0x00ff00ffu)<<8)|((v>>8)&0x00ff00ffu);}
- if(n&1)p[n-1]=__builtin_bswap16(p[n-1]);
+// Les octets de chaque pixel dans l'ordre de l'écran, par les instructions
+// vectorielles (PIE) de l'ESP32-S3 : 16 pixels à la fois, séparés en octets
+// pairs et impairs puis entrelacés dans l'autre sens. Elles ne lisent et
+// n'écrivent qu'à des adresses multiples de 16 : les bouts se font un par un.
+void inverser(uint16_t *p,int n){
+ for(;n>0&&(uintptr_t(p)&15);--n,++p)*p=__builtin_bswap16(*p);
+ int blocs=n/16;
+ if(blocs>0){
+  const uint16_t *s=p;
+  asm volatile("1:\n"
+               "ee.vld.128.ip q0,%[s],16\n"
+               "ee.vld.128.ip q1,%[s],16\n"
+               "ee.vunzip.8 q0,q1\n"
+               "ee.vzip.8 q1,q0\n"
+               "ee.vst.128.ip q1,%[d],16\n"
+               "ee.vst.128.ip q0,%[d],16\n"
+               "addi %[n],%[n],-1\n"
+               "bnez %[n],1b\n"
+               :[s]"+r"(s),[d]"+r"(p),[n]"+r"(blocs)::"memory");
+ }
+ for(int i=0;i<n%16;i++)p[i]=__builtin_bswap16(p[i]);
 }
 // Les images dessinées par bandes ne passent pas par `cadre` (434 Ko de PSRAM de
 // moins par image) : `dernier` redessine la dernière d'entre elles dans `cadre`
@@ -77,9 +98,10 @@ void demiBande(Remplir remplir,int y,int n,uint16_t *d,int x0,int x1){
  if(transition.enCours()){
   for(int r=0;r<n;r++){
    uint16_t *o=d+r*large;const int k=(y+r)*W+x0;
-   for(int i=0;i<large;i++)o[i]=__builtin_bswap16(transition.pixel(k+i,o[i]));
+   for(int i=0;i<large;i++)o[i]=transition.pixel(k+i,o[i]);
   }
- }else inverser(d,n*large);
+ }
+ inverser(d,n*large);
 }
 // Le second cœur (0) fait la seconde moitié de chaque bande pendant que la
 // boucle (cœur 1) fait la première. La réception WS2812, sur le cœur 0 en
@@ -109,56 +131,26 @@ void preparerBande(Remplir remplir,int y,int lignes,uint16_t *d,int x0,int x1){
  }
  if(remplir){demiBande(remplir,y,lignes,d,x0,x1);return;}
  for(int r=0;r<lignes;r++){
-  const uint16_t *s=cadre+(y+r)*W+x0;uint16_t *o=d+r*large;
-  if(transition.enCours()){
-   const int k=(y+r)*W+x0;
-   for(int i=0;i<large;i++)o[i]=__builtin_bswap16(transition.pixel(k+i,s[i]));
-  }else for(int i=0;i<large;i++)o[i]=__builtin_bswap16(s[i]);
+  const int k=(y+r)*W+x0;
+  const uint16_t *s=cadre+k;uint16_t *o=d+r*large;
+  if(transition.enCours())for(int i=0;i<large;i++)o[i]=transition.pixel(k+i,s[i]);
+  else memcpy(o,s,large*2);
  }
+ inverser(d,lignes*large);
 }
-// Envoi continu (par défaut) : la fenêtre une fois par image, puis les bandes
-// s'enchaînent en "écriture continue" (0x3C) sans attendre l'écran ; la bande
-// suivante se dessine pendant que deux bandes au plus sont en file. Quand le
-// bord est déjà le fond à l'écran et le reste, seul le disque part.
+// Envoi continu d'une image entière (par défaut) : la fenêtre une fois, puis les
+// bandes s'enchaînent en "écriture continue" (0x3C) sans attendre l'écran ; la
+// bande suivante se dessine pendant que deux bandes au plus sont en file.
 bool continu=true;
-uint32_t imagesDisque=0;  // pour etat
-// Fenêtres serrées (commande serre 1) : quand seul le disque part, chaque bande
-// n'envoie que la corde du disque qu'elle traverse (bornes paires) : 16 % de
-// pixels de moins que le carré [20, 446), presque plus de coins d'anneau à
-// recopier, mais deux commandes de fenêtre par bande, qui attendent la bande
-// d'avant. Mesuré sur les éclats (dessin plus lent que l'envoi) : 1 ms de plus
-// par image. À reprendre quand l'envoi deviendra le goulot.
-bool serre=false;
-uint8_t demiDisque[W];  // demi-largeur du disque (rayon 213) sur chaque ligne
-void rafraichirSerre(Remplir remplir){
- bool envoi=false;int bande=0;
- for(int y=DISQUE0;y<DISQUE1;y+=LIGNES,++bande){
-  const int lignes=(DISQUE1-y)<LIGNES?DISQUE1-y:LIGNES;
-  int w=0;
-  for(int r=y;r<y+lignes;r++)w=demiDisque[r]>w?demiDisque[r]:w;
-  const int x0=(233-w)&~1,x1=(234+w)&~1;
-  auto *d=dma[bande&1];
-  preparerBande(remplir,y,lignes,d,x0,x1);  // pendant l'envoi de la bande d'avant
-  if(envoi)attendre();
-  zone(0x2A,6+x0,6+x1-1);zone(0x2B,y,y+lignes-1);
-  ESP_ERROR_CHECK(esp_lcd_panel_io_tx_color(lcd,0x32002C00u,d,lignes*(x1-x0)*2));
-  envoi=true;
- }
- attendre();
-}
-void rafraichirContinu(Remplir remplir,bool anneauBase){
- const bool disque=anneauBase&&anneauPropre&&!transition.enCours();
- imagesDisque+=disque;
- if(disque&&serre&&remplir){rafraichirSerre(remplir);return;}
- const int x0=disque?DISQUE0:0,x1=disque?DISQUE1:W,y0=disque?DISQUE0:0,y1=disque?DISQUE1:W;
- zone(0x2A,6+x0,6+x1-1);zone(0x2B,y0,y1-1);
+void rafraichirContinu(Remplir remplir){
+ zone(0x2A,6,W+5);zone(0x2B,0,W-1);
  int enFile=0,bande=0;
- for(int y=y0;y<y1;y+=LIGNES,++bande){
-  const int lignes=(y1-y)<LIGNES?y1-y:LIGNES;
+ for(int y=0;y<W;y+=LIGNES,++bande){
+  const int lignes=(W-y)<LIGNES?W-y:LIGNES;
   auto *d=dma[bande&1];
   if(enFile==2){attendre();--enFile;}  // la bande d'avant-avant a quitté ce tampon
-  preparerBande(remplir,y,lignes,d,x0,x1);
-  ESP_ERROR_CHECK(esp_lcd_panel_io_tx_color(lcd,y==y0?0x32002C00u:0x32003C00u,d,lignes*(x1-x0)*2));
+  preparerBande(remplir,y,lignes,d,0,W);
+  ESP_ERROR_CHECK(esp_lcd_panel_io_tx_color(lcd,y?0x32003C00u:0x32002C00u,d,lignes*W*2));
   ++enFile;
  }
  while(enFile--)attendre();
@@ -177,16 +169,145 @@ void rafraichirBandes(Remplir remplir){
  }
  attendre();
 }
-// Envoie l'image : dessinée par `remplir` bande par bande, ou prise dans `cadre`.
-void rafraichir(Remplir remplir=nullptr){
+// Le balayage de la dalle. Le CO5300 relit sa mémoire 59 fois par seconde, de la
+// ligne 0 vers le bas, et le dit sur sa broche TE : haute pendant le retour
+// vertical, elle retombe quand la relecture repart.
+constexpr int TE_GPIO=9;
+volatile uint32_t balayages=0,balayageDebut=0,retourDebut=0,balayagePeriode=16950,retourUs=0;  // µs
+void IRAM_ATTR teChange(){
+ const uint32_t t=micros();
+ if((REG_READ(GPIO_IN_REG)>>TE_GPIO)&1){retourDebut=t;return;}
+ const int32_t ecart=int32_t(t-balayageDebut)-int32_t(balayagePeriode);
+ if(ecart>-3000&&ecart<3000)balayagePeriode=balayagePeriode+ecart/8;
+ retourUs=t-retourDebut;
+ balayageDebut=t;balayages=balayages+1;
+}
+struct Dalle {
+ uint32_t n,debut,periode,ligne;  // balayage en cours, son début, sa durée (µs), une ligne (ns)
+ bool vue;
+ uint32_t passe(uint32_t depuis,int p)const{return depuis+uint32_t(p)*ligne/1000;}  // à la ligne p
+};
+Dalle lireDalle(){
+ Dalle d;
+ do{d.n=balayages;d.debut=balayageDebut;}while(d.n!=balayages);
+ d.periode=balayagePeriode;
+ d.ligne=(d.periode-(retourUs<3000?retourUs:0))*1000/W;
+ d.vue=d.n&&micros()-d.debut<3*d.periode;
+ return d;
+}
+// Attend l'instant `quand` (micros), en laissant la main tant qu'il est loin.
+uint32_t attenteUs=0;
+void patienter(uint32_t quand){
  const uint32_t debut=micros();
+ for(int32_t reste;(reste=int32_t(quand-micros()))>0&&reste<60000;){
+  if(reste>2000)delay(1);
+  else esp_rom_delay_us(reste>50?50:reste);
+ }
+ attenteUs+=micros()-debut;
+}
+// Une image dont la bordure est déjà le fond à l'écran : le disque seul, bande
+// par bande, et de chaque bande ce qui a changé seulement. `voir` dit ce que
+// montre une bande (regard::Vue) : rien ne part si c'est ce que l'écran montre
+// déjà, sinon les colonnes vivantes de l'image d'avant et de celle-ci. Un œil
+// ouvert qui regarde ailleurs n'envoie que son ouverture, un œil immobile rien.
+// Sans `voir` (clips), la corde du disque que la bande traverse.
+//
+// Elles partent derrière le balayage (commande synchro, 1 par défaut).
+// L'orientation 0xC0 (MY : lignes décroissantes) met le bas de notre image en
+// ligne 0 de la dalle, relue la première : on écrit donc du bas vers le haut
+// (l'inverse pour 0x00), jamais devant la relecture. La dalle montre l'image
+// d'avant en entier, puis la nouvelle en entier au balayage suivant, sans
+// couture là où les deux se croiseraient, à condition que l'écriture finisse
+// avant d'être rattrapée : une image plus lente que ce délai part aussitôt
+// (« libre »). Une image au plus par balayage : une de plus ne se verrait pas.
+constexpr int BANDES=(DISQUE1-DISQUE0+LIGNES-1)/LIGNES;
+using Voir=regard::Vue(*)(int y,int n);
+regard::Vue montrees[BANDES];  // ce que montre chaque bande à l'écran (marque 0 : inconnu)
+uint8_t demiBandes[BANDES];    // demi-largeur du disque (rayon 213) dans chaque bande
+int synchro=1;
+uint32_t dernierBalayage=0;
+struct Compte {uint32_t images,envoyees,libres,coutures,bandes,ecriture;} compte={};  // pour etat
+void rafraichirDisque(Remplir remplir,Voir voir){
+ struct Bande {int y,n,x0,x1,p;} b[BANDES];  // p : sa première ligne sur la dalle
+ int nb=0;uint32_t bus=0;  // µs, l'envoi seul
+ ++compte.images;
+ // Par précaution, une bande est renvoyée de temps en temps même inchangée :
+ // toutes les 16 images, soit le disque entier en 4 s environ.
+ static unsigned tour=0;
+ if(++tour%16==0)montrees[(tour/16)%BANDES].marque=0;
+ constexpr bool BAS=ORIENTATION&0x80;  // MY : le bas de l'image est en haut de la dalle
+ for(int j=0;j<BANDES;j++){
+  const int k=BAS?BANDES-1-j:j;
+  const int y=DISQUE0+k*LIGNES,n=(DISQUE1-y)<LIGNES?DISQUE1-y:LIGNES;
+  const regard::Vue v=voir?voir(y,n):regard::Vue{},m=montrees[k];
+  if(v.marque&&v.marque==m.marque)continue;
+  montrees[k]=v;
+  int x0=233-demiBandes[k],x1=233+demiBandes[k];
+  if(v.marque&&m.marque){x0=grand(x0,petit(v.g,m.g));x1=petit(x1,grand(v.d,m.d));}
+  x0&=~1;x1=(x1+1)&~1;  // bornes paires, comme le veut le CO5300
+  if(x0>=x1)continue;
+  b[nb++]={y,n,x0,x1,BAS?W-y-n:y};
+  bus+=uint32_t(n)*(x1-x0)*4/mhz+130;  // 16 bits par pixel sur 4 fils, et deux commandes de fenêtre
+ }
+ compte.bandes+=nb;
+ if(!nb)return;
+ // Ce que l'écriture va durer : l'envoi seul, allongé comme pour les dernières
+ // images de ce dessin s'il est plus lent que le bus (en 256es, 2,5 fois au
+ // plus : un à-coup isolé ne doit pas faire renoncer à suivre la dalle).
+ static Remplir mesure=nullptr;static uint32_t cout=0;
+ if(mesure!=remplir){mesure=remplir;cout=320;}
+ preparerBande(remplir,b[0].y,b[0].n,dma[0],b[0].x0,b[0].x1);
+ const Dalle dalle=lireDalle();
+ const int fin=b[nb-1].p+b[nb-1].n;
+ // Le retard permis sur le balayage suivi avant que le prochain ne rattrape l'écriture.
+ const int32_t marge=int32_t(dalle.passe(dalle.periode,fin-b[0].p))-int32_t(bus*cout/256)-1000;
+ const bool suivre=synchro&&dalle.vue&&marge>=0;
+ uint32_t debut=0;  // le début du balayage suivi
+ if(suivre){
+  uint32_t n=dalle.n;
+  if(int32_t(dernierBalayage-n)>=0)n=dernierBalayage+1;
+  else if(int32_t(micros()-dalle.passe(dalle.debut,b[0].p))>marge)++n;
+  dernierBalayage=n;
+  debut=dalle.debut+(n-dalle.n)*dalle.periode;
+ }
+ bool couture=false;
+ uint32_t depart=0,attendu=0;
+ for(int i=0;i<nb;i++){
+  if(i)attendre();
+  const int large=b[i].x1-b[i].x0;
+  const uint32_t ecrire=uint32_t(b[i].n)*large*4/mhz;  // µs : 16 bits par pixel sur 4 fils
+  if(suivre){
+   // Une bande étroite s'écrit plus vite que la dalle ne la relit : partir plus tard.
+   const uint32_t relire=uint32_t(b[i].n)*dalle.ligne/1000;
+   const uint32_t pret=dalle.passe(debut,b[i].p)+(relire>ecrire?relire-ecrire:0)+40;
+   patienter(pret);
+   const uint32_t t=micros(),rattrape=debut+dalle.periode;
+   couture|=int32_t(t-dalle.passe(rattrape,b[i].p))>0||int32_t(t+ecrire-dalle.passe(rattrape,b[i].p+b[i].n))>0;
+  }
+  if(!i){depart=micros();attendu=attenteUs;}
+  zone(0x2A,6+b[i].x0,6+b[i].x1-1);zone(0x2B,b[i].y,b[i].y+b[i].n-1);
+  ESP_ERROR_CHECK(esp_lcd_panel_io_tx_color(lcd,0x32002C00u,dma[i&1],b[i].n*large*2));
+  if(i+1<nb)preparerBande(remplir,b[i+1].y,b[i+1].n,dma[(i+1)&1],b[i+1].x0,b[i+1].x1);
+ }
+ attendre();
+ const uint32_t duree=micros()-depart-(attenteUs-attendu),mesuree=duree*256/bus;
+ cout=mesuree>cout?(mesuree<640?mesuree:640):cout-(cout-mesuree)/16;
+ compte.ecriture+=duree;
+ ++compte.envoyees;compte.libres+=!suivre;compte.coutures+=couture;
+}
+// Envoie l'image : dessinée par `remplir` bande par bande, ou prise dans `cadre`.
+void rafraichir(Remplir remplir=nullptr,Voir voir=nullptr){
+ const uint32_t debut=micros(),attendu=attenteUs;
  if(debutDessin){dessinUs+=debut-debutDessin;debutDessin=0;}
  dernier=remplir;  // sans remplisseur, `cadre` est l'image envoyée
  const bool anneauBase=remplir?true:cadreAnneau;
- if(continu)rafraichirContinu(remplir,anneauBase);
- else rafraichirBandes(remplir);
+ if(continu&&remplir&&anneauPropre&&!transition.enCours())rafraichirDisque(remplir,voir);
+ else{
+  for(auto &m:montrees)m.marque=0;
+  if(continu)rafraichirContinu(remplir);else rafraichirBandes(remplir);
+ }
  anneauPropre=anneauBase&&!transition.enCours();
- envoiUs+=micros()-debut;++mesures;
+ envoiUs+=micros()-debut-(attenteUs-attendu);++mesures;
 }
 // Décodage JPEG (TJpgDec R0.03, tjpgdcnf.h) : un clip est l'en-tête commun
 // (ENTETE octets au début de `images`) suivi des données de l'image, lus
@@ -255,30 +376,11 @@ void lancerAvance(int id,int n){
  avance.id=id;avance.n=n;avance.enCours=true;
  xSemaphoreGive(aDecoder);
 }
-// Un clip : l'image décodée (`mini`, N x N) agrandie dans le disque, le fond autour.
-// Le suivi, les scènes et les clips en deux copies : en flash pour la boucle
-// (cœur 1), en IRAM pour la tâche d'aide (cœur 0). Dessinant ensemble depuis
-// la flash, les deux cœurs se disputaient son cache d'instructions (16 Ko,
-// partagé) et allaient chacun un quart moins vite (mesuré avec le compositeur,
-// docs/oeil-compositeur.md).
-IRAM_ATTR __attribute__((noinline)) void suiviIram(int y,int n,uint16_t *l,int x0,int x1){
- couchesMobiles.lignesCorps(l,base,y,n,x0,x1);
-}
-IRAM_ATTR __attribute__((noinline)) void sceneIram(int y,int n,uint16_t *l,int x0,int x1){
- acteur.lignesCorps(couchesMobiles,l,base,y,n,x0,x1);
-}
-IRAM_ATTR __attribute__((noinline)) void clipIram(int y,int n,uint16_t *l,int x0,int x1){
- moteur.lignesCorps(mini,base,l,y,n,x0,x1);
-}
-void remplirSuivi(int y,int n,uint16_t *l,int x0,int x1){
- if(xPortGetCoreID()==0)suiviIram(y,n,l,x0,x1);else couchesMobiles.lignes(l,base,y,n,x0,x1);
-}
-void remplirScene(int y,int n,uint16_t *l,int x0,int x1){
- if(xPortGetCoreID()==0)sceneIram(y,n,l,x0,x1);else acteur.lignes(couchesMobiles,l,base,y,n,x0,x1);
-}
-void remplirClip(int y,int n,uint16_t *l,int x0,int x1){
- if(xPortGetCoreID()==0)clipIram(y,n,l,x0,x1);else moteur.lignes(mini,base,l,y,n,x0,x1);
-}
+// Ce que les deux cœurs dessinent, chacun sa part : le suivi, une scène, ou un
+// clip (l'image décodée `mini`, N x N, agrandie dans le disque).
+void remplirSuivi(int y,int n,uint16_t *l,int x0,int x1){couchesMobiles.lignes(l,base,y,n,x0,x1);}
+void remplirScene(int y,int n,uint16_t *l,int x0,int x1){acteur.lignes(couchesMobiles,l,base,y,n,x0,x1);}
+void remplirClip(int y,int n,uint16_t *l,int x0,int x1){moteur.lignes(mini,base,l,y,n,x0,x1);}
 }
 bool fonduEnCours(){return transition.enCours();}
 void preparerImage(int cle,uint32_t t){
@@ -296,12 +398,19 @@ void ecranInit(unsigned horloge){
  if(!psramFound()){Serial.println("PSRAM introuvable : choisir OPI PSRAM.");ESP_ERROR_CHECK(ESP_ERR_NO_MEM);}
  // Alignés sur 16 octets : le décodeur de film y écrit directement ses blocs.
  for(auto &p:dma)p=(uint16_t*)heap_caps_aligned_alloc(16,BLOC,MALLOC_CAP_INTERNAL|MALLOC_CAP_DMA);
+ // Le verre (41 Ko) est lu quatre fois par pixel de lentille, 59 fois par
+ // seconde : il passe avant les images de clips, qui n'en changent qu'une
+ // quinzaine de fois, pour la mémoire interne.
+ couchesMobiles.verre=(uint16_t*)heap_caps_malloc(144*144*2,MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);
+ if(!couchesMobiles.verre)couchesMobiles.verre=(uint16_t*)ps_malloc(144*144*2);
  transition.depart=(uint16_t*)ps_malloc(octets);
  if(!transition.depart)ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
  base=(uint16_t*)ps_malloc(octets);cadre=(uint16_t*)ps_malloc(octets);
- for(int y=0;y<W;y++){
-  const float d=213.f*213.f-(y-232.5f)*(y-232.5f);
-  demiDisque[y]=uint8_t(d>0?int(sqrtf(d)+.5f):0);
+ for(int k=0;k<BANDES;k++){
+  // La ligne de la bande la plus proche du centre a la corde la plus large.
+  const int haut=DISQUE0+k*LIGNES,bas=(haut+LIGNES<DISQUE1?haut+LIGNES:DISQUE1)-1;
+  const float y=haut>232?haut-232.5f:bas<233?232.5f-bas:.5f;
+  demiBandes[k]=uint8_t(sqrtf(213.f*213.f-y*y)+.5f);
  }
 #ifdef FILM_ESSAI
  // Pas de clips dans la variante d'essai : la mémoire interne va au compositeur.
@@ -329,10 +438,6 @@ void ecranInit(unsigned horloge){
   aFaire=nullptr;  // sans second cœur, la boucle dessine tout
 
  couchesMobiles.iris=(uint16_t*)ps_malloc(octets);
- // Le verre (41 Ko) est lu quatre fois par pixel de lentille : en mémoire
- // interne si elle a la place, sinon en PSRAM comme le reste.
- couchesMobiles.verre=(uint16_t*)heap_caps_malloc(144*144*2,MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);
- if(!couchesMobiles.verre)couchesMobiles.verre=(uint16_t*)ps_malloc(144*144*2);
  couchesMobiles.coque=(uint16_t*)ps_malloc(octets);
  if(!couchesMobiles.coque||!couchesMobiles.verre||!couchesMobiles.iris)ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
 
@@ -358,19 +463,31 @@ void ecranInit(unsigned horloge){
  reg(0x35,0);reg(0x53,0x20);luminosite(LUMIERE_INIT);reg(0x63,255);
  zone(0x2a,6,471);zone(0x2b,0,465);
  param(0x11,nullptr,0);delay(120);param(0x29,nullptr,0);delay(10);reg(0x36,ORIENTATION);
+ // La broche TE (reg 35h à 0 plus haut : haute pendant le retour vertical).
+ pinMode(TE_GPIO,INPUT);
+ attachInterrupt(TE_GPIO,teChange,CHANGE);
  memset(cadre,0,octets);rafraichir();
 }
 void envoiContinu(bool oui){continu=oui;anneauPropre=false;}
-void envoiSerre(bool oui){serre=oui;anneauPropre=false;}
+void envoiSynchro(bool oui){synchro=oui;anneauPropre=false;}
 void infoEcran(){
- Serial.printf("Ecran QSPI %u MHz, envoi %s%s, disque seul %lu images\n",mhz,continu?"continu":"par bandes",
-               continu&&serre?" (fenetres serrees)":"",(unsigned long)imagesDisque);
+ // Depuis le dernier etat : les images du disque et les balayages de la dalle
+ // écoulés ; les images identiques à la précédente (rien envoyé), celles trop
+ // lentes pour suivre le balayage (libres), celles qu'il a rattrapées (coutures).
+ static uint32_t avant=0;
+ const Dalle d=lireDalle();
+ const uint32_t n=compte.images?compte.images:1,e=compte.envoyees?compte.envoyees:1;
+ Serial.printf("Ecran QSPI %u MHz, envoi %s, dalle %.1f Hz, synchro %d : %lu images en %lu balayages"
+               " (%lu identiques, %lu libres, %lu coutures), %.1f bandes sur %d, ecriture %lu us\n",
+               mhz,continu?"continu":"par bandes",d.vue?1e6f/d.periode:0.f,synchro,(unsigned long)compte.images,
+               (unsigned long)(d.n-avant),(unsigned long)(compte.images-compte.envoyees),(unsigned long)compte.libres,
+               (unsigned long)compte.coutures,float(compte.bandes)/n,BANDES,(unsigned long)(compte.ecriture/e));
+ compte={};avant=d.n;
  Serial.printf("Memoire interne libre %u o (plus grand bloc %u), clips %s%s, verre %s\n",
                heap_caps_get_free_size(MALLOC_CAP_INTERNAL),heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                esp_ptr_external_ram(minis[0])?"PSRAM":"interne",
                !aDecoder?" sans decodage d'avance":esp_ptr_external_ram(minis[1])?" + avance PSRAM":" + avance interne",
                esp_ptr_external_ram(couchesMobiles.verre)?"PSRAM":"interne");
- imagesDisque=0;
 }
 // Banc d'essai (commande banc) : chaque étape seule, en µs pour une image entière.
 void banc(){
@@ -404,7 +521,7 @@ void banc(){
   }
  });
  // 5. Le suivi et la scène dans le disque seulement, sans envoi, octets inversés
- // compris : sur un cœur, puis à deux (le cœur 0 sur sa copie en IRAM).
+ // compris : sur un cœur, puis à deux.
  auto disque=[](Remplir f,bool deux){
   for(int y=DISQUE0;y<DISQUE1;y+=LIGNES){
    const int n=(DISQUE1-y)<LIGNES?DISQUE1-y:LIGNES;
@@ -418,21 +535,18 @@ void banc(){
                (unsigned long)envoi,(unsigned long)suivi,(unsigned long)scene,(unsigned long)copie);
  Serial.printf("Banc disque seul, suivi : un coeur %lu us, deux coeurs %lu us\n",(unsigned long)suivi1,(unsigned long)suivi2);
  Serial.printf("Banc disque seul, scene : un coeur %lu us, deux coeurs %lu us\n",(unsigned long)scene1,(unsigned long)scene2);
- // 6. Les copies en IRAM (cœur 0) donnent-elles les mêmes pixels que la flash ?
- // Le disque entier, rendu par les deux, comparé pixel par pixel.
- auto ecarts=[](Remplir flash,Remplir iram){
-  int n=0;
-  for(int y=DISQUE0;y<DISQUE1;y+=LIGNES){
-   const int l=(DISQUE1-y)<LIGNES?DISQUE1-y:LIGNES,k=l*(DISQUE1-DISQUE0);
-   flash(y,l,dma[0],DISQUE0,DISQUE1);iram(y,l,dma[1],DISQUE0,DISQUE1);
-   for(int i=0;i<k;i++)n+=dma[0][i]!=dma[1][i];
+ // 6. L'inversion vectorielle des octets face à l'ordinaire, à tous les départs.
+ int ecarts=0;
+ for(int k=0;k<40;k++){
+  const int n=1000+k*7;
+  for(int i=0;i<n+16;i++)dma[0][i]=dma[1][i]=uint16_t(i*40503u+k);
+  inverser(dma[1]+k%9,n);
+  for(int i=0;i<n+16;i++){
+   const uint16_t v=dma[0][i];
+   ecarts+=dma[1][i]!=(i>=k%9&&i<k%9+n?__builtin_bswap16(v):v);
   }
-  return n;
- };
- const int eSuivi=ecarts([](int y,int n,uint16_t *l,int x0,int x1){couchesMobiles.lignes(l,base,y,n,x0,x1);},suiviIram);
- const int eScene=ecarts([](int y,int n,uint16_t *l,int x0,int x1){acteur.lignes(couchesMobiles,l,base,y,n,x0,x1);},sceneIram);
- const int eClip=ecarts([](int y,int n,uint16_t *l,int x0,int x1){moteur.lignes(mini,base,l,y,n,x0,x1);},clipIram);
- Serial.printf("Banc copies IRAM, pixels differents de la flash : suivi %d, scene %d, clip %d\n",eSuivi,eScene,eClip);
+ }
+ Serial.printf("Banc inversion vectorielle : %d ecarts\n",ecarts);
  anneauPropre=false;  // l'écran a reçu n'importe quoi : image entière à la prochaine
 }
 // ------------------------------------------------------------------ lecteur de film
@@ -656,21 +770,18 @@ void compoBanc(){
  const uint32_t cs=chrono(8,compo1);
  eclats->verre=verre;
  // L'image complète à l'écran : dessin à deux cœurs pendant l'envoi des bandes,
- // le disque dans le carré [20, 446) puis en fenêtres serrées.
- const bool avant=serre;
- uint32_t ve[2],ce[2];
- for(int s=0;s<2;s++){
-  serre=s;
-  rafraichir(remplirVecto);  // une image entière d'abord, le disque seul ensuite
-  ve[s]=chrono(16,[]{rafraichir(remplirVecto);});
-  ce[s]=chrono(32,[]{eclats->preparer();rafraichir(remplirCompo);});
- }
- serre=avant;
- Serial.printf("COMPO moteur=vectoriel mhz=%u dessin1_us=%lu dessin2_us=%lu fond1_us=%lu image_carre_us=%lu image_serre_us=%lu ips=%.2f\n",mhz,
-               (unsigned long)v1,(unsigned long)v2,(unsigned long)vf,(unsigned long)ve[0],(unsigned long)ve[1],1e6f/ve[serre]);
- Serial.printf("COMPO moteur=compositeur mhz=%u dessin1_us=%lu dessin2_us=%lu fond1_us=%lu fond2_us=%lu sans_cache_verre1_us=%lu rangement_us=%lu image_carre_us=%lu image_serre_us=%lu ips=%.2f\n",
+ // sans attendre la dalle.
+ const int avant=synchro;
+ synchro=0;
+ rafraichir(remplirVecto);  // une image entière d'abord, le disque seul ensuite
+ const uint32_t ve=chrono(16,[]{rafraichir(remplirVecto);});
+ const uint32_t ce=chrono(32,[]{eclats->preparer();rafraichir(remplirCompo);});
+ synchro=avant;
+ Serial.printf("COMPO moteur=vectoriel mhz=%u dessin1_us=%lu dessin2_us=%lu fond1_us=%lu image_us=%lu ips=%.2f\n",mhz,
+               (unsigned long)v1,(unsigned long)v2,(unsigned long)vf,(unsigned long)ve,1e6f/ve);
+ Serial.printf("COMPO moteur=compositeur mhz=%u dessin1_us=%lu dessin2_us=%lu fond1_us=%lu fond2_us=%lu sans_cache_verre1_us=%lu rangement_us=%lu image_us=%lu ips=%.2f\n",
                mhz,(unsigned long)c1,(unsigned long)c2,(unsigned long)cf,(unsigned long)cf2,(unsigned long)cs,(unsigned long)rang,
-               (unsigned long)ce[0],(unsigned long)ce[1],1e6f/ce[serre]);
+               (unsigned long)ce,1e6f/ce);
  Serial.flush();
  anneauPropre=false;derniere=-99;dernier=nullptr;  // l'image normale repart entière
 }
@@ -752,7 +863,7 @@ void publier(int id,uint32_t age,const Trame &f,bool noir,bool force){
  else if(id>=40&&id<=int(MAX_ID)){
   derniere=-5;
   if(acteur.preparer(couchesMobiles,id,age))
-   rafraichir(remplirScene);
+   rafraichir(remplirScene,[](int y,int n){return acteur.vue(couchesMobiles,y,n);});
   return;
  }
  else if(id<=2){
@@ -781,5 +892,5 @@ void publier(int id,uint32_t age,const Trame &f,bool noir,bool force){
 void regard::dessiner(const Pose &p){
  derniere=-4;debutDessin=micros();
  couchesMobiles.preparer(p);
- rafraichir(remplirSuivi);
+ rafraichir(remplirSuivi,[](int y,int n){return couchesMobiles.vue(y,n);});
 }

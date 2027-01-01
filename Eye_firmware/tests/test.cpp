@@ -9,6 +9,7 @@ namespace regard {void dessiner(const Pose&){} void ouvrirRadar(){} bool lireRad
 bool fonduEnCours(){return false;} void preparerImage(int,uint32_t){}
 void chargerCarte(SequenceSD&){} void ecranInit(unsigned){} void luminosite(uint8_t){} void publier(int,uint32_t,const Trame&,bool,bool){}
 void tempsRendu(uint32_t &d,uint32_t &e,uint32_t &i){d=e=i=0;} bool filmRecevoir(size_t){return false;} void filmJouer(uint32_t,bool){} void banc(){} void envoiContinu(bool){} void infoEcran(){}
+void envoiSynchro(bool){} void compoBanc(){} void compoVoir(uint32_t,bool){} void compoEssai(){}
 void demarrerReception(){} bool lireTrame(Trame&){return false;} void compteurs(){}
 
 namespace bruit{

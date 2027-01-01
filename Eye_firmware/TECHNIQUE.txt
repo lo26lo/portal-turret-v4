@@ -145,6 +145,7 @@ par ligne. Ferme Telecommande.html avant d’ouvrir le moniteur série.
   oublier 08           supprime la règle du tir
   banc                 chronomètre chaque étape du rendu (envoi, dessins, copie)
   continu 0            envoi par bandes (secours) jusqu’au redémarrage ; continu 1 rétablit
+  serre 1              disque en fenêtres serrées (16 % de pixels en moins, utile si l’envoi limite) ; serre 0 rétablit
   horloge 80           bus de l’écran à 80 MHz (essai, image pas propre sur la carte essayée) ; horloge 40 rétablit
 
 Modes de etat
@@ -222,12 +223,12 @@ bordure à la résolution de la dalle. La sélection privilégie les instants
 où le mouvement est le plus marqué et conserve la durée des clips.
 La microSD sert au son. Apercu-test.png montre quatre rendus du moteur logiciel.
 
-CADENCE (mesurée le 31.12.2026 sur la carte, commandes etat et banc)
+CADENCE (mesurée le 01.01.2027 sur la carte, commandes etat et banc)
 Les versions 1.5 et 1.6 d’origine rendaient environ 12 images/s partout.
-Celle-ci rend, avec le bus de l’écran à 40 MHz (80 MHz entre parenthèses) :
-  suivi            31 images/s, 32 ms par image (pupille lissée)
-  scènes 40 à 54   25 images/s, 40 ms (26, 39 ms)
-  clips 01 à 37    27 images/s, 38 ms (29, 35 ms)
+Celle-ci rend, avec le bus de l’écran à 40 MHz :
+  suivi            38 images/s, 26 ms par image (pupille lissée ; 31 avant la copie en IRAM)
+  scènes 40 à 54   30 images/s, 34 ms (24 avant)
+  clips 01 à 37    27 images/s, 36 ms
 Plafond : IMAGE_MS dans config.h (16 ms, soit 60 images/s).
 À 80 MHz, l’image n’était pas propre sur la carte essayée : rester à 40.
 Pupille du suivi : son bord est lissé (les pixels du pourtour mélangent
@@ -242,8 +243,12 @@ Comment :
   qu’au début d’un fondu, qui en a besoin.
 • Les deux cœurs : la boucle (cœur 1) dessine la première moitié de chaque
   bande, une tâche sur le cœur 0 la seconde. La réception WS2812 (priorité
-  17) passe toujours avant. Le gain est limité (environ 25 %) : les deux
-  cœurs partagent le cache et le bus de la PSRAM.
+  17) passe toujours avant. Le cœur 0 exécute une copie du rendu en IRAM
+  (suiviIram, sceneIram, clipIram dans ecran.cpp), le cœur 1 celle de la
+  flash : dessinant ensemble depuis la flash, les deux cœurs se disputaient
+  son cache d’instructions (16 Ko, partagé) et allaient chacun un quart moins
+  vite. Mêmes pixels au bit près (banc le vérifie). Les clips en profitent
+  peu : le cœur 0 y décode surtout l’image suivante.
 • Écriture continue (0x3C) : la fenêtre de l’écran une fois par image, puis
   les bandes s’enchaînent sans attendre ; et, quand la bordure est déjà le
   fond à l’écran, seul le disque qui bouge (426 × 426 au lieu de 466 × 466)

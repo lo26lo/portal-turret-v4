@@ -58,7 +58,11 @@ struct Calques {
  }
  // Les lignes y0..y0+n-1, colonnes x0..x1-1, de l'image préparée, dans buf
  // (x1-x0 pixels par ligne). La fenêtre doit contenir le disque de ces lignes.
- void lignes(uint16_t *buf,const uint16_t *base,int y0,int n,int x0=0,int x1=W){
+ void lignes(uint16_t *buf,const uint16_t *base,int y0,int n,int x0=0,int x1=W){lignesCorps(buf,base,y0,n,x0,x1);}
+ // Le corps de lignes(), toujours développé là où on l'appelle : l'écran en
+ // fait une seconde copie en IRAM pour le cœur 0 (ecran.cpp). Dessinant
+ // ensemble depuis la flash, les deux cœurs se disputaient son cache d'instructions.
+ inline __attribute__((always_inline)) void lignesCorps(uint16_t *buf,const uint16_t *base,int y0,int n,int x0,int x1){
   // Le cadre reste fixe. Les paupières masquent les deux parties de l'iris.
   for(int y=y0;y<y0+n;y++){
    const int w=bord[y],g=C-w,d=C+w;
@@ -86,7 +90,7 @@ struct Calques {
    // L'iris décalé du regard, au pixel près : sur cet écran très fin, un pas
    // d'un pixel de l'iris ne se voit pas ; l'interpoler coûtait 20 % du rendu.
    const int dx=(decalage+32768)>>16;
-   auto irisEn=[&](int i)->uint16_t{return unsigned(i-dx)<unsigned(W)?s[i-dx]:0x1082;};
+   auto irisEn=[&](int i) __attribute__((always_inline))->uint16_t{return unsigned(i-dx)<unsigned(W)?s[i-dx]:0x1082;};
    for(int i=g;i<d;i++){
     int h=y*32-haut[i],b=bas[i]-y*32;
     int v=h<b?h:b;

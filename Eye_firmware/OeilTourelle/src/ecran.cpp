@@ -16,6 +16,10 @@
 #include "dessin.h"
 #include "raccord.h"
 #include "acteur.h"
+#ifdef FILM_ESSAI
+#include <new>
+#include "scene_eclats.h"  // le compositeur, et la pose d'essai du banc vectoriel 03 (epreuve.h)
+#endif
 
 namespace {
 using namespace oeil;
@@ -118,9 +122,34 @@ void preparerBande(Remplir remplir,int y,int lignes,uint16_t *d,int x0,int x1){
 // bord est déjà le fond à l'écran et le reste, seul le disque part.
 bool continu=true;
 uint32_t imagesDisque=0;  // pour etat
+// Fenêtres serrées (commande serre 1) : quand seul le disque part, chaque bande
+// n'envoie que la corde du disque qu'elle traverse (bornes paires) : 16 % de
+// pixels de moins que le carré [20, 446), presque plus de coins d'anneau à
+// recopier, mais deux commandes de fenêtre par bande, qui attendent la bande
+// d'avant. Mesuré sur les éclats (dessin plus lent que l'envoi) : 1 ms de plus
+// par image. À reprendre quand l'envoi deviendra le goulot.
+bool serre=false;
+uint8_t demiDisque[W];  // demi-largeur du disque (rayon 213) sur chaque ligne
+void rafraichirSerre(Remplir remplir){
+ bool envoi=false;int bande=0;
+ for(int y=DISQUE0;y<DISQUE1;y+=LIGNES,++bande){
+  const int lignes=(DISQUE1-y)<LIGNES?DISQUE1-y:LIGNES;
+  int w=0;
+  for(int r=y;r<y+lignes;r++)w=demiDisque[r]>w?demiDisque[r]:w;
+  const int x0=(233-w)&~1,x1=(234+w)&~1;
+  auto *d=dma[bande&1];
+  preparerBande(remplir,y,lignes,d,x0,x1);  // pendant l'envoi de la bande d'avant
+  if(envoi)attendre();
+  zone(0x2A,6+x0,6+x1-1);zone(0x2B,y,y+lignes-1);
+  ESP_ERROR_CHECK(esp_lcd_panel_io_tx_color(lcd,0x32002C00u,d,lignes*(x1-x0)*2));
+  envoi=true;
+ }
+ attendre();
+}
 void rafraichirContinu(Remplir remplir,bool anneauBase){
  const bool disque=anneauBase&&anneauPropre&&!transition.enCours();
  imagesDisque+=disque;
+ if(disque&&serre&&remplir){rafraichirSerre(remplir);return;}
  const int x0=disque?DISQUE0:0,x1=disque?DISQUE1:W,y0=disque?DISQUE0:0,y1=disque?DISQUE1:W;
  zone(0x2A,6+x0,6+x1-1);zone(0x2B,y0,y1-1);
  int enFile=0,bande=0;
@@ -227,7 +256,29 @@ void lancerAvance(int id,int n){
  xSemaphoreGive(aDecoder);
 }
 // Un clip : l'image décodée (`mini`, N x N) agrandie dans le disque, le fond autour.
-void remplirClip(int y,int n,uint16_t *l,int x0,int x1){moteur.lignes(mini,base,l,y,n,x0,x1);}
+// Le suivi, les scènes et les clips en deux copies : en flash pour la boucle
+// (cœur 1), en IRAM pour la tâche d'aide (cœur 0). Dessinant ensemble depuis
+// la flash, les deux cœurs se disputaient son cache d'instructions (16 Ko,
+// partagé) et allaient chacun un quart moins vite (mesuré avec le compositeur,
+// docs/oeil-compositeur.md).
+IRAM_ATTR __attribute__((noinline)) void suiviIram(int y,int n,uint16_t *l,int x0,int x1){
+ couchesMobiles.lignesCorps(l,base,y,n,x0,x1);
+}
+IRAM_ATTR __attribute__((noinline)) void sceneIram(int y,int n,uint16_t *l,int x0,int x1){
+ acteur.lignesCorps(couchesMobiles,l,base,y,n,x0,x1);
+}
+IRAM_ATTR __attribute__((noinline)) void clipIram(int y,int n,uint16_t *l,int x0,int x1){
+ moteur.lignesCorps(mini,base,l,y,n,x0,x1);
+}
+void remplirSuivi(int y,int n,uint16_t *l,int x0,int x1){
+ if(xPortGetCoreID()==0)suiviIram(y,n,l,x0,x1);else couchesMobiles.lignes(l,base,y,n,x0,x1);
+}
+void remplirScene(int y,int n,uint16_t *l,int x0,int x1){
+ if(xPortGetCoreID()==0)sceneIram(y,n,l,x0,x1);else acteur.lignes(couchesMobiles,l,base,y,n,x0,x1);
+}
+void remplirClip(int y,int n,uint16_t *l,int x0,int x1){
+ if(xPortGetCoreID()==0)clipIram(y,n,l,x0,x1);else moteur.lignes(mini,base,l,y,n,x0,x1);
+}
 }
 bool fonduEnCours(){return transition.enCours();}
 void preparerImage(int cle,uint32_t t){
@@ -248,15 +299,28 @@ void ecranInit(unsigned horloge){
  transition.depart=(uint16_t*)ps_malloc(octets);
  if(!transition.depart)ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
  base=(uint16_t*)ps_malloc(octets);cadre=(uint16_t*)ps_malloc(octets);
+ for(int y=0;y<W;y++){
+  const float d=213.f*213.f-(y-232.5f)*(y-232.5f);
+  demiDisque[y]=uint8_t(d>0?int(sqrtf(d)+.5f):0);
+ }
+#ifdef FILM_ESSAI
+ // Pas de clips dans la variante d'essai : la mémoire interne va au compositeur.
+ mini=(uint16_t*)ps_malloc(N*N*2);
+#else
  // L'image décodée d'un clip (74 Ko) est relue à chaque bande : en mémoire interne si possible.
  mini=(uint16_t*)heap_caps_malloc(N*N*2,MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);
  if(!mini)mini=(uint16_t*)ps_malloc(N*N*2);
+#endif
  fin=xSemaphoreCreateCounting(4,0);  // une par bande transmise, deux en file au plus
  if(!base||!cadre||!dma[0]||!dma[1]||!mini||!fin)ESP_ERROR_CHECK(ESP_ERR_NO_MEM);
  // Le second tampon du décodage d'avance (sinon, chaque image se décode à son tour).
  minis[0]=mini;
+#ifdef FILM_ESSAI
+ minis[1]=(uint16_t*)ps_malloc(N*N*2);
+#else
  minis[1]=(uint16_t*)heap_caps_malloc(N*N*2,MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);
  if(!minis[1])minis[1]=(uint16_t*)ps_malloc(N*N*2);
+#endif
  aDecoder=xSemaphoreCreateBinary();decodee=xSemaphoreCreateBinary();
  if(!minis[1]||!aDecoder||!decodee||xTaskCreatePinnedToCore(decodeur,"JPEG",4096,nullptr,1,nullptr,0)!=pdPASS)
   aDecoder=nullptr;
@@ -297,9 +361,10 @@ void ecranInit(unsigned horloge){
  memset(cadre,0,octets);rafraichir();
 }
 void envoiContinu(bool oui){continu=oui;anneauPropre=false;}
+void envoiSerre(bool oui){serre=oui;anneauPropre=false;}
 void infoEcran(){
- Serial.printf("Ecran QSPI %u MHz, envoi %s, disque seul %lu images\n",mhz,continu?"continu":"par bandes",
-               (unsigned long)imagesDisque);
+ Serial.printf("Ecran QSPI %u MHz, envoi %s%s, disque seul %lu images\n",mhz,continu?"continu":"par bandes",
+               continu&&serre?" (fenetres serrees)":"",(unsigned long)imagesDisque);
  Serial.printf("Memoire interne libre %u o (plus grand bloc %u), clips %s%s, verre %s\n",
                heap_caps_get_free_size(MALLOC_CAP_INTERNAL),heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                esp_ptr_external_ram(minis[0])?"PSRAM":"interne",
@@ -338,20 +403,36 @@ void banc(){
    for(int j=0;j<lignes*W;j++)d[j]=__builtin_bswap16(s[j]);
   }
  });
- // 5. Le dessin du suivi à deux cœurs, dans le disque seulement, sans envoi.
- const uint32_t deux=chrono([]{
-  int bande=0;
-  for(int y=DISQUE0;y<DISQUE1;y+=LIGNES,++bande)
-   preparerBande([](int y,int n,uint16_t *l,int x0,int x1){couchesMobiles.lignes(l,base,y,n,x0,x1);},
-                 y,(DISQUE1-y)<LIGNES?DISQUE1-y:LIGNES,dma[1],DISQUE0,DISQUE1);
- });
- const uint32_t un=chrono([]{
-  for(int y=DISQUE0;y<DISQUE1;y+=LIGNES)
-   couchesMobiles.lignes(dma[1],base,y,(DISQUE1-y)<LIGNES?DISQUE1-y:LIGNES,DISQUE0,DISQUE1);
- });
+ // 5. Le suivi et la scène dans le disque seulement, sans envoi, octets inversés
+ // compris : sur un cœur, puis à deux (le cœur 0 sur sa copie en IRAM).
+ auto disque=[](Remplir f,bool deux){
+  for(int y=DISQUE0;y<DISQUE1;y+=LIGNES){
+   const int n=(DISQUE1-y)<LIGNES?DISQUE1-y:LIGNES;
+   if(deux)preparerBande(f,y,n,dma[1],DISQUE0,DISQUE1);
+   else demiBande(f,y,n,dma[1],DISQUE0,DISQUE1);
+  }
+ };
+ const uint32_t suivi1=chrono([&]{disque(remplirSuivi,false);}),suivi2=chrono([&]{disque(remplirSuivi,true);});
+ const uint32_t scene1=chrono([&]{disque(remplirScene,false);}),scene2=chrono([&]{disque(remplirScene,true);});
  Serial.printf("Banc (us par image, un coeur) : envoi %lu, dessin suivi %lu, dessin scene %lu, copie PSRAM %lu\n",
                (unsigned long)envoi,(unsigned long)suivi,(unsigned long)scene,(unsigned long)copie);
- Serial.printf("Banc disque seul, suivi : un coeur %lu us, deux coeurs %lu us\n",(unsigned long)un,(unsigned long)deux);
+ Serial.printf("Banc disque seul, suivi : un coeur %lu us, deux coeurs %lu us\n",(unsigned long)suivi1,(unsigned long)suivi2);
+ Serial.printf("Banc disque seul, scene : un coeur %lu us, deux coeurs %lu us\n",(unsigned long)scene1,(unsigned long)scene2);
+ // 6. Les copies en IRAM (cœur 0) donnent-elles les mêmes pixels que la flash ?
+ // Le disque entier, rendu par les deux, comparé pixel par pixel.
+ auto ecarts=[](Remplir flash,Remplir iram){
+  int n=0;
+  for(int y=DISQUE0;y<DISQUE1;y+=LIGNES){
+   const int l=(DISQUE1-y)<LIGNES?DISQUE1-y:LIGNES,k=l*(DISQUE1-DISQUE0);
+   flash(y,l,dma[0],DISQUE0,DISQUE1);iram(y,l,dma[1],DISQUE0,DISQUE1);
+   for(int i=0;i<k;i++)n+=dma[0][i]!=dma[1][i];
+  }
+  return n;
+ };
+ const int eSuivi=ecarts([](int y,int n,uint16_t *l,int x0,int x1){couchesMobiles.lignes(l,base,y,n,x0,x1);},suiviIram);
+ const int eScene=ecarts([](int y,int n,uint16_t *l,int x0,int x1){acteur.lignes(couchesMobiles,l,base,y,n,x0,x1);},sceneIram);
+ const int eClip=ecarts([](int y,int n,uint16_t *l,int x0,int x1){moteur.lignes(mini,base,l,y,n,x0,x1);},clipIram);
+ Serial.printf("Banc copies IRAM, pixels differents de la flash : suivi %d, scene %d, clip %d\n",eSuivi,eScene,eClip);
  anneauPropre=false;  // l'écran a reçu n'importe quoi : image entière à la prochaine
 }
 // ------------------------------------------------------------------ lecteur de film
@@ -359,6 +440,9 @@ void banc(){
 // Firmware normal : la banque des clips occupe la flash, pas de place pour le décodeur.
 bool filmRecevoir(size_t){Serial.println("FILM : variante d'essai seulement (-DFILM_ESSAI)");return false;}
 void filmJouer(uint32_t,bool){Serial.println("FILM : variante d'essai seulement (-DFILM_ESSAI)");}
+void compoBanc(){Serial.println("COMPO : variante d'essai seulement (-DFILM_ESSAI)");}
+void compoVoir(uint32_t,bool){compoBanc();}
+void compoEssai(){compoBanc();}
 #else
 // Essai du moteur « film » (branche claude/oeil-moteur-film) : des images
 // JPEG 432 x 432 dessinées d'avance à la qualité maximale, posées sur le
@@ -465,6 +549,198 @@ void filmJouer(uint32_t ms,bool libre){
  Serial.flush();  // sinon la ligne attend dans le tampon de l'USB jusqu'à la sortie suivante
  anneauPropre=false;derniere=-99;  // l'image normale repart entière
 }
+// ------------------------------------------------------------------ compositeur
+// Essai du compositeur (compositeur.h, scene_eclats.h) face au banc vectoriel 03
+// (epreuve.h) sur la même pose, la même image au pixel près : compo banc.
+namespace {
+compo::Eclats *eclats=nullptr;
+void *interne(size_t n){void *p=heap_caps_malloc(n,MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);return p?p:ps_malloc(n);}
+const char *ou(const void *p){return esp_ptr_external_ram(p)?"PSRAM":"interne";}
+bool compoPret(){
+ if(eclats)return true;
+ constexpr int CAPACITE=4096;
+ void *m=heap_caps_malloc(sizeof(compo::Eclats),MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);
+ auto *liste=static_cast<uint16_t*>(interne(CAPACITE*2));
+ auto *etendue=static_cast<uint8_t(*)[2]>(interne(epreuve::nombre*2));
+ auto *verre=static_cast<uint16_t*>(interne(compo::Eclats::COTE*compo::Eclats::COTE*2));
+ auto *copie=static_cast<epreuve::Trait*>(interne(epreuve::nombre*sizeof(epreuve::Trait)));
+ if(!m||!liste||!etendue||!verre||!copie){Serial.println("COMPO memoire insuffisante");return false;}
+ eclats=new(m) compo::Eclats;
+ eclats->init(verre,liste,CAPACITE,etendue,copie);
+ Serial.printf("COMPO tampons : liste %s, etendues %s, verre %s, eclats %s, memoire interne libre %u o\n",
+               ou(liste),ou(etendue),ou(verre),ou(copie),heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+ return true;
+}
+// Le compositeur en deux copies : en flash pour le cœur 1 (compo::Direct), en
+// IRAM pour le cœur 0 (PolyIram). Dessinant ensemble depuis la flash, les deux
+// cœurs se disputaient le cache d'instructions : chacun allait un quart moins
+// vite (compositeur.h). Définies hors de la classe : pas de fonction « inline »
+// en IRAM, dont les constantes resteraient en flash.
+struct PolyIram {
+ static void fond(const compo::Eclats &e,int y0,int n,uint16_t *d,int x0,int x1);
+ static void ajout(const compo::Cible &c,const compo::Disque &disque,int r0,int r1,const compo::Sommet *p,int nb,
+                   const compo::Teinte &t,int opacite);
+ static void dessus(const compo::Cible &c,const compo::Disque &disque,int r0,int r1,const compo::Sommet *p,int nb,
+                    const compo::Teinte &t,int opacite);
+};
+IRAM_ATTR __attribute__((noinline)) void PolyIram::fond(const compo::Eclats &e,int y0,int n,uint16_t *d,int x0,int x1){
+ e.fond(y0,n,d,x0,x1);
+}
+IRAM_ATTR __attribute__((noinline)) void PolyIram::ajout(const compo::Cible &c,const compo::Disque &disque,int r0,int r1,
+                                                         const compo::Sommet *p,int nb,const compo::Teinte &t,int opacite){
+ compo::polygoneMode<true>(c,disque,r0,r1,p,nb,t,opacite);
+}
+IRAM_ATTR __attribute__((noinline)) void PolyIram::dessus(const compo::Cible &c,const compo::Disque &disque,int r0,int r1,
+                                                          const compo::Sommet *p,int nb,const compo::Teinte &t,int opacite){
+ compo::polygoneMode<false>(c,disque,r0,r1,p,nb,t,opacite);
+}
+__attribute__((noinline)) void remplirCompoFlash(int y,int n,uint16_t *l,int x0,int x1){eclats->remplir<compo::Direct>(y,n,l,x0,x1);}
+IRAM_ATTR __attribute__((noinline)) void remplirCompoIram(int y,int n,uint16_t *l,int x0,int x1){eclats->remplir<PolyIram>(y,n,l,x0,x1);}
+void remplirCompo(int y,int n,uint16_t *l,int x0,int x1){
+ if(xPortGetCoreID()==0)remplirCompoIram(y,n,l,x0,x1);
+ else remplirCompoFlash(y,n,l,x0,x1);
+}
+void remplirVecto(int y,int n,uint16_t *l,int x0,int x1){epreuve::Bande{l,epreuve::pic}.lignes(y,n,x0,x1);}
+// Le banc vectoriel sans ses éclats : son fond seul.
+const uint16_t bornesVides[15]={};
+const epreuve::Pose sansEclats{epreuve::traces,bornesVides,epreuve::seriesPic,0,epreuve::tempsMs,"fond"};
+void remplirVectoFond(int y,int n,uint16_t *l,int x0,int x1){epreuve::Bande{l,sansEclats}.lignes(y,n,x0,x1);}
+// Empreinte (FNV-1a) du disque entier composé par f sur un cœur, tranche par tranche.
+uint32_t empreinte(Remplir f){
+ uint32_t h=2166136261u;
+ for(int y=DISQUE0;y<DISQUE1;y+=16){
+  const int n=DISQUE1-y<16?DISQUE1-y:16;
+  f(y,n,dma[1],DISQUE0,DISQUE1);
+  const auto *p=reinterpret_cast<const uint8_t*>(dma[1]);
+  for(int k=0;k<n*(DISQUE1-DISQUE0)*2;k++)h=(h^p[k])*16777619u;
+ }
+ return h;
+}
+// Le disque dessiné bande par bande, octets inversés, sans envoi : sur un cœur,
+// ou à deux comme le fait l'écran (preparerBande).
+void disqueUnCoeur(Remplir f){
+ for(int y=DISQUE0;y<DISQUE1;y+=LIGNES){
+  const int n=DISQUE1-y<LIGNES?DISQUE1-y:LIGNES;
+  f(y,n,dma[1],DISQUE0,DISQUE1);inverser(dma[1],n*(DISQUE1-DISQUE0));
+ }
+}
+void disqueDeuxCoeurs(Remplir f){
+ for(int y=DISQUE0;y<DISQUE1;y+=LIGNES)preparerBande(f,y,DISQUE1-y<LIGNES?DISQUE1-y:LIGNES,dma[1],DISQUE0,DISQUE1);
+}
+template<class F> uint32_t chrono(int images,F &&etape){
+ const uint32_t t=micros();
+ for(int k=0;k<images;k++)etape();
+ const uint32_t us=(micros()-t)/images;
+ delay(2);  // les tâches de fond du cœur 0
+ return us;
+}
+}
+void compoBanc(){
+ if(!compoPret())return;
+ const bool range=eclats->preparer();
+ const uint32_t hv=empreinte(remplirVecto),hc=empreinte(remplirCompo);
+ Serial.printf("COMPO pose=pic ms=%d eclats=%d rangement=%d/%d empreinte_vectoriel=%08lx empreinte_compositeur=%08lx identique=%s\n",
+               epreuve::tempsMs,eclats->nombre,eclats->rang.places,eclats->rang.capacite,(unsigned long)hv,(unsigned long)hc,
+               range&&hv==hc?"oui":"NON");
+ // Chaque image du compositeur refait son rangement, comme en animation.
+ auto compo1=[]{eclats->preparer();disqueUnCoeur(remplirCompo);};
+ auto compo2=[]{eclats->preparer();disqueDeuxCoeurs(remplirCompo);};
+ const uint32_t v1=chrono(8,[]{disqueUnCoeur(remplirVecto);}),v2=chrono(8,[]{disqueDeuxCoeurs(remplirVecto);});
+ const uint32_t vf=chrono(8,[]{disqueUnCoeur(remplirVectoFond);});
+ const uint32_t c1=chrono(8,compo1),c2=chrono(8,compo2);
+ const uint32_t rang=chrono(32,[]{eclats->preparer();});
+ eclats->formes=false;
+ const uint32_t cf=chrono(8,[]{disqueUnCoeur(remplirCompo);}),cf2=chrono(8,[]{disqueDeuxCoeurs(remplirCompo);});
+ eclats->formes=true;
+ uint16_t *verre=eclats->verre;eclats->verre=nullptr;
+ const uint32_t cs=chrono(8,compo1);
+ eclats->verre=verre;
+ // L'image complète à l'écran : dessin à deux cœurs pendant l'envoi des bandes,
+ // le disque dans le carré [20, 446) puis en fenêtres serrées.
+ const bool avant=serre;
+ uint32_t ve[2],ce[2];
+ for(int s=0;s<2;s++){
+  serre=s;
+  rafraichir(remplirVecto);  // une image entière d'abord, le disque seul ensuite
+  ve[s]=chrono(16,[]{rafraichir(remplirVecto);});
+  ce[s]=chrono(32,[]{eclats->preparer();rafraichir(remplirCompo);});
+ }
+ serre=avant;
+ Serial.printf("COMPO moteur=vectoriel mhz=%u dessin1_us=%lu dessin2_us=%lu fond1_us=%lu image_carre_us=%lu image_serre_us=%lu ips=%.2f\n",mhz,
+               (unsigned long)v1,(unsigned long)v2,(unsigned long)vf,(unsigned long)ve[0],(unsigned long)ve[1],1e6f/ve[serre]);
+ Serial.printf("COMPO moteur=compositeur mhz=%u dessin1_us=%lu dessin2_us=%lu fond1_us=%lu fond2_us=%lu sans_cache_verre1_us=%lu rangement_us=%lu image_carre_us=%lu image_serre_us=%lu ips=%.2f\n",
+               mhz,(unsigned long)c1,(unsigned long)c2,(unsigned long)cf,(unsigned long)cf2,(unsigned long)cs,(unsigned long)rang,
+               (unsigned long)ce[0],(unsigned long)ce[1],1e6f/ce[serre]);
+ Serial.flush();
+ anneauPropre=false;derniere=-99;dernier=nullptr;  // l'image normale repart entière
+}
+// Une longue boucle de calcul pur (plus de 100 octets de code, aucune donnée en
+// mémoire), en flash et en IRAM : le seul chargement des instructions.
+#define ETAPES(a,b) a=(a^(b<<3))+(a>>7);b=(b^(a<<5))+(b>>3);a=(a^(b<<11))+(a>>13);b=(b^(a<<2))+(b>>9);
+__attribute__((noinline)) uint32_t boucleFlash(uint32_t a,uint32_t b,int n){
+ for(int i=0;i<n;i++){ETAPES(a,b)ETAPES(b,a)ETAPES(a,b)ETAPES(b,a)ETAPES(a,b)ETAPES(b,a)}
+ return a^b;
+}
+IRAM_ATTR __attribute__((noinline)) uint32_t boucleIram(uint32_t a,uint32_t b,int n){
+ for(int i=0;i<n;i++){ETAPES(a,b)ETAPES(b,a)ETAPES(a,b)ETAPES(b,a)ETAPES(a,b)ETAPES(b,a)}
+ return a^b;
+}
+volatile uint32_t puits;
+// compo essai : le partage entre les deux cœurs. Le temps du cœur 1 sur ses
+// demi-bandes seul, puis pendant que le cœur 0 dessine les siennes (et l'attente
+// de la fin du cœur 0), puis pendant qu'il tourne une boucle depuis la flash ou
+// depuis l'IRAM. Mesuré : la flash ralentit l'autre cœur (cache d'instructions
+// partagé), l'IRAM non ; d'où la copie du compositeur en IRAM pour le cœur 0.
+void compoEssai(){
+ if(!compoPret())return;
+ eclats->preparer();
+ const int large=DISQUE1-DISQUE0;
+ uint32_t seul=0;
+ for(int y=DISQUE0;y<DISQUE1;y+=LIGNES){
+  const uint32_t a=micros();demiBande(remplirCompo,y,(DISQUE1-y<LIGNES?DISQUE1-y:LIGNES)/2,dma[1],DISQUE0,DISQUE1);
+  seul+=micros()-a;
+ }
+ auto avec=[&](Remplir coeur0,uint32_t &attente){
+  uint32_t propre=0;attente=0;
+  for(int y=DISQUE0;y<DISQUE1;y+=LIGNES){
+   const int n=DISQUE1-y<LIGNES?DISQUE1-y:LIGNES,m=n/2;
+   part={coeur0,y+m,n-m,dma[1]+m*large,DISQUE0,DISQUE1};
+   xSemaphoreGive(aFaire);
+   const uint32_t a=micros();
+   demiBande(remplirCompo,y,m,dma[1],DISQUE0,DISQUE1);
+   const uint32_t b=micros();
+   xSemaphoreTake(fait,portMAX_DELAY);
+   propre+=b-a;attente+=micros()-b;
+  }
+  delay(2);
+  return propre;
+ };
+ uint32_t attente,rien;
+ const uint32_t deux=avec(remplirCompo,attente);
+ const uint32_t flash=avec([](int,int,uint16_t*,int,int){puits=boucleFlash(puits|1,12345,3000);},rien);
+ const uint32_t iram=avec([](int,int,uint16_t*,int,int){puits=boucleIram(puits|1,12345,3000);},rien);
+ Serial.printf("COMPO essai coeur1_seul_us=%lu coeur1_avec_coeur0_us=%lu attente_coeur0_us=%lu"
+               " coeur1_boucle_flash_us=%lu coeur1_boucle_iram_us=%lu\n",(unsigned long)seul,(unsigned long)deux,
+               (unsigned long)attente,(unsigned long)flash,(unsigned long)iram);
+ Serial.flush();
+ anneauPropre=false;derniere=-99;dernier=nullptr;
+}
+// La pose à l'écran pendant `ms`, par le compositeur ou par le banc vectoriel.
+void compoVoir(uint32_t ms,bool vectoriel){
+ if(!compoPret())return;
+ const uint32_t debut=millis();uint32_t images=0;
+ anneauPropre=false;
+ while(millis()-debut<ms){
+  if(vectoriel)rafraichir(remplirVecto);
+  else{eclats->preparer();rafraichir(remplirCompo);}
+  ++images;
+ }
+ const uint32_t total=millis()-debut;
+ Serial.printf("COMPO voir moteur=%s images=%lu ms=%lu ips=%.2f\n",vectoriel?"vectoriel":"compositeur",
+               (unsigned long)images,(unsigned long)total,images*1000.f/(total?total:1));
+ Serial.flush();
+ anneauPropre=false;derniere=-99;dernier=nullptr;
+}
 #endif  // FILM_ESSAI
 void tempsRendu(uint32_t &dessin,uint32_t &envoi,uint32_t &images){
  images=mesures;dessin=mesures?dessinUs/mesures:0;envoi=mesures?envoiUs/mesures:0;
@@ -476,7 +752,7 @@ void publier(int id,uint32_t age,const Trame &f,bool noir,bool force){
  else if(id>=40&&id<=int(MAX_ID)){
   derniere=-5;
   if(acteur.preparer(couchesMobiles,id,age))
-   rafraichir([](int y,int n,uint16_t *l,int x0,int x1){acteur.lignes(couchesMobiles,l,base,y,n,x0,x1);});
+   rafraichir(remplirScene);
   return;
  }
  else if(id<=2){
@@ -505,5 +781,5 @@ void publier(int id,uint32_t age,const Trame &f,bool noir,bool force){
 void regard::dessiner(const Pose &p){
  derniere=-4;debutDessin=micros();
  couchesMobiles.preparer(p);
- rafraichir([](int y,int n,uint16_t *l,int x0,int x1){couchesMobiles.lignes(l,base,y,n,x0,x1);});
+ rafraichir(remplirSuivi);
 }

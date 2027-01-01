@@ -10,7 +10,13 @@ void publier(int id,uint32_t age,const Trame &f,bool noir,bool force);
 void tempsRendu(uint32_t &dessin,uint32_t &envoi,uint32_t &images);
 void banc();  // chaque étape du rendu chronométrée seule (commande banc)
 void envoiContinu(bool oui);  // commande continu 0|1 : écriture continue (défaut) ou par bandes
+void envoiSerre(bool oui);  // commande serre 0|1 : disque seul en fenêtres serrées (défaut) ou carré [20, 446)
 // Lecteur de film (essai) : film charge <octets> reçoit un film OFLM par l'USB
 // en PSRAM ; film joue|libre <s> le joue à sa cadence ou au plus vite.
 bool filmRecevoir(size_t taille);
 void filmJouer(uint32_t ms,bool libre);
+// Compositeur (essai) : compo banc chronomètre le compositeur et le banc
+// vectoriel 03 sur la pose « pic » des éclats ; compo voir|vecto <s> la montre.
+void compoBanc();
+void compoVoir(uint32_t ms,bool vectoriel);
+void compoEssai();  // compo essai : le partage du travail entre les deux cœurs

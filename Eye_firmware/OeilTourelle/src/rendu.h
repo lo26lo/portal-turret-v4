@@ -55,7 +55,8 @@ inline void direct(uint16_t *dest,const uint16_t *base,const Trame &f,int type,u
  }
 }
 // Interpolation bilinéaire RGB565 avec les trois canaux espacés sur 32 bits.
-inline uint16_t interp(uint32_t a,uint32_t b,unsigned w){
+// Toujours développée : les copies en IRAM des rendus (ecran.cpp) l'embarquent.
+inline __attribute__((always_inline)) uint16_t interp(uint32_t a,uint32_t b,unsigned w){
  constexpr uint32_t mask=0x07e0f81f;
  a=(a|(a<<16))&mask;b=(b|(b<<16))&mask;
  uint32_t v=(((32-w)*a+w*b)>>5)&mask;
@@ -90,8 +91,14 @@ struct Agrandisseur {
  // x0..x1-1, dans buf (x1-x0 pixels par ligne), le fond `base` autour du disque.
  // Sans état partagé : les deux cœurs dessinent chacun leur part en même temps.
  void lignes(const uint16_t *src,const uint16_t *base,uint16_t *buf,int y0,int n,int x0,int x1)const{
+  lignesCorps(src,base,buf,y0,n,x0,x1);
+ }
+ // Le corps de lignes(), toujours développé : une seconde copie en IRAM pour le
+ // cœur 0 (ecran.cpp), comme pour le suivi et les scènes.
+ inline __attribute__((always_inline)) void lignesCorps(const uint16_t *src,const uint16_t *base,uint16_t *buf,
+                                                        int y0,int n,int x0,int x1)const{
   uint16_t cache[2][M];int rang[2]={-1,-1};  // lignes source agrandies en largeur
-  auto source=[&](int s)->const uint16_t*{
+  auto source=[&](int s) __attribute__((always_inline))->const uint16_t*{
    uint16_t *l=cache[s&1];
    if(rang[s&1]!=s){
     const uint16_t *a=src+s*N;

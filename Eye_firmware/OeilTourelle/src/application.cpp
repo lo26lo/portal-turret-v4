@@ -164,6 +164,16 @@ void traitement(char* ligne){
   filmJouer(uint32_t(s>0&&s<=120?s:5)*1000,!strcmp(valeur,"libre"));
   etat.sale=true;  // l'animation habituelle reprend avec une image entière
  }
+ else if(!strcmp(op,"compo")&&valeur&&!strcmp(valeur,"banc")){compoBanc();etat.sale=true;}
+ else if(!strcmp(op,"compo")&&valeur&&!strcmp(valeur,"essai")){compoEssai();etat.sale=true;}
+ else if(!strcmp(op,"compo")&&valeur&&(!strcmp(valeur,"voir")||!strcmp(valeur,"vecto"))){
+  const int s=hex?nombre(hex):5;
+  compoVoir(uint32_t(s>0&&s<=120?s:5)*1000,!strcmp(valeur,"vecto"));
+  etat.sale=true;
+ }
+ else if(!strcmp(op,"serre")&&(n==0||n==1)){
+  envoiSerre(n);Serial.println(n?"Disque en fenetres serrees":"Disque dans le carre [20, 446) (jusqu'au redemarrage)");
+ }
  else if(!strcmp(op,"continu")&&(n==0||n==1)){
   envoiContinu(n);Serial.println(n?"Envoi continu":"Envoi par bandes (secours, jusqu'au redemarrage)");
  }else if(!strcmp(op,"horloge")&&(n==40||n==80)){
@@ -276,7 +286,12 @@ void avance(uint32_t t){
 }
 }
 void initialiser(){
- Serial.setRxBufferSize(8192);  // un bloc de 4 Ko d'un film envoyé par l'USB y tient entier
+#ifdef FILM_ESSAI
+ // Un bloc de 4 Ko d'un film envoyé par l'USB y tient entier. Pas dans le
+ // firmware normal : ces 8 Ko de mémoire interne renvoyaient le verre (41 Ko
+ // d'un seul bloc) en PSRAM, et le suivi à deux cœurs devenait plus lent qu'à un.
+ Serial.setRxBufferSize(8192);
+#endif
  Serial.begin(115200);
  pinMode(0,INPUT_PULLUP);
  stockage=mem.begin("oeiltourelle",false);

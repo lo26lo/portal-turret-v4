@@ -67,6 +67,12 @@ struct Acteur {
  // Les lignes j0..j0+n-1, colonnes x0..x1-1, de l'image préparée, dans buf
  // (x1-x0 pixels par ligne). La fenêtre doit contenir le disque de ces lignes.
  void lignes(regard::Calques &cal,uint16_t *buf,const uint16_t *base,int j0,int n,int x0=0,int x1=N){
+  lignesCorps(cal,buf,base,j0,n,x0,x1);
+ }
+ // Le corps de lignes(), toujours développé : une seconde copie en IRAM pour
+ // le cœur 0 (ecran.cpp), comme pour le suivi.
+ inline __attribute__((always_inline)) void lignesCorps(regard::Calques &cal,uint16_t *buf,const uint16_t *base,
+                                                        int j0,int n,int x0,int x1){
   // Les volets, le verre et les secteurs utilisent les textures du suivi LD2450.
   for(int j=j0;j<j0+n;j++){
    const int g=233-cal.bord[j],d=233+cal.bord[j],ligne=j*N;
@@ -94,7 +100,7 @@ struct Acteur {
    const int lspot=(j-spoty)*(j-spoty);
    auto co=cal.coque+ligne;
    // L'iris (et son reflet) derrière la lentille.
-   auto irisPixel=[&](int i)->uint16_t{
+   auto irisPixel=[&](int i) __attribute__((always_inline))->uint16_t{
     uint16_t c=0x1082;
     if(ligneI>=0&&unsigned(ix[i])<N){
      const int index=ligneI+ix[i];

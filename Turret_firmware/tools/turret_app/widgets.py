@@ -12,9 +12,10 @@ HISTORY_SECONDS = 120
 
 
 class KeyValueGrid(QWidget):
-    """A grid of small titled values, like the status card of the page."""
+    """A grid of small titled values, like the status card of the page. `wrap`: long ones go on on the next
+    line, the grid does not get wider for them."""
 
-    def __init__(self, keys, columns=4):
+    def __init__(self, keys, columns=4, wrap=False):
         super().__init__()
         self.values = {}
         grid = QGridLayout(self)
@@ -33,6 +34,7 @@ class KeyValueGrid(QWidget):
             value.setAccessibleName(title)
             value.setTextFormat(Qt.TextFormat.PlainText)
             value.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            value.setWordWrap(wrap)
             font = value.font()
             font.setWeight(QFont.Weight.DemiBold)
             if font.pointSizeF() > 0:
@@ -43,6 +45,7 @@ class KeyValueGrid(QWidget):
             box.addWidget(caption)
             box.addWidget(value)
             grid.addWidget(tile, i // columns, i % columns)
+            grid.setColumnStretch(i % columns, int(wrap))  # the same width for all, whatever they hold
             self.values[key] = value
 
     def set(self, key, text, bad=False):

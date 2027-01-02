@@ -21,10 +21,10 @@ import pyqtgraph as pg
 from PySide6.QtCore import QPointF, QRectF, QSize, QThread, QTimer, QUrl, Qt, Signal, Slot
 from PySide6.QtGui import (QColor, QDesktopServices, QFont, QIcon, QImage, QPainter, QPalette, QPen, QPixmap,
                            QRadialGradient)
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout,
+from PySide6.QtWidgets import (QAbstractButton, QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                                QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
                                QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QStatusBar,
-                               QTabWidget, QTextEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+                               QTabBar, QTabWidget, QTextEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 if __package__ and "." in __package__:
     from .. import turret as backup
@@ -33,6 +33,7 @@ else:
     import turret as backup
 
 if __package__:
+    from .eye_studio import StudioPanel
     from .file_dialogs import FileDialogs
     from .form_fields import create_form_field
     from .log_tab import LogPanel
@@ -46,6 +47,7 @@ if __package__:
     from .client import SerialTurretApi, TurretApi, find_turret_port, is_serial_port, list_serial_ports
 else:  # python tools/turret_app/app.py
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from eye_studio import StudioPanel
     from file_dialogs import FileDialogs
     from form_fields import create_form_field
     from log_tab import LogPanel
@@ -564,6 +566,7 @@ class MainWindow(QMainWindow):
         if not self._closing:
             self._closing = True
             self.timer.stop()
+            self.studio.close_work()
             self.setEnabled(False)
             self.thread.quit()
         if self.thread.isRunning():
@@ -641,6 +644,9 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.build_tests_tab(), "Tests")
         self.tabs.addTab(self.build_voices_tab(), "Voices")
         self.tabs.addTab(self.build_oled_tab(), "OLED")
+        self.studio = StudioPanel(self.oled_panel.amoled)  # animations for the AMOLED eye (eye_studio.py)
+        self.studio.message.connect(lambda text: self.statusBar().showMessage(text))
+        self.tabs.addTab(self.studio, "Eye studio")
         self.tabs.addTab(self.log_panel, "Log")
         self.tabs.addTab(self.build_maintenance_tab(), "Maintenance")
         self.tabs.currentChanged.connect(self.on_tab)
@@ -1266,6 +1272,7 @@ class MainWindow(QMainWindow):
         self.oled_panel.reboot.connect(self.reboot)
         # The AMOLED eye is an ESP32-S3 on USB too: never flash the port the turret is on.
         self.oled_panel.amoled.turret_port = lambda: getattr(self.api, "host", "")
+        self.oled_panel.amoled.asked.connect(self.automate)
         self.screen_view = self.oled_panel.screen_view
         self.oled_panel.screenshot.connect(lambda: self.files.save_screenshot(self.screen_view))
         area = QScrollArea()  # four groups: it scrolls rather than being cut on a small screen
@@ -1279,6 +1286,25 @@ class MainWindow(QMainWindow):
         self.tabs.setCurrentWidget(self.oled_area)
         self.oled_panel.amoled.drive(port, log_path, commands_path)
         QTimer.singleShot(300, lambda: self.oled_area.ensureWidgetVisible(self.oled_panel.amoled.graph))
+
+    def automate(self, line):
+        """A "!" line of --eye-commands for the window: "tab TITLE" shows a tab, "click TEXT" a button of the
+        window or of its dialogs (its text or its accessible name), "grab FILE" saves a picture of them."""
+        what, _, rest = line.partition(" ")
+        dialogs = [one for one in QApplication.topLevelWidgets() if isinstance(one, QDialog) and one.isVisible()]
+        if what == "tab":
+            for bar in self.findChildren(QTabBar):  # of the window, or inside a tab
+                titles = [bar.tabText(i).lower() for i in range(bar.count())]
+                if bar.isVisible() and rest.lower() in titles:
+                    bar.setCurrentIndex(titles.index(rest.lower()))
+                    break
+        elif what == "click":
+            for one in (button for top in (*dialogs, self) for button in top.findChildren(QAbstractButton)):
+                if one.isVisible() and one.isEnabled() and rest in (one.text().replace("&", ""), one.accessibleName()):
+                    QTimer.singleShot(0, one.click)  # it may ask something: the next lines answer
+                    break
+        elif what == "grab":
+            (dialogs[-1] if dialogs else self).grab().save(rest)
 
     def sync_log_refresh(self):
         self.poller.want_log = self.tabs.currentWidget() is self.log_panel and self.log_panel.auto.isChecked()
@@ -1744,7 +1770,8 @@ def main():
     parser.add_argument("--eye", metavar="PORT", help="open the AMOLED eye's console on PORT, live stats on (OLED tab)")
     parser.add_argument("--eye-log", metavar="FILE", help="with --eye: append every line of the eye's console to FILE")
     parser.add_argument("--eye-commands", metavar="FILE",
-                        help="with --eye: send each line appended to FILE to the eye (!connect, !release, !live 0|1)")
+                        help="with --eye: send each line appended to FILE to the eye (!connect, !release, !live 0|1, "
+                             "!show FILE, !tab TITLE, !click TEXT, !grab FILE)")
     options = parser.parse_args()
     if options.host == "auto":
         # The turret on USB (Espressif VID first in the list) if one is plugged in, otherwise its WiFi.

@@ -13,6 +13,8 @@ Wiring and safety: Turret_firmware/README.md, "AMOLED eye".
 
 import os
 import re
+import struct
+import tempfile
 import threading
 import time
 
@@ -36,9 +38,11 @@ from PySide6.QtWidgets import (
 
 try:
     from .client import list_serial_ports
+    from .eye_fit import EyeFit
     from .widgets import KeyValueGrid, TimeSeries
 except ImportError:  # run as a script from tools/turret_app
     from client import list_serial_ports  # type: ignore
+    from eye_fit import EyeFit  # type: ignore
     from widgets import KeyValueGrid, TimeSeries  # type: ignore
 
 EYE_BAUD = 115200     # its console
@@ -49,7 +53,7 @@ PARTITION_TABLE = 0x8000
 SAFETY = ("Before plugging the eye's USB into this PC: unplug J14 (the 5 V of the turret) from the eye. "
           "Its USB and the 5 V of J14 together would feed the whole turret, servos included, from the PC. "
           "Never a battery on the eye.")
-# Lines of the benches (banc, compo banc, film): kept in their own box.
+# Lines of the benches (banc, film, and compo banc of older eye firmwares): kept in their own box.
 BENCH_PREFIXES = ("Banc", "BANC", "COMPO", "FILM")
 # The modes "etat" prints (Eye_firmware/TECHNIQUE.txt).
 MODES = {0: "waiting", 1: "direct", 2: "single play", 3: "loop", 4: "demo", 5: "black"}
@@ -65,9 +69,33 @@ def flash_address(data):
     return APP_ADDRESS
 
 
-def esptool_args(port, path, address):
-    """The esptool 5 command line that writes `path` at `address` on the eye (ESP32-S3)."""
-    return ["--chip", "esp32s3", "--port", port, "--baud", str(FLASH_BAUD), "write-flash", hex(address), path]
+def program_parts(image):
+    """A merged image less what belongs to the user: its bootloader, its partition table, the choice of the
+    application and the applications, as [(address, bytes)]. The rest of the eye's memory (its settings, the
+    animations it keeps) is not written over. ValueError if there is no application in it."""
+    def used(start, size):
+        part = image[start:start + size]
+        length = len(part.rstrip(b"\xff"))
+        # Whole sectors, which esptool erases: what was there before does not show after the end.
+        return start, part[:-(-(length + 64) // 4096) * 4096] if length else b""
+
+    parts, applications = [used(0, PARTITION_TABLE), used(PARTITION_TABLE, 0x1000)], 0
+    for at in range(PARTITION_TABLE, PARTITION_TABLE + 0xC00, 32):
+        if image[at:at + 2] != b"\xAA\x50":
+            break
+        kind, sort, start, size = struct.unpack_from("<BBII", image, at + 2)
+        if kind == 0 or (kind == 1 and sort == 0):  # an application, or which one starts
+            parts.append(used(start, size))
+            applications += kind == 0 and bool(parts[-1][1])
+    if not applications:
+        raise ValueError("no application in this image")
+    return [(start, part) for start, part in parts if part]
+
+
+def esptool_args(port, files):
+    """The esptool 5 command line that writes these files, [(address, path)], on the eye (ESP32-S3)."""
+    return ["--chip", "esp32s3", "--port", port, "--baud", str(FLASH_BAUD), "write-flash",
+            *(word for address, path in files for word in (hex(address), path))]
 
 
 class EyeStats:
@@ -83,7 +111,8 @@ class EyeStats:
         ("screen", re.compile(r"Ecran QSPI (\d+) MHz, envoi ([^,]+), (?:disque seul \d+ images|dalle ([\d.]+) Hz, "
                               r"synchro (\d) : (\d+) images en (\d+) balayages \((\d+) identiques, (\d+) libres, "
                               r"(\d+) coutures\), ([\d.]+) bandes sur (\d+), ecriture (\d+) us)")),
-        ("memory", re.compile(r"Memoire interne libre (\d+) o \(plus grand bloc (\d+)\), clips (.+), verre (\S+)")),
+        ("memory", re.compile(r"Memoire interne libre (\d+) o \(plus grand bloc (\d+)\), "
+                              r"(?:clips .+, verre (\S+)|moteur (\S+) \(\d+ o\) et brouillons (\S+) )")),
         ("mode", re.compile(r"Mode=(-?\d+) clip=(-?\d+) lum=(\d+)")),
         ("target", re.compile(r"Suivi=\d+ test=\d+ X=(-?\d+) Y=(-?\d+) age=(\d+) ms humeur=(-?\d+)")),
         ("other", re.compile(r"(Audio |SD |Entree=|GPIO\d+ RX=|RGB |Aucune trame de couleurs)")),
@@ -127,8 +156,9 @@ class EyeStats:
                               f"{found[10]}/{found[11]} bands, {int(found[12]) / 1000:.1f} ms")
 
     def _memory(self, found, now):
-        self.shown["memory"] = (f"{int(found[1]) / 1024:.0f} KB free (block {int(found[2]) / 1024:.0f} KB), "
-                                f"glass {found[4]}")
+        # Older eye firmwares draw from a picture of the glass; the newer ones have one engine for everything.
+        what = f"glass {found[3]}" if found[3] else f"engine {'PSRAM' if 'PSRAM' in found.group(4, 5) else 'interne'}"
+        self.shown["memory"] = f"{int(found[1]) / 1024:.0f} KB free (block {int(found[2]) / 1024:.0f} KB), {what}"
 
     def _mode(self, found, now):
         mode, clip = int(found[1]), int(found[2])
@@ -139,6 +169,67 @@ class EyeStats:
 
     def _other(self, found, now):
         pass
+
+
+class Upload:
+    """An animation on its way to the eye (no Qt, no port): what to write next, from what the eye
+    says. Eye_firmware/OeilTourelle/src/atelier.h describes the exchange.
+
+    The eye keeps drawing while it receives; it takes two blocks at most before it reads them,
+    and gives a "+" back for each. `live`: shown at once, without a fade (settings being moved)."""
+
+    BLOCK, AHEAD, PATIENCE = 2048, 2, 8.0
+
+    def __init__(self, data, live=False):
+        self.data, self.live = data, live
+        self.sent = self.taken = 0   # bytes written, blocks the eye has read
+        self.state = "asked"         # asked, sending, done, failed
+        self.answer = ""
+        self.told = -1               # the last percent() given to the user
+        self.touched = time.monotonic()
+
+    def command(self):
+        return f"atelier {'direct' if self.live else 'recevoir'} {len(self.data)}"
+
+    def feed(self, raw):
+        """Bytes read from the eye; given back without its "+"."""
+        blocks = -(-len(self.data) // self.BLOCK)
+        if self.state == "sending" and self.taken < blocks:
+            found = min(raw.count(b"+"), blocks - self.taken)
+            if found:
+                self.taken += found
+                self.touched = time.monotonic()
+                raw = raw.replace(b"+", b"", found)
+        return raw
+
+    def line(self, text):
+        """A line of the eye."""
+        if not text.startswith("ATELIER "):
+            return
+        if text == "ATELIER PRET" and self.state == "asked":
+            self.state, self.touched = "sending", time.monotonic()
+        elif text.startswith("ATELIER OK"):
+            self.state, self.answer = "done", text[11:]
+        elif text.startswith("ATELIER NON"):
+            self.state, self.answer = "failed", text[12:]
+
+    def next(self):
+        """The bytes to write now, b"" if the eye has enough to do."""
+        if self.state == "sending" and self.sent < len(self.data) and self.sent < (self.taken + self.AHEAD) * self.BLOCK:
+            block = self.data[self.sent:self.sent + self.BLOCK]
+            self.sent += len(block)
+            return block
+        if self.state in ("asked", "sending") and time.monotonic() - self.touched > self.PATIENCE:
+            self.state = "failed"
+            self.answer = ("the eye stopped answering" if self.taken else
+                           "the eye does not know animations of the studio: flash its firmware again")
+        return b""
+
+    def percent(self):
+        return min(100, self.taken * self.BLOCK * 100 // max(1, len(self.data)))
+
+    def over(self):
+        return self.state in ("done", "failed")
 
 
 class EyeFlasher(QObject):
@@ -155,14 +246,28 @@ class EyeFlasher(QObject):
     def busy(self):
         return self.thread is not None and self.thread.is_alive()
 
-    def start(self, port, path, address):
+    def start(self, port, path, address, keep=False):
+        """`keep`: of a merged image, the program alone (program_parts)."""
         if self.busy():
             return False
-        self.thread = threading.Thread(target=self._run, args=(port, path, address), daemon=True)
+        self.thread = threading.Thread(target=self._run, args=(port, path, address, keep), daemon=True)
         self.thread.start()
         return True
 
-    def _run(self, port, path, address):
+    @staticmethod
+    def _files(path, address, keep, folder):
+        """What esptool writes: [(address, path)]; the parts of an image go to `folder`."""
+        if not keep:
+            return [(address, path)]
+        with open(path, "rb") as source:
+            parts = program_parts(source.read())
+        files = [(start, os.path.join(folder, f"{start:06x}.bin")) for start, _ in parts]
+        for (_, name), (_, part) in zip(files, parts):
+            with open(name, "wb") as target:
+                target.write(part)
+        return files
+
+    def _run(self, port, path, address, keep=False):
         try:
             import esptool
             from esptool.logger import EspLog, TemplateLogger, log
@@ -199,12 +304,13 @@ class EyeFlasher(QObject):
         previous = EspLog.instance
         log.set_logger(Logger())
         try:
-            esptool.main(esptool_args(port, path, address))
+            with tempfile.TemporaryDirectory(prefix="eye-") as folder:
+                esptool.main(esptool_args(port, self._files(path, address, keep, folder)))
             ok, message = True, "flashed: the eye restarts"
         except SystemExit as stop:
             ok = stop.code in (0, None)
             message = "flashed: the eye restarts" if ok else f"esptool stopped (code {stop.code})"
-        except Exception as error:  # esptool.FatalError, serial errors...
+        except Exception as error:  # esptool.FatalError, serial errors, not a whole image...
             ok, message = False, str(error) or type(error).__name__
         finally:
             EspLog.instance = previous
@@ -218,10 +324,13 @@ class EyeConsole(QObject):
 
     A thread opens the port (DTR and RTS released, so the eye does not restart) and reads
     it; while the console should stay open, a lost port (the eye restarting, its cable) is
-    opened again every second and a half."""
+    opened again every second and a half. upload() sends an animation: its bytes go out from the
+    same thread, and what is typed meanwhile waits for the end."""
 
     line = Signal(str)
     state = Signal(bool, str)
+    progress = Signal(int)        # of an upload, 0..100
+    uploaded = Signal(bool, str, bool)  # ok, what the eye said, whether it was a live one
 
     def __init__(self):
         super().__init__()
@@ -229,6 +338,10 @@ class EyeConsole(QObject):
         self.link = None
         self.wanted = False
         self.thread = None
+        self.lock = threading.Lock()
+        self.job = None    # the Upload under way
+        self.queue = None  # the one after it: only the last one asked for
+        self.held = []     # lines typed during an upload
 
     def is_open(self):
         return self.link is not None
@@ -254,21 +367,65 @@ class EyeConsole(QObject):
             thread.join(timeout=1.0)
 
     def send(self, text):
+        with self.lock:
+            if self.job is not None:
+                self.held.append(text)
+                return self.link is not None
+            return self._write((text + "\n").encode("utf-8"))
+
+    def _write(self, data):
         link = self.link
         if link is None:
             return False
         try:
-            link.write((text + "\n").encode("utf-8"))
+            link.write(data)
             return True
         except Exception as error:  # the port went away: the thread reopens it
             self.state.emit(False, f"{self.port}: {error}")
             return False
 
+    def upload(self, data, live=False):
+        """Show the animation of these bytes on the eye (eye_frames.pack). False if the console is closed."""
+        if self.link is None:
+            return False
+        with self.lock:
+            self.queue = Upload(data, live)
+        return True
+
+    def busy(self):
+        """An animation is on its way, or waits for its turn."""
+        return self.job is not None or self.queue is not None
+
+    def _advance(self):
+        """Move the upload on: start it, give the eye its next blocks, say how it ended."""
+        over = None
+        with self.lock:
+            if self.job is None and self.queue is not None:
+                self.job, self.queue = self.queue, None
+                self._write((self.job.command() + "\n").encode("ascii"))
+            job = self.job
+            if job is None:
+                return
+            while block := job.next():
+                self._write(block)
+            if job.over():
+                over, self.job = job, None
+                for text in self.held:
+                    self._write((text + "\n").encode("utf-8"))
+                self.held.clear()
+        if over is None:
+            if not job.live and job.told != job.percent():
+                job.told = job.percent()
+                self.progress.emit(job.told)
+        else:
+            self.progress.emit(100 if over.state == "done" else 0)
+            self.uploaded.emit(over.state == "done", over.answer, over.live)
+
     @staticmethod
     def _open_link(port):
         import serial
         link = serial.Serial()
-        link.port, link.baudrate, link.timeout = port, EYE_BAUD, 0.2
+        link.port, link.baudrate, link.timeout = port, EYE_BAUD, 0.03  # how soon an upload starts
         link.dtr = False  # released before opening: the eye keeps running
         link.rts = False
         link.open()
@@ -292,6 +449,7 @@ class EyeConsole(QObject):
                 self.link, said, buffer = link, None, b""
                 self.state.emit(True, f"connected to {port}")
             try:
+                self._advance()
                 data = self.link.read(max(1, self.link.in_waiting))
             except Exception as error:
                 if not self.wanted:
@@ -301,13 +459,21 @@ class EyeConsole(QObject):
                     link.close()
                 except Exception:
                     pass
+                with self.lock:
+                    job, self.job, self.queue = self.job, None, None
+                    self.held.clear()
+                if job is not None:
+                    self.uploaded.emit(False, "the eye went away", job.live)
                 self.state.emit(False, f"{port} lost ({error}), retrying")
                 continue
-            buffer += data
+            job = self.job
+            buffer += job.feed(data) if job is not None else data
             *lines, buffer = buffer.split(b"\n")
             for raw in lines:
                 text = raw.decode("utf-8", "replace").strip()
                 if text:
+                    if job is not None:
+                        job.line(text)
                     self.line.emit(text)
 
 
@@ -315,6 +481,7 @@ class AmoledEyeBox(QGroupBox):
     """The AMOLED eye section of the OLED tab."""
 
     save = Signal(dict)  # turret settings to save, {key: text}
+    asked = Signal(str)  # automation: a command for the window, without its "!"
 
     def __init__(self, confirm=None):
         super().__init__("AMOLED eye (instead of the ring)")
@@ -335,7 +502,10 @@ class AmoledEyeBox(QGroupBox):
         self.console = EyeConsole()
         self.console.line.connect(self.on_line)
         self.console.state.connect(self.on_state)
+        self.console.uploaded.connect(
+            lambda ok, message, live: self.write_log("#", f"{'live ' if live else ''}upload {'ok' if ok else 'failed'}: {message}"))
         self.reconnect_after_flash = False
+        self.fit = None        # the dialog of open_fit
         layout = QVBoxLayout(self)
 
         self.link = QCheckBox("Send the target to the eye (EyeLink)")
@@ -346,6 +516,8 @@ class AmoledEyeBox(QGroupBox):
         grid = QGridLayout()
         self.port = QComboBox()
         self.port.setToolTip("The COM port of the eye's own USB (not the turret's)")
+        self.port.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.port.setMinimumContentsLength(12)
         refresh = QPushButton("↻")
         refresh.setFixedWidth(30)
         refresh.setToolTip("List the serial ports again")
@@ -365,8 +537,18 @@ class AmoledEyeBox(QGroupBox):
         self.progress.setRange(0, 100)
         grid.addWidget(self.flash_button, 2, 0)
         grid.addWidget(self.progress, 2, 1, 1, 2)
+        self.keep = QCheckBox("Keep its settings and its animations")
+        self.keep.setChecked(True)
+        self.keep.setToolTip("A whole image also holds an empty memory: without this, the eye forgets its input, its mirror, "
+                             "the size and the rotation of its picture, and the animations it keeps")
+        self.keep.setVisible(False)  # shown for a whole image; an application alone does not touch them
+        grid.addWidget(self.keep, 3, 0, 1, 3)
         layout.addLayout(grid)
 
+        fit = QPushButton("Size and rotation…")
+        fit.setToolTip("Its picture fitted to the hole of its screen and turned upright, seen on the eye while it changes")
+        fit.clicked.connect(lambda _=False: self.open_fit())
+        layout.addWidget(fit)
         console = QHBoxLayout()
         for title, line in (("Radar input", "entree radar"), ("Mirror", "miroir 1"), ("No mirror", "miroir 0"),
                             ("State", "etat")):
@@ -433,12 +615,14 @@ class AmoledEyeBox(QGroupBox):
         self.interval.setSuffix(" s")
         self.interval.valueChanged.connect(self.update_polling)
         row.addWidget(self.interval)
-        self.link_state = QLabel("not connected")
-        row.addWidget(self.link_state, 1)
+        row.addStretch(1)
         layout.addLayout(row)
+        self.link_state = QLabel("not connected")
+        self.link_state.setWordWrap(True)  # the reason of a port that does not open is a long sentence
+        layout.addWidget(self.link_state)
         self.tiles = KeyValueGrid([("fps", "Frames/s"), ("frame", "Frame"), ("tracking", "Tracking frames/s"),
                                    ("screen", "Screen bus"), ("sync", "Panel sync"), ("memory", "Internal RAM"),
-                                   ("mode", "Mode"), ("target", "Target")], columns=4)
+                                   ("mode", "Mode"), ("target", "Target")], columns=2, wrap=True)
         layout.addWidget(self.tiles)
         self.graph = TimeSeries("Eye", "frames/s", ["frames/s"], ["#4caf50"], y_range=(0, 60))
         self.graph.setMinimumHeight(150)
@@ -446,7 +630,7 @@ class AmoledEyeBox(QGroupBox):
         self.benches = QPlainTextEdit()
         self.benches.setReadOnly(True)
         self.benches.setMaximumHeight(110)
-        self.benches.setPlaceholderText("Bench results (Speed test, compo banc, film…) appear here.")
+        self.benches.setPlaceholderText("Bench results (Speed test, film…) appear here.")
         layout.addWidget(self.benches)
         return box
 
@@ -471,9 +655,11 @@ class AmoledEyeBox(QGroupBox):
                 data = source.read(PARTITION_TABLE + 16)
         except OSError as error:
             self.path, self.address = "", None
+            self.keep.setVisible(False)
             self.file_label.setText(f"cannot read it: {error}")
             return
         self.path, self.address = path, flash_address(data)
+        self.keep.setVisible(self.address == MERGED_ADDRESS)
         name = os.path.basename(path)
         if self.address is None:
             self.file_label.setText(f"{name}: not an ESP32 firmware")
@@ -492,8 +678,10 @@ class AmoledEyeBox(QGroupBox):
         if port == self.turret_port():
             self.show_line(f"{port} is the turret's port (the client is connected to it): pick the eye's port.")
             return
+        whole = self.address == MERGED_ADDRESS
+        lost = "Its settings and the animations it keeps will be erased.\n\n" if whole and not self.keep.isChecked() else ""
         if self.flasher.busy() or not self.confirm(
-                f"Flash {os.path.basename(self.path)} on the eye at {port}?\n\n{SAFETY}"):
+                f"Flash {os.path.basename(self.path)} on the eye at {port}?\n\n{lost}{SAFETY}"):
             return
         # esptool needs the port: the console gives it back, and comes back after the restart.
         self.reconnect_after_flash = self.console.wanted
@@ -501,7 +689,7 @@ class AmoledEyeBox(QGroupBox):
         self.progress.setValue(0)
         self.flash_button.setEnabled(False)
         self.show_line(f"Flashing {os.path.basename(self.path)} at {hex(self.address)} on {port}…")
-        self.flasher.start(port, self.path, self.address)
+        self.flasher.start(port, self.path, self.address, whole and self.keep.isChecked())
 
     def flash_done(self, ok, message):
         self.flash_button.setEnabled(True)
@@ -537,9 +725,20 @@ class AmoledEyeBox(QGroupBox):
             self.poll_timer.stop()
 
     def poll(self):
-        if self.console.is_open():
-            self.console.send("etat")
-            self.write_log(">", "etat")
+        self.whisper("etat")
+
+    def whisper(self, text):
+        """A command sent again and again: it goes out only if the console is open, and is not shown."""
+        if self.console.is_open() and self.console.send(text):
+            self.write_log(">", text)
+
+    def open_fit(self):
+        """The size, the place and the rotation of the picture in the hole of its screen."""
+        if self.fit is None:
+            self.fit = EyeFit(self, self.window())
+        self.fit.show()
+        self.fit.raise_()
+        self.fit.activateWindow()
 
     def on_state(self, ok, message):
         self.link_state.setText(message)
@@ -564,7 +763,8 @@ class AmoledEyeBox(QGroupBox):
             self.benches.appendPlainText(time.strftime("%H:%M:%S  ") + text)
             bar = self.benches.verticalScrollBar()
             bar.setValue(bar.maximum())
-        self.show_line(text)
+        if not (text.startswith(("CADRE ", "TOURNE ")) and self.fit is not None and self.fit.isVisible()):
+            self.show_line(text)
 
     def send(self, text):
         port = self.port.currentData()
@@ -594,7 +794,9 @@ class AmoledEyeBox(QGroupBox):
     def drive(self, port, log_path=None, commands_path=None):
         """Connect to `port` with the live stats on; append every console line to log_path;
         send each line appended to commands_path ("!connect", "!release" open and close the
-        port for a flash from outside, "!live 0|1" stops or restarts the polling)."""
+        port for a flash from outside, "!live 0|1" stops or restarts the polling, "!show FILE"
+        sends an animation of eye_frames.pack, "!direct FILE" the same without a fade, "!tab
+        TITLE" shows a tab, "!click TEXT" a button, "!grab FILE" saves a picture of the window)."""
         if self.port.findData(port) < 0:
             self.port.addItem(port, port)
         self.port.setCurrentIndex(self.port.findData(port))
@@ -632,6 +834,14 @@ class AmoledEyeBox(QGroupBox):
             self.set_connected(False)
         elif line.startswith("!live "):
             self.live.setChecked(line.endswith("1"))
+        elif line.startswith(("!show ", "!direct ")):
+            try:
+                with open(line.split(" ", 1)[1], "rb") as source:
+                    self.console.upload(source.read(), line.startswith("!direct"))
+            except OSError as error:
+                self.write_log("#", str(error))
+        elif line.startswith("!"):
+            self.asked.emit(line[1:])
         else:
             self.send(line)
 

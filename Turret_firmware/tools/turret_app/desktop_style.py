@@ -94,6 +94,7 @@ def stylesheet(c: Colors, compact: bool) -> str:
     QStatusBar {{ color: {c.muted}; border-top: 1px solid {c.border}; padding: {y}px; }}
     QStatusBar::item {{ border: 0; }}
     QLabel#formHint, QLabel#metricCaption, QLabel#logHint {{ color: {c.muted}; }}
+    QLabel#formWarning {{ color: {c.warning}; }}
     QFrame#metricTile {{ background: {c.surface}; border: 1px solid {c.border}; border-radius: 7px; }}
     QLabel#metricValue[problem="true"] {{ color: {c.error}; }}
     QLabel#logCount {{
@@ -106,4 +107,5 @@ def stylesheet(c: Colors, compact: bool) -> str:
     QPushButton#logPrimary:hover {{ background: #f39432; }}
     QPushButton#logPrimary:pressed {{ background: #d97010; }}
     QPushButton#logPrimary:focus {{ border-color: {c.text}; }}
+    QPushButton#logPrimary:disabled {{ background: {c.window}; color: {c.muted}; border-color: {c.border}; }}
     """

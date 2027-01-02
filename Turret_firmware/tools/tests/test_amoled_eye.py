@@ -1,7 +1,8 @@
 """AMOLED eye section of the OLED tab: where a .bin goes, the guards before flashing, esptool's progress,
-the console kept open (without restarting the eye), its live stats and the --eye automation."""
+the console kept open (without restarting the eye), what is sent to it, its live stats and the --eye automation."""
 
 import os
+import struct
 import tempfile
 import unittest
 from unittest import mock
@@ -9,8 +10,19 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication
 
+from tools.tests.paper_eye import PaperEye, until
 from tools.turret_app import amoled_eye
-from tools.turret_app.amoled_eye import AmoledEyeBox, EyeConsole, EyeFlasher, EyeStats, esptool_args, flash_address
+from tools.turret_app import eye_frames as ef
+from tools.turret_app.amoled_eye import (
+    AmoledEyeBox,
+    EyeConsole,
+    EyeFlasher,
+    EyeStats,
+    Upload,
+    esptool_args,
+    flash_address,
+    program_parts,
+)
 
 # An answer of the eye's "etat" (firmware of 01.01.2027), as it prints it.
 ETAT = """GPIO1 RX=1 (1 DMA, 2 RMT) OK=0 rejets=0 pertes=0 reprises=0
@@ -54,6 +66,15 @@ class StatsTests(unittest.TestCase):
         older = EyeStats()
         older.feed(ETAT[5], 1.0)
         self.assertNotIn("sync", older.shown)
+
+    def test_memory_of_the_single_engine_firmware(self):
+        line = ("Memoire interne libre 69192 o (plus grand bloc 31732), moteur interne (96816 o) et brouillons {} (49280 o),"
+                " pile du second coeur 3036 o libres")
+        stats = EyeStats()
+        self.assertTrue(stats.feed(line.format("interne"), 1.0))
+        self.assertEqual(stats.shown["memory"], "68 KB free (block 31 KB), engine interne")
+        stats.feed(line.format("PSRAM"), 2.0)
+        self.assertEqual(stats.shown["memory"], "68 KB free (block 31 KB), engine PSRAM")
 
     def test_frames_per_second_from_two_answers(self):
         stats = EyeStats()
@@ -132,6 +153,92 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(len(tries), 3)
         self.assertEqual(states, [(False, "COM_NOWHERE: could not open port")])
         self.assertFalse(console.send("etat"))  # not open
+        self.assertFalse(console.upload(b"OEIL"))
+
+
+class UploadTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.qt = QApplication.instance() or QApplication([])
+
+    def test_two_blocks_ahead_of_what_the_eye_took(self):
+        job = Upload(bytes(5000))
+        self.assertEqual(job.command(), "atelier recevoir 5000")
+        self.assertEqual(job.next(), b"")  # not before the eye is ready
+        self.assertEqual(job.feed(b"1+1\n"), b"1+1\n")
+        job.line("Rendu 5 images")
+        job.line("ATELIER PRET")
+        self.assertEqual([len(job.next()) for _ in range(3)], [2048, 2048, 0])
+        self.assertEqual(job.feed(b"Ren+du"), b"Rendu")
+        self.assertEqual((len(job.next()), job.percent()), (904, 40))
+        self.assertEqual(job.feed(b"++1+1\n"), b"1+1\n")  # a + for each block, the others are its own
+        self.assertEqual(job.percent(), 100)
+        self.assertFalse(job.over())
+        job.line("ATELIER OK 12 My eye")
+        self.assertEqual((job.over(), job.state, job.answer), (True, "done", "12 My eye"))
+        self.assertEqual(Upload(b"12", live=True).command(), "atelier direct 2")
+
+    def test_refused_or_silent(self):
+        job = Upload(bytes(5000))
+        job.line("ATELIER NON taille")
+        self.assertEqual((job.state, job.answer), ("failed", "taille"))
+        for taken, said in ((False, "does not know animations"), (True, "stopped answering")):
+            with mock.patch("time.monotonic", return_value=100.0) as clock:
+                job = Upload(bytes(9000))
+                if taken:
+                    job.line("ATELIER PRET")
+                    job.next(), job.next()
+                    job.feed(b"+")
+                    job.next()
+                clock.return_value = 107.0
+                self.assertEqual((job.next(), job.state), (b"", "sending" if taken else "asked"))
+                clock.return_value = 109.0
+                job.next()
+                self.assertEqual(job.state, "failed")
+                self.assertIn(said, job.answer)
+
+    def test_through_the_console(self):
+        """What is typed meanwhile waits for the end, and only the last animation asked for follows."""
+        paper, console, lines, ends = PaperEye(), EyeConsole(), [], []
+        console.line.connect(lines.append)
+        console.uploaded.connect(lambda *what: ends.append(what))
+        picture = ef.Frame(shapes=[[], [], [], [ef.Shape(ef.DISC, rx=i % 40 + 1, x=i) for i in range(200)]])
+        files = [ef.pack([picture] * images, f"{images}") for images in (9, 2, 3)]
+        self.assertGreater(len(files[0]), 2048)
+        with mock.patch.object(EyeConsole, "_open_link", return_value=paper):
+            console.open("COM7")
+            self.addCleanup(console.close)
+            self.assertTrue(until(self.qt, console.is_open))
+            console.upload(files[0])
+            self.assertTrue(until(self.qt, lambda: console.job is not None or ends))
+            console.upload(files[1], live=True)
+            console.upload(files[2], live=True)  # instead of the one before
+            console.send("etat")
+            self.assertTrue(until(self.qt, lambda: len(ends) == 2 and not console.busy()))
+        self.assertEqual(ends, [(True, "9 9", False), (True, "3 3", True)])
+        self.assertEqual(paper.shown.data, files[2])
+        self.assertEqual([line.split(" ")[0] for line in sorted(paper.typed)], ["atelier", "atelier", "etat"])
+        self.assertEqual(lines, ["ATELIER PRET", "ATELIER OK 9 9", "ATELIER PRET", "ATELIER OK 3 3"])  # without any +
+
+    def test_the_cable_is_pulled_out_on_the_way(self):
+        paper, console, ends = PaperEye(), EyeConsole(), []
+        console.uploaded.connect(lambda *what: ends.append(what))
+        paper._receive = lambda data: setattr(paper, "unplugged", True)
+
+        def link(port):
+            if paper.unplugged:
+                console.wanted = False
+                raise OSError("no such port")
+            return paper
+
+        with mock.patch.object(EyeConsole, "_open_link", side_effect=link), mock.patch("time.sleep"):
+            console.open("COM7")
+            self.addCleanup(console.close)
+            console.thread.join(.05)
+            console.upload(bytes(5000))
+            self.assertTrue(until(self.qt, lambda: ends))
+        self.assertEqual(ends, [(False, "the eye went away", False)])
+        self.assertFalse(console.busy())
 
 
 def image(merged):
@@ -149,9 +256,39 @@ class FlashAddressTests(unittest.TestCase):
         self.assertEqual(flash_address(b"\xE9" + bytes(100)), 0x10000)  # a small application
         self.assertIsNone(flash_address(b"PK\x03\x04"))  # a zip, not a firmware
         self.assertIsNone(flash_address(b""))
-        self.assertEqual(esptool_args("COM7", "eye.bin", 0x10000),
-                         ["--chip", "esp32s3", "--port", "COM7", "--baud", "921600", "write-flash", "0x10000",
-                          "eye.bin"])
+        self.assertEqual(esptool_args("COM7", [(0x0, "boot.bin"), (0x10000, "eye.bin")]),
+                         ["--chip", "esp32s3", "--port", "COM7", "--baud", "921600", "write-flash", "0x0", "boot.bin",
+                          "0x10000", "eye.bin"])
+
+
+def whole_image(application=True):
+    """A merged image like those of the eye: its settings and its animations are blank."""
+    out = bytearray(b"\xFF" * 0x60000)
+    out[:20000] = b"\xE9" + b"B" * 19999
+    for i, (kind, sort, start, size, name) in enumerate(((1, 2, 0x9000, 0x5000, b"nvs"), (1, 0, 0xE000, 0x2000, b"otadata"),
+                                                         (0, 0, 0x10000, 0x40000, b"app0"), (1, 0x40, 0x50000, 0x8000, b"atelier"))):
+        out[0x8000 + 32 * i:0x8020 + 32 * i] = b"\xAA\x50" + struct.pack("<BBII16sI", kind, sort, start, size, name, 0)
+    out[0xE000:0xE010] = b"o" * 16
+    if application:
+        out[0x10000:0x10000 + 0x6FFE] = b"\xE9" + b"A" * 0x6FFD  # its last two bytes are FF, in the next sector
+    return bytes(out)
+
+
+class ProgramPartsTests(unittest.TestCase):
+    def test_what_belongs_to_the_user_is_left_out(self):
+        data = whole_image()
+        parts = program_parts(data)
+        self.assertEqual([start for start, _ in parts], [0x0, 0x8000, 0xE000, 0x10000])
+        for start, part in parts:
+            self.assertEqual(part, data[start:start + len(part)])
+            self.assertEqual(len(part) % 4096, 0)  # what was there before it does not show in its last sector
+        self.assertEqual(len(parts[3][1]), 0x8000)
+        self.assertEqual(len(parts[0][1]), 20480)
+
+    def test_an_image_without_an_application(self):
+        for data in (whole_image(application=False), image(True), b"\xE9" + bytes(200)):
+            with self.assertRaisesRegex(ValueError, "no application"):
+                program_parts(data)
 
 
 class FlasherTests(unittest.TestCase):
@@ -177,6 +314,33 @@ class FlasherTests(unittest.TestCase):
         self.assertEqual(lines, ["Connected to ESP32-S3", "Warning: slow"])
         self.assertEqual(progress, [50, 100])
         self.assertEqual(done, [(True, "flashed: the eye restarts")])
+
+    def test_the_settings_and_the_animations_of_the_eye_are_not_written_over(self):
+        import esptool
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path, data, written, done = os.path.join(folder.name, "eye.bin"), whole_image(), {}, []
+        with open(path, "wb") as target:
+            target.write(data)
+
+        def fake_main(argv):
+            files = argv[argv.index("write-flash") + 1:]
+            for address, name in zip(files[::2], files[1::2]):
+                with open(name, "rb") as source:
+                    written[int(address, 16)] = source.read()
+
+        flasher = EyeFlasher()
+        flasher.finished.connect(lambda ok, message: done.append((ok, message)))
+        with mock.patch.object(esptool, "main", fake_main):
+            flasher._run("COM7", path, 0x0, True)
+            self.assertEqual(written, dict(program_parts(data)))
+            written.clear()
+            flasher._run("COM7", path, 0x0, False)
+            self.assertEqual(written, {0: data})
+            with open(path, "wb") as target:
+                target.write(whole_image(application=False))
+            flasher._run("COM7", path, 0x0, True)
+        self.assertEqual(done, [(True, "flashed: the eye restarts")] * 2 + [(False, "no application in this image")])
 
     def test_a_failure_is_reported(self):
         import esptool
@@ -229,13 +393,33 @@ class AmoledEyeBoxTests(unittest.TestCase):
             self.box.flash()
             start.assert_not_called()
             self.assertIn("unplug J14", self.asked[-1])
+            self.assertNotIn("erased", self.asked[-1])
             self.answer = True
             self.box.flash()
-            start.assert_called_once_with("COM7", self.path, 0x0)
+            start.assert_called_once_with("COM7", self.path, 0x0, True)
         self.assertFalse(self.box.flash_button.isEnabled())
         self.box.flash_done(False, "Failed to connect")
         self.assertTrue(self.box.flash_button.isEnabled())
         self.assertIn("hold BOOT", self.box.output.toPlainText())
+
+    def test_what_the_eye_keeps_is_erased_only_if_asked(self):
+        self.assertFalse(self.box.keep.isVisibleTo(self.box))
+        self.box.set_file(self.path)
+        self.assertTrue(self.box.keep.isVisibleTo(self.box) and self.box.keep.isChecked())
+        self.box.port.setCurrentIndex(1)
+        self.box.keep.click()
+        with mock.patch.object(self.box.flasher, "start") as start:
+            self.box.flash()
+            start.assert_called_once_with("COM7", self.path, 0x0, False)
+        self.assertIn("the animations it keeps will be erased", self.asked[-1])
+        with open(self.path, "wb") as out:
+            out.write(image(False))
+        self.box.set_file(self.path)  # an application alone never touches them
+        self.assertFalse(self.box.keep.isVisibleTo(self.box))
+        with mock.patch.object(self.box.flasher, "start") as start:
+            self.box.flash()
+            start.assert_called_once_with("COM7", self.path, 0x10000, False)
+        self.assertNotIn("erased", self.asked[-1])
 
     def test_not_a_firmware_and_no_file(self):
         self.box.port.setCurrentIndex(1)
@@ -329,7 +513,7 @@ class AmoledEyeBoxTests(unittest.TestCase):
                 mock.patch.object(self.box.console, "close") as close:
             self.box.flash()
             close.assert_called()
-            start.assert_called_once_with("COM7", self.path, 0x0)
+            start.assert_called_once_with("COM7", self.path, 0x0, True)
         self.assertTrue(self.box.reconnect_after_flash)
         with mock.patch.object(amoled_eye.QTimer, "singleShot") as later:
             self.box.flash_done(True, "flashed: the eye restarts")
@@ -363,6 +547,55 @@ class AmoledEyeBoxTests(unittest.TestCase):
         self.assertIn("! compo banc", text)
         self.assertIn("> compo banc", text)
         self.assertIn("! !release", text)
+        asked = []
+        self.box.asked.connect(asked.append)
+        with mock.patch.object(self.box.console, "upload") as upload:
+            for line in ("!tab Eye studio", "!click Show on the eye", f"!show {commands}", f"!direct {commands}", "!show nowhere", ""):
+                self.box.run_command(line)
+        self.assertEqual(asked, ["tab Eye studio", "click Show on the eye"])  # for the window
+        self.assertEqual([call.args[1] for call in upload.call_args_list], [False, True])
+
+
+class AutomationTests(unittest.TestCase):
+    """The lines of --eye-commands meant for the window (MainWindow.automate)."""
+
+    def test_tabs_buttons_and_pictures(self):
+        from PySide6.QtWidgets import QDialog, QMainWindow, QPushButton, QTabWidget, QWidget
+
+        from tools.turret_app.app import MainWindow
+        qt = QApplication.instance() or QApplication([])
+        window, tabs, inside, clicked = QMainWindow(), QTabWidget(), QTabWidget(), []
+        window.setCentralWidget(tabs)
+        first, second = QWidget(), QPushButton("&Show")
+        tabs.addTab(first, "First")
+        tabs.addTab(inside, "Second")
+        inside.addTab(QWidget(), "One")
+        inside.addTab(second, "Two")
+        second.setAccessibleName("The button")
+        second.clicked.connect(lambda: clicked.append("window"))
+        window.show()
+        self.addCleanup(window.close)
+
+        def say(line):
+            MainWindow.automate(window, line)
+            qt.processEvents()
+
+        say("click Show")
+        self.assertEqual(clicked, [])  # it is not to be seen
+        for line in ("tab nowhere", "tab second", "tab Two", "click Show", "click The button"):
+            say(line)
+        self.assertEqual((tabs.currentIndex(), inside.currentIndex(), clicked), (1, 1, ["window", "window"]))
+        dialog = QDialog(window)
+        over = QPushButton("Show", dialog)
+        over.clicked.connect(lambda: clicked.append("dialog"))
+        dialog.show()
+        self.addCleanup(dialog.close)
+        say("click Show")  # of the dialog first
+        self.assertEqual(clicked[2:], ["dialog"])
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        say("grab " + os.path.join(folder.name, "seen.png"))
+        self.assertEqual(os.listdir(folder.name), ["seen.png"])
 
 
 if __name__ == "__main__":

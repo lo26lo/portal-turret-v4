@@ -17,6 +17,26 @@ Le journal peut traiter du texte sans Qt. Le panneau et les champs de formulaire
 | Menu Apparence | [`theme.py`](../Turret_firmware/tools/turret_app/theme.py) | `Appearance` conserve deux préférences locales et met à jour les composants Qt ainsi que les légendes existantes. |
 | Assemblage | [`app.py`](../Turret_firmware/tools/turret_app/app.py) | `MainWindow` crée le panneau avant les dialogues qui utilisent sa langue. La classification des champs privés reste chez l’appelant. Le composant ne reçoit aucune référence à la fenêtre. |
 
+## L'œil AMOLED et son atelier
+
+Ajouté le 02.01.2027. L'atelier écrit les images dans le format que lit le [moteur de l'œil](oeil-moteur.md) : ce que montre l'aperçu et ce que joue l'œil viennent des mêmes formes. Les cinq premiers modules ne dépendent pas de Qt, sauf `eye_import.py`, qui lit les polices et les images avec lui.
+
+| Responsabilité | Module | Contrat vérifié |
+|---|---|---|
+| Format des images de l'œil | [`eye_frames.py`](../Turret_firmware/tools/turret_app/eye_frames.py) | Lit et récrit à l'identique les 5 982 images des clips. `limited` ramène toute image dans les limites du moteur. |
+| Dessin des poses et des autocollants | [`eye_draw.py`](../Turret_firmware/tools/turret_app/eye_draw.py) | Les poses donnent les mêmes images que les clips d'origine (690 images comparées le 01.01.2027). |
+| Contours | [`eye_outline.py`](../Turret_firmware/tools/turret_app/eye_outline.py) | Trace et simplifie les contours, géométrie seule. |
+| Textes et images | [`eye_import.py`](../Turret_firmware/tools/turret_app/eye_import.py) | Une image devient au plus 16 couleurs et 8 000 points. |
+| Une animation | [`eye_project.py`](../Turret_firmware/tools/turret_app/eye_project.py) | Poses, changements, autocollants, fichier JSON. Un fichier abîmé donne un `ValueError`, jamais une animation fausse. |
+| Aperçu | [`eye_paint.py`](../Turret_firmware/tools/turret_app/eye_paint.py), [`eye_widgets.py`](../Turret_firmware/tools/turret_app/eye_widgets.py) | 40 à 55 images/s dans la fenêtre. |
+| Onglet | [`eye_studio.py`](../Turret_firmware/tools/turret_app/eye_studio.py) | `StudioPanel` tient l'animation et son historique. Les panneaux la montrent et la changent par `StudioPanel.edit`. |
+| L'œil branché | [`eye_shelf.py`](../Turret_firmware/tools/turret_app/eye_shelf.py), [`eye_fit.py`](../Turret_firmware/tools/turret_app/eye_fit.py) | Montrer, suivre, garder, effacer ; le sens, la taille et la place de l'image. Une animation n'en remplace une autre qu'après une question. |
+| Console et flash | [`amoled_eye.py`](../Turret_firmware/tools/turret_app/amoled_eye.py) | `EyeConsole` partage le port entre l'onglet OLED et l'atelier. `program_parts` n'écrit que le programme quand les réglages sont à garder. |
+
+Les clips et les scènes de l'œil sont dans `assets/eye_clips.xz`, tirés des sources de son firmware par [`eye_library.py`](../Turret_firmware/tools/eye_library.py). Après un changement de ces sources, relancer `python tools/eye_library.py` ; avec `--check`, il dit si le fichier est à jour.
+
+Les [tests](../Turret_firmware/tools/tests) `test_eye_*.py` parlent à un œil de papier (`paper_eye.py`), qui répond comme le firmware : échanges abîmés, câble débranché, ancien firmware.
+
 ## Changer de thème
 
 `Appearance` est créé avant la fenêtre. La méthode `attach` ajoute le menu aux onglets et applique les couleurs aux courbes déjà présentes. `LogView` applique des couleurs temporaires aux lignes visibles du texte déjà masqué. Le modèle et le contenu du presse-papiers restent indépendants de la présentation.

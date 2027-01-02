@@ -1,29 +1,28 @@
+#undef NDEBUG
 #include <cassert>
 #include <cmath>
-#include <vector>
 #include <fstream>
 #include <iostream>
-#include "../OeilTourelle/src/dessin.h"
+#include "oeil.h"
 #include "../OeilTourelle/src/raccord.h"
 using namespace regard;
 using namespace ld;
 int main(){
- const unsigned N=W*W;
- std::vector<uint16_t> a(N),b(V*V),c(N),fond(N),buf(N),dep(N),mix(N);
- assert(oeil::fond(fond.data()));
- Calques cal{a.data(),b.data(),c.data()};assert(cal.charger());
+ const unsigned N=COTE*COTE;
+ Image buf(N),dep(N),mix(N);
+ int lues=0;  // les lignes que le fondu a fait redessiner
+ auto bande=[&](int y,int n){assert(y==lues%COTE);lues+=n;return buf.data()+y*COTE;};
  oeil::Raccord r;r.depart=dep.data();
- r.avancer(1,UINT32_MAX-270,buf.data());
- assert(!r.enCours());
+ assert(!r.avancer(1,UINT32_MAX-270,bande)&&!r.enCours()&&!lues);  // la première image, sans fondu
  for(auto &v:buf)v=0xFA09;
- r.avancer(-4,UINT32_MAX-125,buf.data());assert(r.poids==0);
- r.avancer(-4,UINT32_MAX-15,buf.data());assert(r.poids==16);
+ assert(r.avancer(-4,UINT32_MAX-125,bande)&&r.poids==0&&lues==COTE);
+ assert(!r.avancer(-4,UINT32_MAX-15,bande)&&r.poids==16&&lues==COTE);
  for(auto &v:buf)v=0x3155;
- auto visible=r.pixel(0,buf[0]);
- r.avancer(22,2,buf.data());
- assert(r.poids==0&&r.pixel(0,0xdead)==visible);
- r.avancer(22,222,buf.data());assert(!r.enCours());
- r.avancer(3,224,buf.data());r.avancer(oeil::Raccord::ETEINT,242,buf.data());
+ const auto visible=r.pixel(0,buf[0]);
+ assert(r.avancer(22,2,bande)&&lues==2*COTE);
+ assert(r.poids==0&&r.pixel(0,0xdead)==visible&&r.pixel(N-1,0xdead)==visible);
+ assert(!r.avancer(22,222,bande)&&!r.enCours());
+ assert(r.avancer(3,224,bande)&&!r.avancer(oeil::Raccord::ETEINT,242,bande));
  assert(!r.enCours());
  r=oeil::Raccord{};r.depart=dep.data();
  Suivi s;Mesure m;
@@ -39,6 +38,7 @@ int main(){
  s.clin(4650);s.avancer(4750);s.clin(4750);
  assert(s.avancer(4760).ferme>.99f);
  s=Suivi{};
+ Oeil oeil;
  std::ofstream film("sequence.rgb",std::ios::binary);
  double maxPas=0;float angle=0;
  for(int i=0;i<360;i++){
@@ -62,12 +62,13 @@ int main(){
   if(i==206)s.expression(0);
   if(i==225)s.clin(t);
   bool actif=s.actif(t);
-  r.avancer(actif?-4:1,t,buf.data());
+  r.avancer(actif?-4:1,t,bande);
   if(actif){
    const auto p=s.avancer(t);
    maxPas=std::max(maxPas,77.0*fabs(p.angle-angle));angle=p.angle;
-   cal.image(buf.data(),fond.data(),p);
-  }else oeil::direct(buf.data(),fond.data(),Trame{},1,t);
+   oeil.suivi(p);
+  }else oeil.anneauLed(Trame{});
+  oeil.entiere(buf);
   for(unsigned j=0;j<N;j++)mix[j]=r.pixel(j,buf[j]);
   film.write((const char*)mix.data(),N*2);
  }

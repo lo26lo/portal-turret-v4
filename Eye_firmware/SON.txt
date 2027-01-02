@@ -9,11 +9,13 @@ sérigraphie et le schéma de ta révision. Le connecteur de batterie est
 différent bien qu’il ait aussi deux broches. Ne relie aucune des deux
 sorties du haut-parleur à la masse. Aucun microphone n’est enregistré.
 
-Lis DEMARRER.txt avant de programmer. Le fichier Flash/Oeil-S3-132.bin
-à l’adresse 0x0 remplace la flash complète, réglages compris. Sauvegarde
-le contenu de la carte avant l’opération. Débranche le lecteur microSD
-pour la programmation. Pour un essai de l’œil seul, alimente-le par USB
-avec les fils de la tourelle débranchés. Ne cumule pas les alimentations.
+Lis DEMARRER.txt avant de programmer. Le fichier Flash/Oeil-S3-132.bin à
+l’adresse 0x0 remplace la flash complète, réglages et animations
+personnelles compris (le client de la tourelle sait les garder).
+Sauvegarde le contenu de la carte avant l’opération. Débranche le lecteur
+microSD pour la programmation. Pour un essai de l’œil seul, alimente-le
+par USB avec les fils de la tourelle débranchés. Ne cumule pas les
+alimentations.
 
 2   Charger les pistes
 
@@ -32,7 +34,8 @@ SONS à OEIL. Vérifie notamment ces deux chemins sur la carte.
 
 Utilise les 54 fichiers de SONS. Ils sont au format WAVE IMA ADPCM mono,
 24 kHz, 4 bits, 256 octets par bloc. Les WAV 48 kHz et les MP3 prévus pour
-l’ordinateur utilisent un autre format.
+l’ordinateur utilisent un autre format. Une animation faite dans le client
+peut avoir le sien, à son numéro : SONS/60.WAV pour la 60.
 
 3   Premier essai
 

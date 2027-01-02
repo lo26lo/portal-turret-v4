@@ -1,8 +1,8 @@
 #include <stdio.h>
+#undef NDEBUG
 #include <cassert>
-#include <vector>
 #include <fstream>
-#include "../OeilTourelle/src/dessin.h"
+#include "oeil.h"
 using namespace regard;
 using namespace ld;
 int main(){
@@ -41,14 +41,10 @@ int main(){
  for(int i=1;i<=16;++i){q.observer(m,8400+i*33);q.avancer(8400+i*33);}
  assert(q.pose.angle>.6f);
  printf("UART, WS2812, 6144 corruptions, 3 positions, demi-tour, miroir, perte, clignement OK\n");
- std::vector<uint16_t> a(W*W),b(V*V),c(W*W),fond(W*W),buf(W*W);
- assert(oeil::fond(fond.data()));
- Calques cal{a.data(),b.data(),c.data()};assert(cal.charger());
+ Oeil oeil;Image image;
  std::ofstream sortie("poses.rgb",std::ios::binary);
- auto ecrire=[&](Pose p,std::ofstream &f){
-  cal.image(buf.data(),fond.data(),p);
-  f.write((const char*)buf.data(),buf.size()*2);
- };
+ auto ajouter=[&](std::ofstream &f){oeil.entiere(image);f.write((const char*)image.data(),image.size()*2);};
+ auto ecrire=[&](const Pose &p,std::ofstream &f){oeil.suivi(p);ajouter(f);};
  Suivi r;
  for(int i=0;i<10;++i){
   Pose p{};
@@ -74,6 +70,6 @@ int main(){
   if(i==82||i==209)demo.clin(i*1000/30);
   auto p=demo.avancer(i*1000/30);
   if(demo.actif(i*1000/30))ecrire(p,film);
-  else {oeil::direct(buf.data(),fond.data(),Trame{},1,0);film.write((char*)buf.data(),buf.size()*2);}
+  else{oeil.anneauLed(Trame{});ajouter(film);}
  }
 }

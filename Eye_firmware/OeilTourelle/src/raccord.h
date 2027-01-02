@@ -1,10 +1,10 @@
 #pragma once
+#include <string.h>
 #include "rendu.h"
 namespace oeil {
-// Un seul instantané supplémentaire en PSRAM. "cadre" reste toujours
-// l'image propre du moteur actif, y compris si le JPEG est réutilisé.
+// Le fondu d'un dessin au suivant. Une seule image entière, en PSRAM : celle d'où il part.
 struct Raccord {
- static constexpr int VIDE=-99,ETEINT=-2,SUIVI=-4;
+ static constexpr int VIDE=-99,ETEINT=-2,BANDE=32;
  static constexpr unsigned DUREE_MS=220;
  uint16_t *depart=nullptr;
  int scene=VIDE;
@@ -14,27 +14,27 @@ struct Raccord {
  uint16_t pixel(unsigned i,uint16_t destination)const{
   return poids==32?destination:interp(depart[i],destination,poids);
  }
- void avancer(int k,uint32_t t,const uint16_t *cadre){
-  if(k!=scene){
-   if(scene==VIDE||k==ETEINT){poids=32;}
-   else{
+ // Au temps t, l'écran montre la scène k. Si c'en est une autre, un fondu part de la dernière
+ // image, que bande(y, n) redessine : ses lignes [y, y+n). Vrai s'il part à cet appel.
+ template<class Bande> bool avancer(int k,uint32_t t,Bande &&bande){
+  const bool part=k!=scene&&scene!=VIDE&&k!=ETEINT;
+  if(part){
+   for(int y=0;y<W;y+=BANDE){
+    const int n=W-y<BANDE?W-y:BANDE;
+    const uint16_t *l=bande(y,n);uint16_t *d=depart+y*W;
     // Si une commande arrive pendant un fondu, reprendre l'image réellement
     // transmise à l'écran, et non le début ou la fin théorique du fondu.
-    if(enCours()){
-     for(unsigned j=0;j<W*W;j++)depart[j]=pixel(j,cadre[j]);
-    }else memcpy(depart,cadre,octets);
-    debut=t;poids=0;
+    if(enCours())for(int j=0;j<n*W;j++)d[j]=pixel(y*W+j,l[j]);
+    else memcpy(d,l,n*W*2);
    }
-   scene=k;
-  }
-  if(enCours()){
-   const uint32_t age=t-debut;
-   if(age>=DUREE_MS)poids=32;
-   else{
-    const float u=age/float(DUREE_MS);
-    poids=unsigned(32*u*u*(3-2*u)+.5f);
-   }
-  }
+   debut=t;poids=0;
+  }else if(k!=scene)poids=32;
+  scene=k;
+  if(part||!enCours())return part;
+  const uint32_t age=t-debut;
+  const float u=age/float(DUREE_MS);
+  poids=age>=DUREE_MS?32:unsigned(32*u*u*(3-2*u)+.5f);
+  return false;
  }
 };
 }

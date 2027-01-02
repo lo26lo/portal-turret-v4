@@ -10,7 +10,7 @@
 
 namespace bruit {
 namespace {
-Piste pistes[MAX_ID+1];
+Piste pistes[MAX_PERSO+1];
 unsigned total=0,octets=0,rejets=0;
 const char *etatSon="aucun fichier";
 i2s_chan_handle_t tx=nullptr;
@@ -81,7 +81,7 @@ void lecteur(void*){
 }
 void charger(){
  // La carte SD n'est consultée qu'au démarrage. Les blocs restent en PSRAM.
- for(unsigned n=1;n<=MAX_ID;n++){
+ for(unsigned n=1;n<=MAX_PERSO;n++){
   char chemin[40];snprintf(chemin,sizeof chemin,"/sd/OEIL/SONS/%02u.WAV",n);
   auto f=fopen(chemin,"rb");if(!f)continue;
   long l=fseek(f,0,SEEK_END)?-1:ftell(f);rewind(f);
@@ -111,7 +111,7 @@ void niveau(int pourcent){
  demande.volume=pourcent;if(boite)xQueueOverwrite(boite,&demande);
 }
 void jouer(unsigned n,uint32_t age){
- demande.n=n<=MAX_ID?n:0;demande.debut=millis()-age;
+ demande.n=n<=MAX_PERSO?n:0;demande.debut=millis()-age;
  if(boite)xQueueOverwrite(boite,&demande);
 }
 }

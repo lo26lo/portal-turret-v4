@@ -2,6 +2,8 @@
 
 > Branche `claude/oeil-moteur-film`, ouverte le 31.12.2026 pour imaginer un autre moteur de rendu que le dessin vectoriel à l'exécution. Prototype mesuré sur la carte (Waveshare ESP32-S3-Touch-AMOLED-1.32, bus de l'écran à 40 MHz).
 
+> **Depuis le 01.01.2027**, les clips sont dessinés en direct et en pleine définition, à 57 images/s en moyenne : [oeil-moteur.md](oeil-moteur.md). Le film garde un intérêt pour des images que le moteur ne sait pas dessiner (une vidéo, une photo animée). Il reste une variante d'essai, compilée mais plus essayée sur l'œil depuis ce changement.
+
 ## L'idée
 
 Les animations non interactives (clips 01 à 37, scènes 38 à 54) ne dépendent que du temps : leurs images peuvent être **dessinées d'avance, sur ordinateur, à la qualité maximale** (tracés vectoriels de `Sources/`, lissage, dégradés, éclats, halos), puis jouées comme un film. L'œil ne fait plus que décoder, et **le coût ne dépend plus de ce que montre l'image** : 1 551 éclats coûtent autant qu'une pupille immobile. Seul le **suivi**, interactif, reste dessiné en direct par le moteur actuel.
@@ -13,7 +15,7 @@ Ce qui existait déjà : Espressif publie **esp_new_jpeg**, un décodeur JPEG qu
 - `libraries/esp_new_jpeg` : le composant espressif/esp_new_jpeg 1.0.2 (en-têtes et bibliothèque ESP32-S3, licence Espressif MIT), bibliothèque Arduino précompilée. Compiler avec `--libraries Eye_firmware/libraries`.
 - `ecran.cpp`, lecteur de film : chaque image est un JPEG de 432 × 432 posé sur [17, 449) en x et en y, décodé bloc par bloc dans les tampons DMA (RGB565 dans l'ordre de l'écran), envoyé en écriture continue pendant le décodage de la bande suivante. Ni image entière, ni PSRAM, sauf le film compressé.
 - `outil/film.py` : une vidéo (ou des images) → film `OFLM` (en-tête, table des débuts, JPEG ligne de base) ; `outil/envoi_film.py` : envoi par l'USB dans la PSRAM de l'œil (blocs de 4 Ko acquittés), puis lecture.
-- Variante d'essai : `-DFILM_ESSAI` (`--build-property compiler.S.extra_flags=-DFILM_ESSAI --build-property compiler.cpp.extra_flags=-DFILM_ESSAI`) retire la banque JPEG des clips actuels (`banque_images.h`, 7,2 Mo d'assembleur, désormais incluse par un petit `images.S`) pour faire de la place au décodeur (73 Ko) : les clips 03 à 37 y sont absents (rouge). Le firmware normal ne change pas : sans `FILM_ESSAI`, il garde la banque et n'inclut pas le décodeur (même taille que sur `main`).
+- Variante d'essai : `-DFILM_ESSAI` (`--build-property compiler.cpp.extra_flags=-DFILM_ESSAI`) ajoute le décodeur (74 Ko). Sans elle, le firmware normal ne l'inclut pas. *(Jusqu'au 01.01.2027, il fallait pour cela retirer la banque JPEG des clips ; elle n'existe plus.)*
 - Commandes : `film charge <octets>`, `film joue <s>` (l'image qui correspond au temps écoulé, au plus vite), `film libre <s>` (toutes les images, au plus vite).
 
 ## Mesures (clip 03, 30 images/s, source : la vidéo 466 × 466 de référence)

@@ -1,3 +1,45 @@
+TAILLE, PLACE, SENS ET ANIMATIONS PERSONNELLES    (ajout du 02.01.2027)
+
+  cadre              donne la taille et la place, par exemple CADRE 100.0 0.0 0.0
+  cadre 93.5 2 -1    image à 93,5 % de l’écran, 2 pixels à droite, 1 plus haut
+  cadre 100          image entière, au milieu
+  tourner            donne le sens de l’image, par exemple TOURNE 0
+  tourner 90         image tournée de 90° dans le sens des aiguilles d’une
+                     montre (0, 90, 180 ou 270)
+  atelier            animations gardées par l’œil et place libre
+  atelier effacer 60 supprime l’animation 60 de l’œil
+  boucle 60          répète l’animation 60
+
+L’écran est un peu plus grand que le trou où il est monté. La commande cadre
+réduit et déplace toute l’image, bague comprise, sans rien couper. Pendant le
+réglage, une ligne verte suit le bord de l’image. Trois secondes après le
+dernier changement, la ligne disparaît, CADRE MEMORISE s’affiche et l’œil
+garde le réglage, même débranché. La taille va de 60 à 100 %. Plus l’image est
+petite, plus elle peut se déplacer (13 pixels de chaque côté à 93,5 %), car
+son disque reste toujours sur l’écran. Le bouton Size and rotation… du client
+fait la même chose avec des curseurs, la souris ou les flèches du clavier.
+
+WARNING: turn the mount rather than the picture. At 0°, the picture stands
+upright with the USB socket at the bottom. At 90° and 270°, fast blinks and
+busy animations can show a small step on moving edges. At 0° and 180°, they
+almost never do.
+
+Si le support de l’écran ne peut pas changer, tourner redresse l’image. L’œil
+le fait aussitôt et le garde, même débranché. C’est un réglage de l’écran, qui
+range lui-même les pixels dans l’autre sens : le moteur n’y change rien, et
+l’image reste à la même place dans le trou. Les quatre sens ont la même
+netteté ; pour la cadence à 90 et 270°, voir CADENCE.
+
+L’onglet Eye studio du client crée des animations ou transforme celles de
+l’œil (docs/oeil-atelier.md, dans le dépôt). L’œil les garde dans sa flash, où
+2,2 Mo leur sont réservés. Leur numéro va de 55 à 99 (le client propose 60 et
+la suite), ou de 1 à 54 pour remplacer une animation d’origine. Effacer la
+remplaçante rétablit l’originale. Elles se comportent comme les autres :
+jouer, boucle, apprendre, lier, commande par le fil DATA, liste de la microSD
+et son (OEIL/SONS/60.WAV). La commande demo montre aussi celles de 55 à 99. Le
+client parle à l’œil par atelier recevoir, atelier direct et atelier garder.
+L’en-tête de atelier.h décrit l’échange, celui de perso.h le fichier.
+
 VERSION 1.6    /    JEU DE REGARD II
 
   son                état et nombre de pistes chargées (voir SON.txt)
@@ -15,17 +57,16 @@ VERSION 1.6    /    JEU DE REGARD II
   sd 0               désactiver le lecteur au prochain démarrage
   auto               reprendre l’affichage automatique
 
-Le programme traite les commandes 01 à 54. Les numéros 40 à 54 ont un sens
+Le programme fournit les animations 01 à 54. Les numéros 40 à 54 ont un sens
 différent de celui de la version 1.3. Les données du radar sont reçues
 pendant les séquences. En mode trio, suite, film ou carte, les couleurs ordinaires
 sont mises de côté pour le retour au mode automatique.
 
-Le lecteur Ecouter.html contient le tracé et les mouvements vectoriels. Le fichier Sources/partition.cjs convertit ces courbes en
-17 paramètres interpolés sur la carte. Le moteur acteur.h assemble les
-textures du regard en 466 × 466, avec des reflets et ombres simplifiés.
-La vitesse visée est de 30 images par seconde. Les mesures physiques
-restent à effectuer sur la carte. La microSD contient la liste et les sons.
-Aucune vidéo n’est lue par la Waveshare.
+Le lecteur Ecouter.html contient le tracé et les mouvements vectoriels.
+Le fichier Sources/partition.cjs note ces gestes 60 fois par seconde, en
+17 réglages que la carte interpole (pose.h) et dessine avec le même moteur
+que tout le reste (voir RENDU), à 59 images par seconde. La microSD contient
+la liste et les sons. Aucune vidéo n’est lue par la Waveshare.
 
 Depuis la racine Oeil-Son, lance node Sources/partition.cjs après
 avoir modifié les gestes, puis recompile la carte. Cette commande remplace
@@ -33,8 +74,8 @@ partitionJeu.h. Les MP4 et le code intégré au lecteur HTML restent figés.
 Pour essayer le moteur du microcontrôleur sur Linux, depuis le dossier Carte
 avec g++ et FFmpeg, utilise les deux commandes suivantes.
 
-  g++ -O2 -std=c++17 tests/jeu.cpp OeilTourelle/src/couches.S OeilTourelle/src/masque.S -Wl,-z,noexecstack -o essai
-  ./essai | ffmpeg -f rawvideo -s 466x466 -pix_fmt rgb565le -framerate 30 -i - -vf scale=out_color_matrix=bt709,format=yuv420p -c:v libx264 -colorspace bt709 -crf 14 rendu.mp4
+  g++ -O2 -std=c++17 tests/jeu.cpp -o essai
+  ./essai | ffmpeg -f rawvideo -s 466x466 -pix_fmt rgb565le -framerate 60 -i - -vf scale=out_color_matrix=bt709,format=yuv420p -c:v libx264 -colorspace bt709 -crf 14 rendu.mp4
 
 VERSION 1.2   /   TRANSITIONS
 Le suivi et les six expressions utilisent une réponse amortie du second
@@ -44,7 +85,7 @@ de calcul est de 50 ms. Un nouveau clin est ignoré pendant les 280 ms de
 celui en cours. Les deux paupières s’animent séparément du regard.
 
 raccord.h gère les changements de scène. Une image RGB565 de 434 312 octets
-en PSRAM garde la dernière pose affichée. La transition dure 220 ms et
+en PSRAM garde celle d’où part le fondu. La transition dure 220 ms et
 se calcule pendant le transfert vers les tampons DMA. Si elle est
 interrompue, le moteur conserve la composition visible. La commande off
 coupe immédiatement. Les scènes composées 38 et 39 conservent leurs
@@ -117,17 +158,11 @@ les trois positions des trames de 30 octets AA FF 03 00 ... 55 CC.
 Le module ne fournit pas d’identité. La sélection suit la continuité de
 la position et peut changer de personne si deux trajets se croisent.
 
-TESTS SUPPLÉMENTAIRES
-À partir d’un répertoire de travail vide sous Linux, adapter la variable P
-  P=/chemin/vers/Tourelle-LD2450
-  g++ -std=c++17 -O2 "$P/tests/suivi.cpp" "$P/OeilTourelle/src/masque.S" "$P/OeilTourelle/src/couches.S" -Wl,-z,noexecstack -o suivi
+LES IMAGES DU SUIVI SUR ORDINATEUR
+  g++ -std=c++17 -O2 tests/suivi.cpp -o suivi
   ./suivi
-Le test écrit poses.rgb et film.rgb en RGB565 little endian 466 × 466.
-Le rendu par pavés face au rendu pixel par pixel, et l’écran mis à jour par
-morceaux (même ligne de compilation) : tests/rapide.cpp. Les 15 scènes et leurs
-raccords : tests/jeu.cpp. Le compositeur d’essai : tests/compositeur.cpp.
-Pour régénérer les couches du regard depuis le dessin
-  node outil/regard.cjs
+Le test écrit poses.rgb et film.rgb en RGB565 little endian 466 × 466,
+dessinés par le même code que sur la carte. Regard-natif.png en montre trois.
 
 COMMANDES USB
 Moniteur série à 115200 bauds, fin de ligne LF ou CR. Une commande
@@ -137,7 +172,7 @@ par ligne. Ferme Telecommande.html avant d’ouvrir le moniteur série.
   22                   joue une fois Coup de foudre
   jouer 38             joue une fois Éveil curieux
   boucle 39            répète Alerte
-  demo                 fait défiler les 37 animations
+  demo                 fait défiler les 37 animations, puis les tiennes
   auto                 suivi auto, sinon dernières couleurs ou veille
   off                  écran noir jusqu’à une autre commande ou un changement
   lum 120              luminosité de 1 à 255, jusqu’au redémarrage
@@ -146,7 +181,7 @@ par ligne. Ferme Telecommande.html avant d’ouvrir le moniteur série.
   lier 08 FFFFFF       associe huit pixels blanc pur au tir
   regles               liste les motifs appris, dans l’ordre RGB
   oublier 08           supprime la règle du tir
-  banc                 chronomètre chaque étape du rendu (envoi, dessins, copie)
+  banc                 chronomètre l’envoi, puis le dessin du suivi, d’une scène et d’un clip
   continu 0            envoi par bandes (secours) jusqu’au redémarrage ; continu 1 rétablit
   synchro 0            envoie chaque image aussitôt, sans suivre la dalle (jusqu’au redémarrage) ; synchro 1 rétablit
   horloge 80           bus de l’écran à 80 MHz (essai, image pas propre sur la carte essayée) ; horloge 40 rétablit
@@ -209,73 +244,87 @@ N’applique ni gamma, ni limitation de luminosité, ni conversion automatique
     5 à 7    0            0            0
     8        0x53         0x33         0x21
 
-Numéro en décimal de 1 à 54. Zéro ramène au mode direct. Boucle vaut
-0 ou 1. Incrémente la séquence modulo 256 à chaque nouvelle action.
+Numéro en décimal de 1 à 54, ou de 55 à 99 pour une animation que l’œil
+garde. Zéro ramène au mode direct. Boucle vaut 0 ou 1. Incrémente la séquence modulo 256 à chaque nouvelle action.
 Pour fiabiliser la transmission, envoie trois fois la même commande
 avec le même compteur à 10 ms d’intervalle. Laisse le fil au niveau
 bas au moins 300 µs entre trames. Les duplicatas consécutifs sont ignorés.
 Le fil est unidirectionnel. La commande 08 agit uniquement sur l’image.
 
 RENDU
-Les 30 fentes, la lentille centrale et la bordure lisse sont calculées à
-partir du dessin de l’œil. La couronne en mode DATA, la veille et la
-rotation sont affichées en 466 × 466. Les clips 03 à 37 utilisent
-1 397 images JPEG de 192 × 192 agrandies par interpolation bilinéaire
-dans la zone centrale de 432 × 432, avec un masque circulaire et la
-bordure à la résolution de la dalle. La sélection privilégie les instants
-où le mouvement est le plus marqué et conserve la durée des clips.
-La microSD sert au son. Apercu-test.png montre quatre rendus du moteur logiciel.
+Un seul moteur (vecto.h) dessine en direct, en 466 × 466, tout ce que montre
+l’œil : clips, scènes, suivi et couleurs de l’anneau de LED. Aucune photo ni
+vidéo. Le fond, l’iris à 30 fentes, la lentille et les volets sont des
+formules. Ce que les clips posent dessus (lueurs, anneaux, traits, polygones,
+éclats) est une liste de formes, 60 fois par seconde, dans une banque de
+4,8 Mo (vecto_banque.h). Le suivi, les scènes et l’anneau viennent d’une
+pose calculée sur la carte (pose.h). Les couleurs sont calculées sur 15 bits
+par canal, puis réparties sur celles de la dalle par une trame 4 × 4. Les
+bords sont lissés. Description complète : docs/oeil-moteur.md, dans le dépôt.
+La microSD sert au son. Apercu-test.png montre quatre rendus du moteur
+logiciel. À une autre taille (commande cadre), l’image reste aussi nette : ce
+sont les formes qui rétrécissent, pas des pixels.
 
 CADENCE (mesurée le 01.01.2027 sur la carte, commande etat)
 La dalle relit sa mémoire 59 fois par seconde : lui donner plus d’images ne
 se verrait pas. Les versions 1.5 et 1.6 d’origine en rendaient environ 12.
 Celle-ci rend, avec le bus de l’écran à 40 MHz :
   suivi            59 images/s regard en mouvement, une par relecture
-  scènes 40 à 54   49 à 59 images/s selon la scène
-  clips 03 à 37    9 à 21 images/s, toutes celles que la banque contient
-                   (14,7 en moyenne, en 192 × 192 agrandi)
+  scènes 40 à 54   59 images/s, toutes
+  clips 01 à 37    57 images/s en moyenne, 48 pour le plus lent (03, jusqu’à
+                   1 554 formes), 50 pour le 20, 53 et plus pour les autres
+  animations du client   46 à 63 images/s sur celles essayées
+Un fondu d’une animation à l’autre (220 ms) tourne à une trentaine.
+Le sens de l’image n’y change presque rien : à 90°, 59 images/s pour le suivi et
+les scènes, 56 en moyenne pour les clips. Une seule différence : à 90 et 270°,
+une image où tout le disque change (clignement rapide, clip chargé) part sans
+attendre la relecture de la dalle. Une petite marche peut alors se voir sur un
+bord qui bouge. À 0 et 180°, cela n’arrive qu’au plus fort des clips 03 et 13.
+Une image réduite va un peu plus vite : à 93,5 %, le clip 03 passe de 48 à 53.
 Plafond : IMAGE_MS dans config.h (16 ms, soit 60 images/s).
 À 80 MHz, l’image n’était pas propre sur la carte essayée : rester à 40.
-Pupille du suivi : son bord est lissé (les pixels du pourtour mélangent
-verre et iris selon la part couverte) et elle se place au sous-pixel
-(centre et rayon), pour un regard sans à-coups. L’iris reste décalé au
-pixel près : l’interpoler coûtait 20 % du rendu pour un gain invisible.
 Comment :
-• Rendu par bandes de 32 lignes : le suivi, les scènes et les clips sont
-  dessinés directement dans les tampons DMA en mémoire interne pendant que
-  la bande précédente part vers l’écran, au lieu de composer l’image entière
-  en PSRAM puis de la recopier. La dernière image n’est redessinée en PSRAM
-  qu’au début d’un fondu, qui en a besoin. Deux cœurs : la boucle (cœur 1)
-  dessine la première moitié de chaque bande, une tâche sur le cœur 0 la
-  seconde. La réception WS2812 (priorité 17) passe toujours avant.
-• Par pavés (dessin.h, acteur.h) : sur une ligne, 16 colonnes de suite sont
-  presque toujours tout volet ou tout iris. Elles se copient d’un coup, seuls
-  les pavés que traverse le bord d’un volet se décident pixel par pixel. Trois
-  fois plus rapide, mêmes pixels au bit près (tests/rapide.cpp).
+• Noyaux vectoriels (noyaux.S) : tout ce qui se fait au pixel est écrit avec
+  les instructions vectorielles de l’ESP32-S3, huit pixels à la fois. noyaux.h
+  dit en C++ ce que fait chacun, et la variante de mesure compare les deux.
+• Code et tampons en mémoire interne : depuis la flash, le dessin ne tient pas
+  dans le cache d’instructions que se partagent les deux cœurs.
+• Deux cœurs : la boucle (cœur 1) dessine la première moitié de chaque bande
+  de 32 lignes, une tâche sur le cœur 0 la seconde, pendant que la bande
+  précédente part vers l’écran. La réception WS2812 (priorité 17) passe
+  toujours avant.
 • Seulement ce qui change : chaque bande dit ce qu’elle montre (vue). Une
-  bande inchangée ne part pas, les autres n’envoient que leurs colonnes
-  vivantes, sans les volets de chaque côté. Un œil immobile n’envoie rien.
+  bande inchangée n’est pas dessinée. Les autres ne partent qu’entre leurs
+  colonnes qui ont changé, d’après une empreinte de leurs pixels. Un œil
+  immobile n’envoie rien.
 • Derrière la relecture de la dalle : la broche TE du CO5300 (GPIO9) donne sa
   position. Chaque bande part juste derrière elle, du bas de l’image vers le
-  haut, sens de la relecture avec l’orientation 0xC0 : la dalle montre
-  toujours une image entière, jamais le haut d’une et le bas d’une autre.
+  haut (l’inverse à 180°) : la dalle montre toujours une image entière, jamais
+  le haut d’une et le bas d’une autre.
+• À 90 et 270°, la dalle relit l’image de côté. Elle part donc en deux
+  moitiés, gauche et droite, chacune derrière la relecture. Une image où tout
+  change d’un coup n’y tient pas et part d’un seul tenant (voir CADENCE).
 • Réveil immédiat à la fin de chaque envoi : le pilote d’écran d’Espressif
   ignore cette demande, et la boucle attendait le tic suivant du système,
   0,5 ms en moyenne par bande (transmis, dans ecran.cpp).
-• Inversion des octets de chaque pixel par les instructions vectorielles de
-  l’ESP32-S3, 16 pixels à la fois (banc la compare à l’ordinaire).
-• Clips : décodage par TJpgDec R0.03 en mode rapide (tjpgd.c, voir plus
-  bas) au lieu de la version en ROM, dans une image 192 × 192 ; le cœur 0
-  décode l’image suivante pendant que le cœur 1 agrandit et envoie celle-ci.
-• Compilation en -O2 pour le rendu et le décodage, même depuis l’IDE.
-Limites restantes : le bus de l’écran (environ 1,5 ms par bande) pour le
-suivi et la plupart des scènes, leur dessin pour les plus chargées (40 et 45),
-le contenu de la banque pour les clips. etat indique, depuis l’appel
-précédent, le temps de travail par image (attente de la dalle non comprise) et
-les images rendues en tant de relectures (« balayages ») : identiques à la
-précédente (rien envoyé), libres (trop lentes pour suivre la dalle), coutures
-(rattrapées par elle), puis les bandes envoyées par image et la durée de
-l’écriture.
+• Compilation en -O2 pour le rendu, même depuis l’IDE.
+etat indique, depuis l’appel précédent, le temps de travail par image (attente
+de la dalle non comprise) et les images rendues en tant de relectures
+(« balayages ») : identiques à la précédente (rien envoyé), libres (trop
+lentes pour suivre la dalle ; à 90 et 270°, parties d’un seul tenant),
+coutures (rattrapées par elle), puis les bandes envoyées par image et la
+durée de l’écriture. Il indique aussi la mémoire
+interne libre et si le moteur et ses brouillons y tiennent : en PSRAM, tout
+fonctionne, plus lentement.
+
+VARIANTE DE MESURE
+Pour qui modifie le dessin : ajouter à la ligne de compilation ci-dessous
+  --build-property compiler.cpp.extra_flags=-DVECTO_PROFIL
+Elle ajoute les commandes noyaux (chaque noyau vectoriel face à sa définition),
+temoin 1 puis temoin 0 (l’œil contrôle lui-même ce qu’il a envoyé à l’écran),
+profil 20 1500 (le temps de chaque étape, pour le clip 20 à 1,5 s), image,
+brut et photo (lues par un programme, pas au moniteur série). Après toute
+modification de noyaux.S, lancer noyaux en premier.
 
 RECOMPILER DANS ARDUINO IDE 2
 Installe « esp32 by Espressif Systems » version 3.3.7 et ouvre
@@ -294,16 +343,26 @@ dossier src complet. Aucune autre bibliothèque Arduino à installer.
 Avec Arduino CLI, depuis le dossier Carte
   arduino-cli compile --fqbn esp32:esp32:esp32s3:CDCOnBoot=cdc,USBMode=hwcdc,FlashSize=8M,PartitionScheme=custom,PSRAM=opi,FlashMode=qio --export-binaries OeilTourelle
 
-Le schéma personnalisé réserve 8 290 304 octets (0x7E8000) à l’application,
-sans mise à jour OTA ; le rapport de plantage (coredump) garde 32 Ko.
-La version fournie occupe 8 274 528 octets dans cette
-partition.
-ecran.cpp et tjpgdcnf.h demandent -O2 (#pragma GCC optimize) : inutile de
-changer l’optimisation de l’IDE. tjpgd.c et tjpgd.h sont TJpgDec R0.03
-(C)ChaN 2021, tels que dans le composant espressif/esp_jpeg 1.3.1 ; libre
-d’usage, la mention de copyright doit rester. Ses fonctions portent un autre
-nom (oeil_jd_prepare, oeil_jd_decomp) que l’ancienne version de la ROM. L’IDE peut afficher un maximum générique de 16 Mo en mode
-Custom. Respecte la limite réelle de la partition après toute modification.
+Pour une image à publier, ajouter à cette ligne (NOM : celui de ta session) :
+  --build-property "compiler.cpp.extra_flags=-fmacro-prefix-map=C:\Users\NOM=C:\Users\build"
+  --build-property "compiler.c.extra_flags=-fmacro-prefix-map=C:\Users\NOM=C:\Users\build"
+Sans elles, les messages d’erreur internes des bibliothèques gardent le chemin
+de leurs fichiers sur ton PC, donc le nom de ta session Windows.
+
+Le schéma personnalisé (partitions.csv) partage ainsi les 8 Mo, sans mise à
+jour OTA :
+  nvs        20 Ko       réglages (motifs appris, miroir, entrée, microSD, cadre,
+                         sens de l’image)
+  app0       6 029 312   application (0x5C0000), la version fournie prend 5 676 960
+  atelier    2 260 992   animations faites dans le client (0x228000)
+  coredump   32 Ko       rapport de plantage
+Écrire l’image entière à 0x0 efface donc aussi les réglages et tes animations.
+Le client sait les garder (onglet OLED, case Keep its settings and its
+animations) : il n’écrit alors que le chargeur, la table des partitions et
+l’application.
+ecran.cpp demande -O2 (#pragma GCC optimize) : inutile de changer
+l’optimisation de l’IDE. L’IDE peut afficher un maximum générique de 16 Mo en
+mode Custom. Respecte la limite réelle de la partition après toute modification.
 Pour programmer à l’adresse 0x0, utilise exclusivement l’image fusionnée
 correspondante, qui inclut le chargeur de démarrage et les partitions.
 
@@ -312,41 +371,56 @@ RÉGLAGES DANS OeilTourelle/src/config.h
   FIL_GRB         vrai pour GRB, faux pour RGB
   DEPART          rotation du groupe de secteurs de 0 à 7
   INVERSE         inverse le sens de numérotation des LED
-  ORIENTATION     0xC0 comme la démo Waveshare, 0x00 pour 180°
   LUMIERE_INIT    120 au démarrage
   AUTO_DEMO       false pour démarrer en attente de DATA sur fond noir
   NOIR_TOTAL      false pour conserver la lentille sur trame noire
   REPOS_MS        délai d’atténuation en mode direct, zéro la désactive
   IMAGE_MS        intervalle minimal entre deux images, 16 ms (60 images/s)
 
-Le CO5300 utilise le bus QSPI de la carte avec un décalage X de 6.
+Le CO5300 utilise le bus QSPI de la carte. sens.h dit, pour chaque sens de
+l’image, comment il range les pixels (registre 36h) et où elle commence dans
+sa mémoire.
 RMT écoute le fil WS2812 sur un autre cœur. RX=1 indique le mode DMA,
 RX=2 le mode RMT de secours. Les compteurs de etat distinguent les trames
 acceptées, les rejets, les débordements de la file et les réarmements
 retentés après erreur. Les règles sont enregistrées en NVS.
 
 TESTS SUR ORDINATEUR
-Depuis un dossier de travail vide sous Linux avec g++, FFmpeg et ffprobe,
-lance bash /chemin/vers/Carte/tests/test.sh. Le script génère
-des fichiers temporaires dans le dossier courant. Le test valide le
-décodage de 12 000 trames simulées, le rejet de 24 000 trames altérées,
-les commandes, les scènes, le masque et les images par FFmpeg.
+Avec g++ et Node.js, lance bash tests/test.sh (une minute environ), sous Linux
+ou sous Windows dans Git Bash. Sous Windows, g++ s’installe par winget install
+BrechtSanders.WinLibs.POSIX.UCRT. Les fichiers temporaires vont dans un
+dossier à part, effacé à la fin. Le script valide le décodage de 12 000 trames
+simulées, le rejet de 24 000 trames altérées, les commandes, le suivi, les
+transitions, les raccords des scènes et le son.
+Il contrôle aussi le moteur sur toutes les animations, à toutes les tailles :
+n’importe quel morceau redessiné est identique à l’image entière, et l’écran
+mis à jour par morceaux reste toujours juste. Il lui donne des milliers
+d’animations abîmées, qui doivent être refusées ou dessinées sans dégât
+(tests/vecto.cpp).
+Il range l’image dans un écran imité, avec les limites du vrai : dans les
+quatre sens, chaque pixel arrive à sa place (tests/sens.cpp).
+Enfin, il garde, remplace et efface des milliers d’animations sur une flash
+imitée, en coupant le courant n’importe quand (tests/reserve.cpp). Rien ne se
+perd, sauf parfois une animation en cours de déplacement, quand la place
+manque et qu’il faut resserrer les autres.
 La télécommande a été essayée avec un port série simulé dans Chromium.
-La programmation physique, le décodage sur la puce et le rendu sur
-l’AMOLED restent à vérifier sur le matériel.
+Le rendu sur l’AMOLED est vérifié sur la carte (voir VARIANTE DE MESURE). La
+réception WS2812 et le son restent à essayer sur le montage réel.
 
 RECONSTRUIRE LES RESSOURCES SI TU MODIFIES LES ANIMATIONS
 Les fichiers sources de rendu sont déjà prêts à compiler. Pour les
-régénérer, travaille sur une copie. Les scripts écrasent les ressources
-dans OeilTourelle/src. Utilise Node.js 24, FFmpeg, ffprobe, Chromium,
-sharp et playwright. Indique le chemin de Chromium dans CHROME si besoin.
-Fournis les 37 MP4 du dossier ../Base/Clips à 466 × 466 et
-60 images/s, dans l’ordre d’origine. Utilise un cache vide à chaque
-changement des vidéos.
+régénérer, Node.js suffit, rien d’autre à installer. Les scripts écrasent les
+ressources dans OeilTourelle/src : travaille sur une copie.
 
-  npm install sharp playwright
-  node outil/masque.cjs
-  node outil/pack.cjs ../Base/Clips cache_vide
+  node outil/vecto.cjs         les clips 01 à 37, dessinés par
+                               Sources/vectoriel.js (vecto_banque.h, catalogue.h)
+  node Sources/partition.cjs   les scènes 40 à 54, décrites dans
+                               Sources/jeu.js (partitionJeu.h)
+
+Il reste 350 Ko dans la partition de l’application. Une image de clip prend en
+général un demi-kilo-octet, soit environ 100 Ko pour trois secondes. Pour
+ajouter une animation, le plus simple est l’onglet Eye studio du client : rien
+à recompiler, et elle a sa propre place dans la flash.
 
 Référence pour le pilote de l’écran
 https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-1.32

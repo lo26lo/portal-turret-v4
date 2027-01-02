@@ -47,15 +47,17 @@ struct Regle{Trame motif; uint8_t action;};
 struct Table {
   Regle ligne[MAX_ID]{};
   int trouver(const Trame &f) const {
-    for(auto &r:ligne)if(r.action>0 && r.action<=MAX_ID && r.motif==f)return r.action;
+    for(auto &r:ligne)if(r.action>0 && r.action<=MAX_PERSO && r.motif==f)return r.action;
     return 0;
   }
+  // Une règle par motif et par numéro. Faux pour le noir, ou s'il n'y a plus de ligne.
   bool associer(const Trame &f,int id){
-    if(id<1||id>int(MAX_ID)||f.noire())return false;
-    for(auto &r:ligne)if(r.action&&r.motif==f)r.action=0;
-    ligne[id-1]={f,uint8_t(id)};
-    return true;
+    if(id<1||id>int(MAX_PERSO)||f.noire())return false;
+    for(auto &r:ligne)if(r.action==id||(r.action&&r.motif==f))r.action=0;
+    for(auto &r:ligne)if(!r.action){r={f,uint8_t(id)};return true;}
+    return false;
   }
+  void oublier(int id){for(auto &r:ligne)if(r.action==id)r=Regle{};}
 };
 // Commandes facultatives. Les valeurs sont exprimées en RGB logique,
 // la permutation GRB propre au WS2812 est déjà retirée par decoder().
@@ -65,7 +67,7 @@ inline Trame fabriquer(uint8_t id,uint8_t numero,bool boucle){
     {uint8_t(~id),uint8_t(~numero),uint8_t(~k)},{0,0,0},{0,0,0},{0,0,0},{0x53,0x33,0x21}}};
 }
 inline bool speciale(const Trame& f){
-  return f.c[2].r<=MAX_ID && f.c[2].b<=1 && f==fabriquer(f.c[2].r,f.c[2].g,f.c[2].b);
+  return f.c[2].r<=MAX_PERSO && f.c[2].b<=1 && f==fabriquer(f.c[2].r,f.c[2].g,f.c[2].b);
 }
 enum class Source:uint8_t {Attente,Direct,Simple,Repete,Demo,Noir};
 struct Etat {

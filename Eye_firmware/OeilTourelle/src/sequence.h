@@ -21,7 +21,7 @@ struct SequenceSD{
    if(taille==256||strlen(s)>3)return false;
    int n=0;
    for(;*s;s++){if(*s<'0'||*s>'9')return false;n=n*10+*s-'0';}
-   if(n<1||n>int(MAX_ID))return false;
+   if(n<1||n>int(MAX_PERSO))return false;  // de 55 à 99 : celles du client, si l'œil les a
    ordre[taille++]=n;
   }
   return taille&&!ferror(f);

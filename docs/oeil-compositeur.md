@@ -2,6 +2,8 @@
 
 > Branche `claude/oeil-moteur-film`, 01.01.2027. Prototype mesuré sur la carte (Waveshare ESP32-S3-Touch-AMOLED-1.32, bus de l'écran à 40 MHz), sur la pose la plus lourde de l'œil : le pic des éclats (clip 03 à 967 ms, 1 551 éclats).
 
+> **Depuis le soir du 01.01.2027**, ce prototype est absorbé par le moteur actuel, qui dessine tout ce que montre l'œil : [oeil-moteur.md](oeil-moteur.md). Il en reste le rangement par tranches et les polygones des éclats (`compositeur.h`, appelé par `vecto.h`). Le banc, ses commandes `compo`, `scene_eclats.h`, `epreuve.h`, `poseBanc.h` et `tests/compositeur.cpp` sont retirés ; leur dernière version est au commit `9a7c3ea`. La suite de cette page décrit le prototype tel qu'il était.
+
 ## L'idée
 
 Une image est une **pile de couches** composée bande par bande dans la mémoire interne, sans jamais d'image entière :
@@ -68,5 +70,5 @@ Plus tard le même jour, deux corrections du firmware normal lui ont aussi profi
 1. **Le rendu actuel : fait**, mais autrement que prévu. La copie en IRAM a d'abord donné au suivi 32,1 → 26,3 ms par image et à la scène 45 42,4 → 33,6 ms (36 et 28 images/s comptées par l'œil ; les « 38 » et « 30 » du commit 432730e oubliaient la préparation et la boucle). Elle a été retirée le même jour : une fois le suivi et les scènes dessinés par pavés, presque tout est copie de mémoire, et elle n'apportait plus que 4 à 7 %, pour 9 Ko.
 2. **Une vraie animation** : calculer les éclats à chaque image sur l'œil (le nuage de `pose-banc.cjs`, 1 650 particules, peu de calcul) au lieu d'une pose figée ; la couche des paupières pour la pose moyenne.
 3. **Plus beau que le banc vectoriel**, avec le temps gagné : quatre sous-lignes, traînées en dégradé, halos en sprites.
-4. **Régions modifiées** : fait pour le suivi et les scènes (`vue`, `rafraichirDisque`), 59 images/s en suivi. À reprendre pour le compositeur, dont les formes savent déjà quelles tranches elles touchent.
+4. **Régions modifiées** : fait pour tout (`vue`, `rafraichirDisque`, empreintes), 59 images/s en suivi.
 5. Compositeur et film ne s'excluent pas. Le compositeur convient aux couches interactives et paramétrées, le film aux scènes très chargées rendues d'avance. Un film peut devenir une couche du compositeur.

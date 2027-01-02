@@ -1,11 +1,6 @@
 #pragma once
-// Compositeur de l'œil (prototype de la branche claude/oeil-moteur-film).
-//
-// Une image est une pile de couches : le fond (l'anneau fixe, un halo radial,
-// le verre), puis des formes (polygones convexes lissés, une couleur, une
-// opacité, ajoutées ou posées dessus). Rien n'est dessiné en entier : chaque
-// part de bande se compose dans la mémoire interne avec les seules formes qui
-// la touchent, puis part à l'écran.
+// Les éclats des clips 03 et 13 (jusqu'à 1 600 par image) : des polygones convexes lissés,
+// une couleur, une opacité, ajoutés ou posés dessus.
 //
 // Une fois par image, Rangement::ranger classe les formes par tranche de 16
 // lignes (un tri par comptage qui garde l'ordre de superposition). Les tranches
@@ -13,14 +8,8 @@
 // sienne sans rien partager, et une forme ne se met en place deux fois que si
 // elle est à cheval sur deux tranches.
 //
-// Tout est développé (COMPO_DEV) dans la fonction d'entrée d'une scène : le
-// cœur 0 en exécute une copie en IRAM, le cœur 1 une copie en flash. Les deux
-// cœurs ne se disputent plus le cache d'instructions de la flash, qui coûtait
-// un quart du temps à chacun quand ils dessinaient ensemble (mesuré).
-//
-// Le lissage est celui du banc vectoriel 03 (epreuve.h) : deux sous-lignes par
-// ligne, couverture au seizième de pixel en largeur, mêmes arrondis. Les deux
-// moteurs donnent la même image au pixel près, seule la vitesse les sépare.
+// Le lissage : deux sous-lignes par ligne, couverture au seizième de pixel en
+// largeur. Histoire et mesures : docs/oeil-compositeur.md.
 #include <stdint.h>
 #include <math.h>
 #include "rendu.h"
@@ -37,15 +26,22 @@ constexpr int DECALAGE=12,TRANCHES=(W+DECALAGE+15)>>4;
 COMPO_DEV int tranche(int y){return (y+DECALAGE)>>4;}
 COMPO_DEV int debutTranche(int t){return 16*t-DECALAGE;}
 
-// Le disque visible : demi-largeur de chaque ligne (rayon 213 autour de 232,5).
-// Les formes s'arrêtent à son bord, lissé sur un pixel.
+// Le disque visible : sur chaque ligne, ses premier et dernier pixels. Les formes
+// s'arrêtent à son bord, lissé sur un pixel.
 struct Disque {
- uint8_t demi[W];
- Disque(){
-  for(int y=0;y<W;y++){
-   const double d=213.0*213.0-(y-232.5)*(y-232.5);
-   demi[y]=uint8_t(d>0?floor(sqrt(d)+.5):0);
+ int16_t g[W],d[W];
+ float x2=0,y2=0,R2=0,pas=1;  // en demi-pixels : son centre, le carré de son rayon un demi-pixel plus loin
+ void regler(float x,float y,float r){
+  x2=2*x;y2=2*y;R2=(2*r+1)*(2*r+1);pas=8*r;
+  for(int l=0;l<W;l++){
+   const float h=r*r-(l+.5f-y)*(l+.5f-y),demi=h>0?sqrtf(h):0;
+   g[l]=int16_t(h>0?grand(0,int(ceilf(x-demi-.5f))):W);d[l]=int16_t(h>0?petit(W-1,int(floorf(x+demi-.5f))):-1);
   }
+ }
+ // La part couverte d'un pixel de ce bord, de 0 à 32 : tout à un demi-pixel dedans, rien à un demi-pixel dehors.
+ COMPO_DEV int part(int c,int l)const{
+  const float dx=2*c+1-x2,dy=2*l+1-y2;
+  return borne(int((R2-dx*dx-dy*dy)*32/pas));
  }
 };
 
@@ -94,11 +90,10 @@ template<bool AJOUT>
 COMPO_DEV void partiels(uint16_t *ligne,int xa,int xb,int ag,int ad,int bg,int bd,const Teinte &t,int opacite){
  for(int x=xa;x<xb;x++)peindre<AJOUT>(ligne[x],t,(opacite*couverture(x*16,ag,ad,bg,bd)+16)>>5);
 }
-// Le pixel du bord du disque (lissé entre les rayons 212,5 et 213,5).
+// Le pixel du bord du disque.
 template<bool AJOUT>
-COMPO_DEV void bordDisque(uint16_t *ligne,int x,int y,int ag,int ad,int bg,int bd,const Teinte &t,int opacite){
- const int dx=2*x-465,dy=2*y-465;
- const int cv=petit(couverture(x*16,ag,ad,bg,bd),borne((427*427-dx*dx-dy*dy)*32/(427*427-425*425)));
+COMPO_DEV void bordDisque(uint16_t *ligne,const Disque &disque,int x,int y,int ag,int ad,int bg,int bd,const Teinte &t,int opacite){
+ const int cv=petit(couverture(x*16,ag,ad,bg,bd),disque.part(x,y));
  if(cv)peindre<AJOUT>(ligne[x],t,(opacite*cv+16)>>5);
 }
 
@@ -130,14 +125,14 @@ COMPO_DEV void polygoneMode(const Cible &c,const Disque &disque,int r0,int r1,co
   }
   for(int y=yA;y<yB;y++){
    const int j=2*(y-yA),ag=gauche[j],ad=droite[j],bg=gauche[j+1],bd=droite[j+1];
-   const int w=disque.demi[y],bordG=233-w,bordD=232+w;
+   const int bordG=disque.g[y],bordD=disque.d[y];
    int g=grand(grand(bordG,c.x0),petit(ag,bg)>>4);
-   int d=petit(petit(233+w,c.x1),(grand(ad,bd)+15)>>4);
+   int d=petit(petit(bordD+1,c.x1),(grand(ad,bd)+15)>>4);
    if(g>=d)continue;
    uint16_t *ligne=c.dst+(y-c.y0)*large-c.x0;  // ligne[x] pour x de x0 à x1-1
    // Les deux pixels du bord du disque à part : la boucle n'a plus à les guetter.
-   if(g==bordG)bordDisque<AJOUT>(ligne,g++,y,ag,ad,bg,bd,t,opacite);
-   if(d-1==bordD&&d-1>=g)bordDisque<AJOUT>(ligne,--d,y,ag,ad,bg,bd,t,opacite);
+   if(g==bordG)bordDisque<AJOUT>(ligne,disque,g++,y,ag,ad,bg,bd,t,opacite);
+   if(d-1==bordD&&d-1>=g)bordDisque<AJOUT>(ligne,disque,--d,y,ag,ad,bg,bd,t,opacite);
    // Couvert par les deux sous-lignes : opacité constante.
    int pg=grand((grand(ag,bg)+15)>>4,g),pd=petit(petit(ad,bd)>>4,d);
    if(pg>=pd)pg=pd=d;

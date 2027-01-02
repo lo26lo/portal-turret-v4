@@ -9,6 +9,8 @@
 #include "partitionJeu.h"
 #include "sequence.h"
 #include "son.h"
+#include "atelier.h"
+#include "sens.h"
 
 namespace {
 Etat etat;
@@ -77,29 +79,42 @@ const uint8_t programme[]={
  13,16,18,17,19,20,21
 };
 // Ces deux scènes se commandent comme un clip. Le temps est relatif au
-// début de la scène, même si une image prend plus de temps à décoder.
+// début de la scène, même si une image prend plus de temps à dessiner.
 constexpr uint8_t eveil[]={2,3,4,11,12,13,0};
 constexpr uint8_t alerte[]={2,3,4,5,6,7,8,13,0};
-const uint8_t *scene(int n){return n==38?eveil:n==39?alerte:nullptr;}
-const char *nom(int n){return n>=40?jeu::noms[n-40]:n==38?"eveil":n==39?"alerte":catalogue[n].nom;}
-uint32_t duree(int n){
+// Une animation du client (atelier.h) passe avant celle de l'œil qui a le même numéro.
+bool existe(int n){return (n>=1&&n<=int(MAX_ID))||atelier::trouver(n);}
+const uint8_t *scene(int n){return atelier::trouver(n)?nullptr:n==38?eveil:n==39?alerte:nullptr;}
+const char *nom(int n){
+ if(const auto *a=atelier::trouver(n))return a->nom();
+ return !existe(n)?"?":n>=40?jeu::noms[n-40]:n==38?"eveil":n==39?"alerte":catalogue[n].nom;
+}
+uint32_t duree(int n){  // 0 : ce numéro n'existe pas
+ if(const auto *a=atelier::trouver(n))return a->duree();
+ if(!existe(n))return 0;
  if(n>=40)return jeu::durees[n-40];
  const uint8_t *p=scene(n);
  if(!p)return catalogue[n].duree;
  uint32_t total=0;
- while(*p)total+=catalogue[*p++].duree;
+ while(*p)total+=duree(*p++);
  return total;
 }
 int clipActif(int n,uint32_t &age){
  const uint8_t *p=scene(n);
  if(!p)return n;
- while(p[1]&&age>=catalogue[*p].duree)age-=catalogue[*p++].duree;
+ for(uint32_t d;p[1]&&age>=(d=duree(*p));p++)age-=d;
  return *p;
 }
+// Les animations du client qui ont leur propre numéro : la k-ième, ou 0 ; combien.
+int nouvelle(unsigned k){int n=MAX_ID;while((n=atelier::suivante(n))&&k)--k;return n;}
+unsigned nouvelles(){unsigned k=0;while(nouvelle(k))++k;return k;}
 unsigned rang=0;
 int choixLocal=0;
-int suivant(){return serie==3?43+rang:serie==4||serie==1?40+rang:serie==2?sd.ordre[rang]:programme[rang];}
-unsigned longueur(){return serie==3?12:serie==4?15:serie==1?3:serie==2?sd.taille:sizeof(programme);}
+int suivant(){
+ if(serie==0&&rang>=sizeof(programme))if(const int n=nouvelle(rang-sizeof(programme)))return n;
+ return serie==3?43+rang:serie==4||serie==1?40+rang:serie==2?sd.ordre[rang]:programme[rang%sizeof(programme)];
+}
+unsigned longueur(){return serie==3?12:serie==4?15:serie==1?3:serie==2?sd.taille:sizeof(programme)+nouvelles();}
 void modeDemo(uint32_t instant,int choix=0){
  serie=choix;
  rang=0;etat.cmdConnue=false;etat.choisir(Source::Demo,suivant(),instant);
@@ -124,8 +139,11 @@ void aide(){
  Serial.println("OEIL 1.6 | liste | 22 ou jouer 22 | boucle 22 | demo | auto | off");
  Serial.println("40..54 | trio | suite | film | sd 1 ou sd 0 puis redemarrer | carte");
  Serial.println("volume 0..100 | son | sd 1 puis redemarrer");
+ Serial.println("atelier | atelier garder 60 | atelier effacer 60 (les animations du client)");
  Serial.println("etat | lum 1..255 | apprendre 08 | lier 08 FFFFFF | regles | oublier 08");
  Serial.println("test | suivi | paupieres 45 15 | humeur 0..5 | clin | miroir 0..1");
+ Serial.println("cadre 95.5 -3 2 (taille en %, centre en pixels : l'image dans son trou)");
+ Serial.println("tourner 0, 90, 180 ou 270 (l'image, dans le sens des aiguilles d'une montre)");
  Serial.println("entree radar ou entree anneau puis redemarrer");
  Serial.println("Fin de ligne LF ou CR. BOOT bref en marche = clip suivant.");
 }
@@ -141,35 +159,91 @@ int nombre(const char* s){
  return atoi(s);
 }
 void liste(){
- for(unsigned i=1;i<=MAX_ID;i++)
-  Serial.printf("%02u %-11s %u ms\n",i,nom(i),unsigned(duree(i)));
+ for(int i=1;i;i=i<int(MAX_ID)?i+1:atelier::suivante(i))
+  Serial.printf("%02d %-11s %u ms\n",i,nom(i),unsigned(duree(i)));
+}
+// L'animation à l'essai vient d'arriver : en boucle, ou sur place si on la règle en direct.
+void essayer(){
+ if(atelier::enDirect()&&etat.source==Source::Repete&&etat.courant==int(ESSAI))etat.sale=true;
+ else jouer(ESSAI,true);
+}
+void commanderAtelier(const char *quoi,const char *valeur){
+ const unsigned long n=valeur?strtoul(valeur,nullptr,10):0;
+ const bool numero=n>=1&&n<=MAX_PERSO;
+ if(!quoi)atelier::lister();
+ else if(!strcmp(quoi,"recevoir")||!strcmp(quoi,"direct"))atelier::attendre(n,*quoi=='d');
+ else if(!strcmp(quoi,"garder")&&numero){atelier::garder(n);etat.sale=true;}
+ else if(!strcmp(quoi,"effacer")&&numero){
+  atelier::effacer(n);etat.sale=true;
+  if(etat.courant&&!existe(etat.courant))quitter(millis());
+ }else aide();
+}
+// cadre 95.5 -3 2 : la taille de l'image (en % de l'écran) et son centre (en pixels), pour le
+// trou où l'écran est monté (ecran.h). L'image suit aussitôt, une ligne claire sur son bord.
+// Trois secondes après le dernier changement, la ligne s'en va et le réglage est mémorisé.
+Cadre cadre;
+bool cadreRegle=false;
+uint32_t cadreDepuis=0;
+void commanderCadre(char *reste){
+ float v[3]={100,0,0};int n=0;
+ for(char *fin;n<3&&*reste;n++,reste=fin){v[n]=strtof(reste,&fin);if(fin==reste)break;}
+ if(reste[strspn(reste," \t")]){aide();return;}
+ if(n){cadre=cadrer({v[0]/100,v[1],v[2]},true);cadreRegle=true;cadreDepuis=millis();etat.sale=true;}
+ Serial.printf("CADRE %.1f %.1f %.1f\n",cadre.taille*100,cadre.x,cadre.y);
+}
+void finirCadre(uint32_t t){
+ if(!cadreRegle||t-cadreDepuis<3000)return;
+ cadreRegle=false;cadre=cadrer(cadre,false);etat.sale=true;
+ Serial.println(stockage&&mem.putBytes("cadre",&cadre,sizeof cadre)==sizeof cadre?"CADRE MEMORISE":"Echec sauvegarde cadre");
+}
+// tourner 90 : l'image tournée par l'écran lui-même (ecran.h), aussitôt et à chaque démarrage.
+// Elle reste au même endroit du trou : le centre de cadre, compté dans le sens de l'image, suit.
+int quarts=0;
+void commanderTourner(const char *valeur){
+ if(valeur){
+  const int n=nombre(valeur);
+  if(n<0||n>270||n%90){aide();return;}
+  for(;quarts!=n/90;quarts=(quarts+1)&3)sens::suivre(cadre.x,cadre.y);
+  tourner(quarts);cadre=cadrer(cadre,cadreRegle);etat.sale=true;
+ }
+ Serial.printf("TOURNE %d\n",quarts*90);
+ if(!valeur)return;
+ Serial.printf("CADRE %.1f %.1f %.1f\n",cadre.taille*100,cadre.x,cadre.y);
+ if(!stockage||!mem.putUChar("quarts",quarts)||mem.putBytes("cadre",&cadre,sizeof cadre)!=sizeof cadre)
+  Serial.println("Echec sauvegarde tourner");
 }
 void traitement(char* ligne){
  char *ptr=nullptr,*op=strtok_r(ligne," \t",&ptr);
  if(!op)return;
+ if(!strcmp(op,"cadre")){commanderCadre(ptr?ptr:op+strlen(op));return;}
  char* valeur=strtok_r(nullptr," \t",&ptr);
  char* hex=strtok_r(nullptr," \t",&ptr);
  if(strtok_r(nullptr," \t",&ptr)){aide();return;}
  int n=nombre(valeur);
- const bool valide=n>=1&&n<=int(MAX_ID);
- if(nombre(op)>0&&nombre(op)<=int(MAX_ID)&&!valeur)jouer(nombre(op));
+ const bool valide=existe(n);
+#ifdef VECTO_PROFIL
+ const bool dessinable=valide&&!scene(n);  // une animation à elle seule
+#endif
+ if(existe(nombre(op))&&!valeur)jouer(nombre(op));
+ else if(!strcmp(op,"atelier"))commanderAtelier(valeur,hex);
+ else if(!strcmp(op,"tourner")&&!hex)commanderTourner(valeur);
  else if(!strcmp(op,"volume")&&n>=0&&n<=100&&!hex){
   bruit::niveau(n);bruit::bilan();
  }else if(!strcmp(op,"son"))bruit::bilan();
  else if(!strcmp(op,"liste"))liste();
  else if(!strcmp(op,"banc"))banc();
+ else if(!strcmp(op,"noyaux"))essaiNoyaux();
+#ifdef VECTO_PROFIL
+ else if(!strcmp(op,"profil")&&dessinable&&hex){profil(n,atoi(hex));etat.sale=true;}
+ else if(!strcmp(op,"temoin")&&(n==0||n==1)){temoinEcran(n);etat.sale=true;}
+ else if(!strcmp(op,"photo"))photo();
+ else if((!strcmp(op,"image")||!strcmp(op,"brut"))&&dessinable&&hex){image(n,atoi(hex),*op=='b');etat.sale=true;}
+#endif
  else if(!strcmp(op,"film")&&valeur&&!strcmp(valeur,"charge")&&hex)filmRecevoir(strtoul(hex,nullptr,10));
  else if(!strcmp(op,"film")&&valeur&&(!strcmp(valeur,"joue")||!strcmp(valeur,"libre"))){
   const int s=hex?nombre(hex):5;
   filmJouer(uint32_t(s>0&&s<=120?s:5)*1000,!strcmp(valeur,"libre"));
   etat.sale=true;  // l'animation habituelle reprend avec une image entière
- }
- else if(!strcmp(op,"compo")&&valeur&&!strcmp(valeur,"banc")){compoBanc();etat.sale=true;}
- else if(!strcmp(op,"compo")&&valeur&&!strcmp(valeur,"essai")){compoEssai();etat.sale=true;}
- else if(!strcmp(op,"compo")&&valeur&&(!strcmp(valeur,"voir")||!strcmp(valeur,"vecto"))){
-  const int s=hex?nombre(hex):5;
-  compoVoir(uint32_t(s>0&&s<=120?s:5)*1000,!strcmp(valeur,"vecto"));
-  etat.sale=true;
  }
  else if(!strcmp(op,"synchro")&&(n==0||n==1)){
   envoiSynchro(n);Serial.println(n?"Chaque image derriere le balayage de la dalle":"Sans synchro (jusqu'au redemarrage)");
@@ -232,8 +306,8 @@ void traitement(char* ligne){
   Serial.printf("%u associations\n",num);
  }else if(valide&&!strcmp(op,"jouer"))jouer(n);
  else if(valide&&!strcmp(op,"boucle"))jouer(n,true);
- else if(valide&&!strcmp(op,"oublier")){
-  Table &tmp=copie;tmp=etat.table; tmp.ligne[n-1]=Regle{};memoriser(tmp);
+ else if(n>=1&&n<=int(MAX_PERSO)&&!strcmp(op,"oublier")){
+  Table &tmp=copie;tmp=etat.table;tmp.oublier(n);memoriser(tmp);
  }else if(valide&&(!strcmp(op,"apprendre")||!strcmp(op,"lier"))){
   Trame f=etat.dernier;
   if(!strcmp(op,"lier")){
@@ -243,14 +317,15 @@ void traitement(char* ligne){
    for(auto &c:f.c)c={uint8_t(v>>16),uint8_t(v>>8),uint8_t(v)};
   }else if(!etat.connu){Serial.println("Pas de trame a apprendre");return;}
   Table &tmp=copie;tmp=etat.table;
-  if(!tmp.associer(f,n)){Serial.println("Le noir est reserve a l'extinction");return;}
+  if(!tmp.associer(f,n)){Serial.println(f.noire()?"Le noir est reserve a l'extinction":"Plus de place dans les regles");return;}
   Serial.printf("Motif pour %02d",n);afficher(f);
   memoriser(tmp);
  }else aide();
 }
 void usb(){
  static char l[64]{};static size_t i=0;static bool trop=false;
- for(int k=0;k<80&&Serial.available();k++){
+ if(atelier::enReception()){if(atelier::recevoir())essayer();return;}
+ for(int k=0;k<80&&Serial.available()&&!atelier::enReception();k++){
   int c=Serial.read();if(c<0)break;
   if(c=='\n'||c=='\r'){
    if(i&&!trop){l[i]=0;traitement(l);}
@@ -266,7 +341,7 @@ void bouton(){
  if(appui&&!avant)depuis=t;
  if(!appui&&avant&&t-depuis>=35){
   if(t-depuis>1050)quitter(t);
-  else jouer(choixLocal%MAX_ID+1,true);
+  else{const int n=choixLocal<int(MAX_ID)?choixLocal+1:atelier::suivante(choixLocal);jouer(n?n:1,true);}
  }
  avant=appui;
 }
@@ -275,22 +350,23 @@ void avance(uint32_t t){
  if(etat.courant==0)return;
  const uint32_t delai=duree(etat.courant);
  if(t-etat.debut<delai)return;
- if(etat.source==Source::Simple){quitter(t);return;}
+ if(etat.source==Source::Simple||(!delai&&etat.source!=Source::Demo)){quitter(t);return;}
  if(etat.source==Source::Demo){
   rang=(rang+1)%longueur();
   if(!rang)++nbBoucles;
   etat.choisir(Source::Demo,suivant(),etat.debut+delai);
  }else if(etat.source==Source::Repete){
-  etat.debut+=delai;etat.sale=true;
+  etat.debut+=(t-etat.debut)/delai*delai;etat.sale=true;
  }
 }
 }
 void initialiser(){
+ // Ce qui déborde de ce tampon est perdu : les deux blocs de 2 Ko en route d'une animation
+ // du client (atelier.h) y tiennent entiers, ou un bloc de 4 Ko d'un film d'essai.
 #ifdef FILM_ESSAI
- // Un bloc de 4 Ko d'un film envoyé par l'USB y tient entier. Pas dans le
- // firmware normal : ces 8 Ko de mémoire interne renvoyaient le verre (41 Ko
- // d'un seul bloc) en PSRAM, et le suivi à deux cœurs devenait plus lent qu'à un.
  Serial.setRxBufferSize(8192);
+#else
+ Serial.setRxBufferSize(4096+64);
 #endif
  Serial.begin(115200);
  pinMode(0,INPUT_PULLUP);
@@ -304,7 +380,11 @@ void initialiser(){
  suivi.miroir=stockage&&mem.getBool("miroir",false);
  if(uart){regard::ouvrirRadar();etat.choisir(Source::Repete,1,millis());}
  else demarrerReception();
+ if(stockage&&mem.getBytesLength("cadre")==sizeof cadre)mem.getBytes("cadre",&cadre,sizeof cadre);
+ cadre=cadrer(cadre,false);
+ quarts=stockage?mem.getUChar("quarts",0)&3:0;tourner(quarts);
  ecranInit(stockage?mem.getUChar("horloge",40):40);
+ atelier::ouvrir();
  bruit::demarrer();bruit::bilan();
  etat.debut=millis();
  if(sd.taille&&sd.autoStart){suivi.desactive=true;modeDemo(millis(),2);}
@@ -317,9 +397,10 @@ void animer(){
  usb();bouton();
  const uint32_t t=millis();
  avance(t);
+ finirCadre(t);
  const bool regardActif=suivi.actif(t)&&etat.source!=Source::Simple&&etat.source!=Source::Noir;
  if(affichait!=regardActif){etat.sale=true;etat.modif=t;affichait=regardActif;}
- // Une lecture par scène, même si la boucle graphique redessine 30 fois par seconde.
+ // Une lecture par scène, même si la boucle graphique redessine 60 fois par seconde.
  // Pendant le suivi, un seul son à l’acquisition. Le reste du temps, le radar reste discret.
  static int sonPrecedent=-1;
  static uint32_t origineSon=0,dernierContact=0;
@@ -336,23 +417,24 @@ void animer(){
  const bool stable=!regardActif&&(etat.source==Source::Direct || etat.source==Source::Noir);
  const uint8_t v=(stable&&REPOS_MS&&t-etat.modif>=REPOS_MS)?uint8_t((intensite+3)/4):intensite;
  if(v!=appliquee){luminosite(v);appliquee=v;}
- if(t-derniereImage>=IMAGE_MS && (!stable||etat.sale||fonduEnCours())){
+ const bool image=t-derniereImage>=IMAGE_MS && (!stable||etat.sale||fonduEnCours());
+ if(image){
   derniereImage=t;
   cadence(t,regardActif);
   const bool raccord=fonduEnCours();
   const bool noir=etat.source==Source::Noir||(!regardActif&&etat.source==Source::Direct&&NOIR_TOTAL&&etat.dernier.noire());
   // Les scènes 38/39 ont déjà leurs propres raccords internes.
   const int cle=noir?-2:regardActif?-4:etat.source==Source::Attente?1:etat.courant;
-  preparerImage(cle,t);
+  if(!preparerImage(cle,t))return;
   if(regardActif){
    regard::dessiner(suivi.avancer(t));++imagesSuivi;
   }else{
-  const int id=etat.source==Source::Attente?1:etat.courant;
-  uint32_t age=t-etat.debut;
-  const int numero=clipActif(id,age);
-  publier(numero,age,etat.dernier,etat.source==Source::Noir,etat.sale||(raccord&&!fonduEnCours()));
+   const int id=etat.source==Source::Attente?1:etat.courant;
+   uint32_t age=t-etat.debut;
+   const int numero=clipActif(id,age);
+   publier(numero,age,etat.dernier,etat.source==Source::Noir,etat.sale||(raccord&&!fonduEnCours()));
   }
   etat.sale=false;
  }
- delay(1);
+ if(!image)delay(1);  // après une image, la suivante attend déjà
 }

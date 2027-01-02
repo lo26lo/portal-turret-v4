@@ -1,17 +1,33 @@
+// Les trames de l'anneau, les commandes, les séquences et la liste microSD, sur la vraie application.
+#undef NDEBUG
 #include <cassert>
 #include <vector>
 #include <random>
-#include <fstream>
 #include <iostream>
+#include <map>
+#include <array>
 #include "../OeilTourelle/src/application.cpp"
-#include "../OeilTourelle/src/rendu.h"
 namespace regard {void dessiner(const Pose&){} void ouvrirRadar(){} bool lireRadar(ld::Mesure &){return false;}}
-bool fonduEnCours(){return false;} void preparerImage(int,uint32_t){}
-void chargerCarte(SequenceSD&){} void ecranInit(unsigned){} void luminosite(uint8_t){} void publier(int,uint32_t,const Trame&,bool,bool){}
+bool fonduEnCours(){return false;} bool preparerImage(int,uint32_t){return true;}
+void chargerCarte(SequenceSD&){} void ecranInit(unsigned){} Cadre cadrer(Cadre c,bool){return c;} int quartsEcran=0;void tourner(int q){quartsEcran=q;} void luminosite(uint8_t){} void publier(int,uint32_t,const Trame&,bool,bool){}
 void tempsRendu(uint32_t &d,uint32_t &e,uint32_t &i){d=e=i=0;} bool filmRecevoir(size_t){return false;} void filmJouer(uint32_t,bool){} void banc(){} void envoiContinu(bool){} void infoEcran(){}
-void envoiSynchro(bool){} void compoBanc(){} void compoVoir(uint32_t,bool){} void compoEssai(){}
+void envoiSynchro(bool){} void essaiNoyaux(){}
 void demarrerReception(){} bool lireTrame(Trame&){return false;} void compteurs(){}
 
+// Les animations du client, sans la flash ni l'USB : l'en-tête de chacune.
+namespace atelier {
+std::map<int,std::array<uint8_t,48>> entetes;
+std::map<int,vecto::Perso> gardees;
+bool direct=false;
+void poser(int n,int images){
+ auto &o=entetes[n];o={};o[6]=uint8_t(n);o[16]=uint8_t(images);o[17]=uint8_t(images>>8);strcpy(reinterpret_cast<char*>(&o[24]),"Mienne");
+ gardees[n]={o.data(),1};
+}
+const vecto::Perso *trouver(int n){const auto i=gardees.find(n);return i==gardees.end()?nullptr:&i->second;}
+int suivante(int n){const auto i=gardees.upper_bound(n);return i==gardees.end()||i->first>int(MAX_PERSO)?0:i->first;}
+void ouvrir(){} void lister(){} void attendre(size_t,bool){} bool enReception(){return false;} bool recevoir(){return false;} bool enDirect(){return direct;}
+void garder(int n){poser(n,90);} bool effacer(int n){return gardees.erase(n);}
+}
 namespace bruit{
 int appel=0,id=-1,vol=-1;
 void demarrer(){}
@@ -122,7 +138,7 @@ int main(){
   fputs(chaine,file);rewind(file);bool ok=sd.lire(file);
   fclose(file);return ok;
  };
- assert(!lire("AUTO=1\n55\n"));assert(!lire("0\n"));assert(!lire("60 90\n"));
+ assert(!lire("AUTO=1\n100\n"));assert(!lire("0\n"));assert(!lire("60 90\n"));
  assert(!lire("AUTO=1\n"));
  assert(lire("# programme\r\nAUTO=1\r\n040\r\n54\n001\n"));
  assert(sd.autoStart&&sd.taille==3);
@@ -143,31 +159,45 @@ int main(){
  cmd("jouer 8");animer();assert(bruit::id==8);
  cmd("boucle 1");animer();assert(bruit::id==0);
  std::cout<<"15 scenes, duree et liste microSD OK\n";
- using namespace oeil;
- std::vector<uint16_t> base(W*W),dest(W*W),mini(N*N);
- assert(fond(base.data()));for(unsigned j=FIN_BASE;j<FIN_MASQUE;j+=4+masque[j+3]){
-  assert((masque[j+2]>>2)<30);assert((masque[j]|(masque[j+1]<<8)|((masque[j+2]&3)<<16))<W*W);
- }
- Agrandisseur agr;
- for(auto &x:mini)x=0xf81f;
- agr.agrandir(mini.data(),dest.data());assert(dest[233*466+233]==0xf81f);
- Trame mixte{{{255,0,0},{255,100,0},{255,255,0},{0,255,0},{0,255,255},{0,64,255},{158,42,255},{255,24,130}}};
- std::ofstream raw("essai.rgb565",std::ios::binary);
- for(int k=0;k<4;k++){
-  direct(dest.data(),base.data(),k==3?mixte:rouge,k<3?k:0,550);
-  raw.write((char*)dest.data(),octets);
- }
- direct(dest.data(),base.data(),{},0,0);for(auto p:dest)assert(!p);
- std::ofstream jpg("photos.mjpg",std::ios::binary);
- unsigned nb=0;
- for(int i=3;i<=37;i++){
-  const Clip &cl=catalogue[i];
-  for(int j=0;j<cl.nombre;j++){
-   const auto &v=photos[cl.premier+j];assert(v.taille+ENTETE<=CAPACITE);
-   assert(indice(i,v.debut)==cl.premier+j);assert(v.debut<cl.duree);
-   jpg.write((const char*)images,ENTETE);jpg.write((const char*)images+v.offset,v.taille);
-   nb++;
-  }
- }
- std::cout<<"Masque, agrandissement et index de "<<nb<<" images OK\n";
+ // Les animations du client.
+ cmd("auto");const int avant=etat.courant;
+ cmd("60");assert(etat.courant==avant&&!duree(60));cmd("boucle 60");assert(etat.courant==avant);
+ etat.recevoir(fabriquer(61,1,true),tick);avance(tick+20);assert(etat.courant!=61);  // commandée, mais pas là
+ cmd("atelier garder 60");cmd("atelier garder 22");cmd("atelier garder 2");
+ cmd("60");assert(etat.courant==60&&duree(60)==1500&&!strcmp(nom(60),"Mienne"));
+ assert(duree(22)==1500&&duree(23)==catalogue[23].duree&&duree(38)==12600-catalogue[2].duree+1500);
+ age=1500;assert(clipActif(38,age)==3&&age==0);
+ cmd("boucle 60");tick+=100000;avance(tick);assert(etat.courant==60&&tick-etat.debut<1500);  // rattrape d'un coup
+ cmd("lier 60 00ff00");Trame vert{};for(auto&c:vert.c)c={0,255,0};
+ assert(etat.table.trouver(vert)==60);cmd("lier 61 00ff00");assert(etat.table.trouver(vert)==60);
+ etat.recevoir(fabriquer(60,9,false),tick);assert(etat.courant==60&&etat.source==Source::Simple);
+ cmd("demo");assert(longueur()==sizeof programme+1);
+ bool vue=false;for(int i=0;i<200000;i+=10){avance(tick+=10);vue|=etat.courant==60;}
+ assert(vue);
+ cmd("boucle 60");cmd("atelier effacer 60");assert(etat.courant!=60&&!existe(60)&&longueur()==sizeof programme);
+ cmd("oublier 60");assert(!etat.table.trouver(vert));
+ cmd("atelier effacer 2");cmd("atelier effacer 22");assert(duree(38)==12600&&duree(22)==catalogue[22].duree);
+ atelier::poser(ESSAI,1);atelier::direct=false;essayer();
+ assert(etat.courant==int(ESSAI)&&etat.source==Source::Repete&&duree(ESSAI)==16);
+ tick+=5;const uint32_t depuis=etat.debut;
+ atelier::direct=true;etat.sale=false;essayer();assert(etat.debut==depuis&&etat.sale);  // réglée en direct : sur place
+ atelier::direct=false;essayer();assert(etat.debut==tick);
+ atelier::gardees.clear();cmd("auto");
+ // Une règle par numéro, 54 en tout.
+ Table regles{};
+ for(int i=1;i<=54;i++){Trame t{};t.c[0]={uint8_t(i),1,1};assert(regles.associer(t,i));}
+ {Trame t{};t.c[0]={200,1,1};assert(!regles.associer(t,60));assert(regles.associer(t,7)&&regles.trouver(t)==7);t.c[0]={7,1,1};assert(!regles.trouver(t));}
+ std::cout<<"Animations du client : a la place d'une autre, a leur numero, en demo, effacees OK\n";
+ // L'écran tourne l'image ; son centre, compté dans le sens de l'image, reste où il est dans le trou.
+ auto place=[](int q,float x,float y){return quartsEcran==q&&quarts==q&&cadre.x==x&&cadre.y==y&&cadre.taille==.94f;};
+ cmd("cadre 94 3 -2");assert(place(0,3,-2));
+ cmd("tourner 90");assert(place(1,-2,-3));
+ cmd("tourner 270");assert(place(3,2,3));
+ for(const char *refus:{"tourner","tourner 45","tourner 360","tourner -90","tourner x","tourner 0 1"}){cmd(refus);assert(place(3,2,3));}
+ cmd("tourner 180");assert(place(2,-3,2));
+ cmd("tourner 0");assert(place(0,3,-2));cmd("cadre 100 0 0");
+ std::cout<<"Taille, place et sens de l'image OK\n";
+ assert(sizeof catalogue/sizeof *catalogue==38);
+ for(int i=1;i<=37;i++)assert(catalogue[i].duree>=700&&strlen(catalogue[i].nom)<12);
+ std::cout<<"Catalogue de 37 clips OK\n";
 }

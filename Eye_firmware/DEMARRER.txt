@@ -37,6 +37,9 @@ Le fichier Flash/Oeil-S3-132.bin contient toute la mémoire flash de la
 Waveshare. Il remplace son programme, ses fichiers et ses réglages.
 Sauvegarde d’abord le contenu actuel si tu veux pouvoir le restaurer.
 Le programme de la carte principale de la tourelle peut rester intact.
+Le client de la tourelle sait aussi programmer l’œil, sans effacer ses
+réglages ni tes animations : onglet OLED, cadre AMOLED eye
+(docs/client-pc.md, dans le dépôt).
 
 Installation avec Chrome ou Edge sur ordinateur
   1. Branche uniquement la Waveshare. Ferme les moniteurs série.
@@ -159,6 +162,14 @@ envoyer le numéro d’animation sur le même fil si tu modifies la tourelle.
 
 05   Vérifier un problème
 ────────────────────────────────────────────────────────────────────────
+• La coque cache le bord de l’image. Réduis-la et recentre-la avec le bouton
+  Size and rotation… du client, ou la commande cadre (TECHNIQUE.txt).
+• L’image est de côté ou à l’envers. Tourne le support de l’écran. Si c’est
+  impossible, tourne l’image avec le même bouton, ou la commande tourner.
+  WARNING: turn the mount rather than the picture. At 0°, the picture
+  stands upright with the USB socket at the bottom. At 90° and 270°, fast
+  blinks and busy animations can show a small step on moving edges. At 0°
+  and 180°, they almost never do.
 • L’écran reste noir. Débranche DATA et l’alimentation de la tourelle.
   Redémarre sur USB seul. Vérifie la référence 1.32 et l’adresse 0x0.
   Regarde le journal série à 115200 bauds, puis envoie demo et etat.

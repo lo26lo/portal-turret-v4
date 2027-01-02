@@ -1,9 +1,23 @@
 #!/bin/bash
+# Tous les essais sur PC (g++ et node) : bash tests/test.sh
 set -eu
-here="$(cd "$(dirname "$0")" && pwd)"
-src="$here/../OeilTourelle/src"
-g++ -std=c++17 -O2 -I"$here/substituts" "$here/test.cpp" "$src/masque.S" "$src/images.S" -Wl,-z,noexecstack -o verifier
-./verifier
-ffmpeg -v error -xerror -f mjpeg -i photos.mjpg -f null -
-ffprobe -v error -f mjpeg -count_frames -select_streams v:0 -show_entries stream=width,height,nb_read_frames photos.mjpg
-ffmpeg -v error -y -f rawvideo -pix_fmt rgb565le -s 466x466 -i essai.rgb565 -vf 'scale=254:254,tile=4x1' -frames:v 1 test.png
+ici="$(cd "$(dirname "$0")" && pwd)"
+t="$(mktemp -d)"
+trap 'rm -rf "$t"' EXIT
+cd "$t"
+# Sous Windows (Git Bash), un programme prendrait les bibliotheques de Git, d'un autre g++.
+case "$(uname)" in MINGW*|MSYS*) fixe=-static;; *) fixe=;; esac
+for n in test suivi transitions jeu vecto reserve son sens; do
+ g++ -std=c++17 -O2 -pthread $fixe -I"$ici/substituts" "$ici/$n.cpp" -o $n &
+done
+wait
+node "$ici/../outil/vecto.cjs" "$t" > /dev/null
+./test
+./suivi
+./transitions
+./jeu 0 > /dev/null
+./vecto "$t/vecto.bin"
+./reserve
+./sens
+./son "$ici/../MicroSD/OEIL/SONS" "$t"
+echo "Tout est juste."
